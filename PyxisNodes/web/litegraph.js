@@ -6908,8 +6908,11 @@ LGraphNode.prototype.executeAction = function(action)
 			//node being dragged
             if (this.node_dragged && !this.live_mode) {
 				//console.log("draggin!",this.selected_nodes);
-                for (var i in this.selected_nodes) {
-                    var n = this.selected_nodes[i];
+                // Snapshot selected nodes so mid-drag selection updates cannot invalidate the iteration
+                var dragged_nodes = Object.values(this.selected_nodes || {});
+                for (var i = 0; i < dragged_nodes.length; ++i) {
+                    var n = dragged_nodes[i];
+                    if (!n || !n.pos) continue;
                     n.pos[0] += delta[0] / this.ds.scale;
                     n.pos[1] += delta[1] / this.ds.scale;
                     if (!n.is_selected) this.processNodeSelected(n, e); /*
@@ -7860,6 +7863,9 @@ LGraphNode.prototype.executeAction = function(action)
             node.onDeselected();
         }
         node.is_selected = false;
+        if (this.selected_nodes) {
+            delete this.selected_nodes[node.id];
+        }
 
         if (this.onNodeDeselected) {
             this.onNodeDeselected(node);

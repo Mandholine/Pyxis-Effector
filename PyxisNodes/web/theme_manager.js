@@ -278,9 +278,9 @@
      * @returns {Promise<object>} Resolves with the updated theme dictionary.
      */
     async function syncCustomThemesWithBackend() {
-        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_custom_themes === "function") {
+        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_custom_themes")) {
             try {
-                const themes = await window.pywebview.api.get_custom_themes();
+                const themes = await window.PyxisApiClient.themes.getCustom();
                 if (themes && typeof themes === "object") {
                     customThemes = Object.assign({}, customThemes, themes);
                     THEMES = Object.assign({}, DEFAULT_THEMES, customThemes);
@@ -299,9 +299,11 @@
         return THEMES;
     }
 
-    window.addEventListener("pywebviewready", async () => {
-        await syncCustomThemesWithBackend();
-    });
+    if (window.PyxisApiClient) {
+        window.PyxisApiClient.ready(async () => {
+            await syncCustomThemesWithBackend();
+        });
+    }
 
     /**
      * Converts a 6-digit or 3-digit HEX colour string to normalized HSL components.
@@ -522,12 +524,12 @@
     }
 
     /**
-     * Persists the user configuration dictionary to the backend via pywebview IPC.
+     * Persists the user configuration dictionary to the backend via PyxisApiClient IPC.
      * Records active theme, grid mode, undo steps, background media settings, and language preference.
      * @param {boolean} [removeBg=false] - When true, forces background media flags to be cleared.
      */
     function saveConfig(removeBg = false) {
-        if (window.pywebview && window.pywebview.api) {
+        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
             const hasBg = !!(window.backgroundImageSettings && (window.backgroundImageSettings.dataUrl || window.backgroundImageSettings.videoUrl || window.backgroundImageSettings.hasBg));
             const isDaemon = window.pyxisDaemonMode !== undefined ? window.pyxisDaemonMode : true;
             const config = {
@@ -545,7 +547,7 @@
                 daemon_mode: isDaemon,
                 language: window.PyxisI18n ? window.PyxisI18n.currentLang : "es"
             };
-            window.pywebview.api.save_user_config(config);
+            window.PyxisApiClient.config.saveUserConfig(config);
         }
     }
 
@@ -564,9 +566,9 @@
             localStorage.setItem("pyxis_custom_themes", JSON.stringify(customThemes));
         } catch (e) {}
 
-        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_custom_theme === "function") {
+        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_custom_theme")) {
             try {
-                await window.pywebview.api.save_custom_theme(themeObj);
+                await window.PyxisApiClient.themes.saveCustom(themeObj);
             } catch (e) {
                 console.warn("Pyxis: Error saving theme to backend", e);
             }
@@ -595,9 +597,9 @@
             localStorage.setItem("pyxis_custom_themes", JSON.stringify(customThemes));
         } catch(e) {}
 
-        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.delete_custom_theme === "function") {
+        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("delete_custom_theme")) {
             try {
-                await window.pywebview.api.delete_custom_theme(themeId);
+                await window.PyxisApiClient.themes.deleteCustom(themeId);
             } catch(e) {
                 console.warn("Pyxis: Error deleting theme from backend", e);
             }
@@ -1352,8 +1354,8 @@
 
         modal.querySelector("#btn-theme-export").onclick = function() {
             updateLivePreview();
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.export_theme_dialog === "function") {
-                window.pywebview.api.export_theme_dialog(editingTheme).then(res => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("export_theme_dialog")) {
+                window.PyxisApiClient.themes.exportDialog(editingTheme).then(res => {
                     if (res && res.success) {
                         if (window.showPyxisToast) window.showPyxisToast("toast.theme_exported", "success", 2600);
                     } else if (res && res.error) {
@@ -1371,8 +1373,8 @@
         };
 
         modal.querySelector("#btn-theme-import").onclick = function() {
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.import_theme_dialog === "function") {
-                window.pywebview.api.import_theme_dialog().then(res => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("import_theme_dialog")) {
+                window.PyxisApiClient.themes.importDialog().then(res => {
                     if (res && res.success && res.theme) {
                         saveCustomTheme(res.theme);
                         if (window.showPyxisToast) {
@@ -1450,7 +1452,7 @@
         if (window.LiteGraph && typeof window.LiteGraph.closeAllContextMenus === "function") {
             window.LiteGraph.closeAllContextMenus();
         }
-        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_custom_themes === "function") {
+        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_custom_themes")) {
             try {
                 await syncCustomThemesWithBackend();
             } catch(e) {}
@@ -1801,7 +1803,7 @@
 
         const browseBtn = modal.querySelector("#btn-browse-bg");
         browseBtn.onclick = function() {
-            if (window.pywebview && window.pywebview.api) {
+            if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
                 const shouldConvert = window.convertVideoSetting !== false;
                 const origBtnHtml = browseBtn.innerHTML;
                 const pathInput = modal.querySelector("#setting-bg-path");
@@ -1821,9 +1823,9 @@
                     );
                 }
 
-                const selectFn = typeof window.pywebview.api.select_bg_media === "function" 
-                    ? () => window.pywebview.api.select_bg_media(shouldConvert)
-                    : () => window.pywebview.api.select_bg_image();
+                const selectFn = window.PyxisApiClient.hasMethod("select_bg_media")
+                    ? () => window.PyxisApiClient.config.selectBgMedia(shouldConvert)
+                    : () => window.PyxisApiClient.config.selectBgImage();
 
                 selectFn().then(res => {
                     if (loadingToast && typeof loadingToast.close === "function") {
@@ -1925,8 +1927,8 @@
                 try {
                     cleanTempBtn.disabled = true;
                     cleanTempBtn.style.opacity = "0.5";
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.clean_temp_cache) {
-                        const res = await window.pywebview.api.clean_temp_cache(72, false);
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("clean_temp_cache")) {
+                        const res = await window.PyxisApiClient.system.cleanTempCache(72, false);
                         const count = (res && res.cleaned_files) || 0;
                         const mb = (res && res.freed_bytes) ? (res.freed_bytes / (1024 * 1024)).toFixed(2) : "0.00";
                         if (window.showPyxisToast) {

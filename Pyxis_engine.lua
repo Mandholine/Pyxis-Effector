@@ -218,7 +218,7 @@ local function ping_and_reopen_daemon(payload_json)
             return false
         end
 
-        local headers = "Content-Type: application/json\r\n"
+        local headers = "Content-Type: application/json\r\nX-Pyxis-Client-Auth: pyxis-beta-" .. script_version .. "-client\r\n"
         local res = wininet.HttpSendRequestA(hRequest, headers, #headers, ffi.cast("void*", payload_json), #payload_json)
         local reopened = false
         if res then
@@ -246,16 +246,19 @@ local function ping_and_reopen_daemon(payload_json)
     f:write(payload_json)
     f:close()
 
+    local auth_header_val = "pyxis-beta-" .. script_version .. "-client"
     local cmd = nil
     if has_bin("curl") then
         cmd = string.format(
-            "curl -s -m 1 -X POST -H 'Content-Type: application/json' --data-binary @%s http://127.0.0.1:28723/reopen 2>/dev/null",
+            "curl -s -m 1 -X POST -H 'Content-Type: application/json' -H 'X-Pyxis-Client-Auth: %s' --data-binary @%s http://127.0.0.1:28723/reopen 2>/dev/null",
+            auth_header_val,
             shell_quote(tmp)
         )
     elseif has_bin("wget") then
         cmd = string.format(
-            "wget -q -T 1 -O - --post-file=%s --header='Content-Type: application/json' http://127.0.0.1:28723/reopen 2>/dev/null",
-            shell_quote(tmp)
+            "wget -q -T 1 -O - --post-file=%s --header='Content-Type: application/json' --header='X-Pyxis-Client-Auth: %s' http://127.0.0.1:28723/reopen 2>/dev/null",
+            shell_quote(tmp),
+            auth_header_val
         )
     end
 

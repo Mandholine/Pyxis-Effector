@@ -6077,6 +6077,12 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     scrollbar-width: thin;
 }
 
+#pyxis-inline-text-editor.pyxis-value-unit-editor:empty::before {
+    content: attr(data-placeholder);
+    color: #64748b;
+    pointer-events: none;
+}
+
 @supports not (scrollbar-color: auto) {
     #pyxis-inline-text-editor.pyxis-value-unit-editor {
         scrollbar-width: auto;

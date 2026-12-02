@@ -2247,16 +2247,16 @@
                     progressWrap.style.display = "block";
                     if (btnClose) btnClose.disabled = true;
 
-                    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.start_ffmpeg_download) {
+                    if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("start_ffmpeg_download")) {
                         progressStatus.textContent = "Error: Backend API unavailable.";
                         return;
                     }
 
-                    await window.pywebview.api.start_ffmpeg_download();
+                    await window.PyxisApiClient.assets.startFfmpegDownload();
 
                     pollInterval = setInterval(async () => {
                         try {
-                            const state = await window.pywebview.api.get_ffmpeg_download_progress();
+                            const state = await window.PyxisApiClient.assets.getFfmpegDownloadProgress();
                             if (!state) return;
 
                             const pct = Math.max(0, Math.min(100, state.progress || 0));

@@ -698,14 +698,14 @@
          * Fetches documentation Table of Contents from backend API and renders sidebar navigation.
          */
         async loadTOC() {
-            if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_docs_toc !== "function") {
+            if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_docs_toc")) {
                 this.tocContainer.innerHTML = `<div class="pyxis-help-error">${this.t("help.ipc_error", null, "Backend documentation service not available.")}</div>`;
                 return;
             }
 
             try {
                 const lang = (window.PyxisI18n && window.PyxisI18n.currentLang) || "es";
-                const res = await window.pywebview.api.get_docs_toc(lang);
+                const res = await window.PyxisApiClient.docs.getToc(lang);
                 if (res && res.success && Array.isArray(res.toc)) {
                     this.tocData = res.toc;
                     this.renderTOC(this.tocData);
@@ -860,14 +860,14 @@
             if (!content) {
                 this.contentPane.innerHTML = `<div class="pyxis-help-loading-content"><div class="pyxis-spin"></div><span>${this.t("common.loading", null, "Loading...")}</span></div>`;
 
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_doc_chapter !== "function") {
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_doc_chapter")) {
                     this.contentPane.innerHTML = `<div class="pyxis-help-error">${this.t("help.ipc_error", null, "Backend documentation service not available.")}</div>`;
                     return;
                 }
 
             try {
                 const lang = (window.PyxisI18n && window.PyxisI18n.currentLang) || "es";
-                const res = await window.pywebview.api.get_doc_chapter(chapterFile, lang);
+                const res = await window.PyxisApiClient.docs.getChapter(chapterFile, lang);
                 if (res && res.success) {
                     content = res.content;
                     if (res.filename) {
@@ -1041,9 +1041,9 @@
                         imgName = src.split("/").pop();
                     }
                 }
-                if (imgName && window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_doc_image === "function") {
+                if (imgName && window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_doc_image")) {
                     try {
-                        const res = await window.pywebview.api.get_doc_image(imgName);
+                        const res = await window.PyxisApiClient.docs.getImage(imgName);
                         if (res && res.success && res.data_url) {
                             img.src = res.data_url;
                         }
@@ -1197,10 +1197,10 @@
 
             // Si no se proporcionó el capítulo o el anchor, consultarlo a través de la API
             if (!targetChapter || !nodeAnchor) {
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_node_doc === "function") {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_node_doc")) {
                     try {
                         const lang = (window.PyxisI18n && window.PyxisI18n.currentLang) || "es";
-                        const res = await window.pywebview.api.get_node_doc(nodeType, lang);
+                        const res = await window.PyxisApiClient.docs.getNodeDoc(nodeType, lang);
                         if (res && res.success && res.found) {
                             if (!targetChapter) targetChapter = res.chapter_file;
                             if (res.anchor) targetAnchor = res.anchor;

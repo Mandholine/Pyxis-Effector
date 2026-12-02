@@ -1,4 +1,4 @@
-﻿# Basics
+# Basics
 
 La categoría **Basics** reúne los nodos dedicados a la generación, transformación, formateo y enrutamiento de datos primitivos (números, cadenas, colores, expresiones matemáticas y condicionales) para la construcción de efectos en subtítulos ASS.
 

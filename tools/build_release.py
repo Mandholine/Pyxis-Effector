@@ -234,17 +234,36 @@ def build_native_tools(bin_src: Path, bin_dst: Path, plat: str, work: Path) -> N
         raise SystemExit("Could not locate or compile native libass_profiler for POSIX target.")
 
 
+REQUIRED_STAGE_ARTIFACTS = (
+    Path("src") / "engine" / "__init__.py",
+    Path("src") / "engine" / "registry.py",
+    Path("src") / "services" / "__init__.py",
+    Path("src") / "shell" / "__init__.py",
+    Path("src") / "api" / "__init__.py",
+    Path("src") / "api" / "contracts.py",
+    Path("src") / "api" / "facade.py",
+    Path("web") / "api_client.js",
+)
+
+
 def copy_nodes_tree(stage_nodes: Path, plat: str, work: Path) -> None:
     """Copy the PyxisNodes runtime tree to ``stage_nodes`` and build/copy native binaries."""
-    skip_top = {"python", ".venv", "bin"}
+    skip_top = {"python", ".venv", "bin", ".pytest_cache"}
 
     def ignore(directory, names):
-        ignored = [n for n in names if n == "__pycache__" or n.endswith((".pyc", ".pyo"))]
+        ignored = [n for n in names if n in ("__pycache__", ".pytest_cache") or n.endswith((".pyc", ".pyo"))]
         if Path(directory) == NODES_DIR:
             ignored += [n for n in names if n in skip_top]
         return ignored
 
     shutil.copytree(NODES_DIR, stage_nodes, ignore=ignore)
+    missing_artifacts = [
+        rel.as_posix() for rel in REQUIRED_STAGE_ARTIFACTS if not (stage_nodes / rel).is_file()
+    ]
+    if missing_artifacts:
+        raise SystemExit(
+            "Release stage missing required architecture modules: " + ", ".join(missing_artifacts)
+        )
     build_native_tools(NODES_DIR / "bin", stage_nodes / "bin", plat, work)
 
 

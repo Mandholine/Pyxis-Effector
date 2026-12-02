@@ -894,8 +894,8 @@
 
             function logPlayer(msg) {
                 console.log("[PYXIS PLAYER]", msg);
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.log_player_event === "function") {
-                    window.pywebview.api.log_player_event(msg);
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("log_player_event")) {
+                    window.PyxisApiClient.diagnostics.logPlayerEvent(msg);
                 }
             }
 
@@ -1582,14 +1582,14 @@
                         return { w: nW, h: nH, storageW: storageW, storageH: storageH, hasRealVideo: hasRealVideo };
                     }
 
-                    if (window.pywebview && window.pywebview.api) {
+                    if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
                         const curSource = (node.properties && node.properties.preview_source) || "base";
                         const initTargets = (window.graph) ? resolveConnectedOutputsForPreview(node) : [];
                         const serialized = (window.graph) ? window.graph.serialize() : null;
 
-                        if (typeof window.pywebview.api.check_ffmpeg_status === 'function') {
+                        if (window.PyxisApiClient.hasMethod("check_ffmpeg_status")) {
                             try {
-                                const ffStatus = await window.pywebview.api.check_ffmpeg_status();
+                                const ffStatus = await window.PyxisApiClient.assets.checkFfmpegStatus();
                                 if (ffStatus && !ffStatus.available) {
                                     showPlayerFFmpegMissingBanner(nodeIdStr);
                                     if (typeof window.showFFmpegDownloadModal === 'function') {
@@ -1604,11 +1604,11 @@
                             }
                         }
 
-                        if (typeof window.pywebview.api.get_preview_info === 'function') {
-                            previewInfo = await window.pywebview.api.get_preview_info(curSource, initTargets, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_info")) {
+                            previewInfo = await window.PyxisApiClient.preview.getInfo(curSource, initTargets, serialized);
                         }
-                        if (typeof window.pywebview.api.get_preview_video_data_url === 'function') {
-                            videoUrl = await window.pywebview.api.get_preview_video_data_url(curSource, initTargets, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                            videoUrl = await window.PyxisApiClient.preview.getVideoDataUrl(curSource, initTargets, serialized);
                         }
 
                         // If user cancelled while fetching Aegisub media, or if Aegisub video URL returned empty, fall back to base source
@@ -1622,23 +1622,23 @@
                                 ? initialHasAegisub
                                 : Boolean(window.PyxisPreviewConfig && window.PyxisPreviewConfig.has_aegisub);
                             updateSourceButtonUI(nodeIdStr, "base", hasAegi);
-                            if (typeof window.pywebview.api.get_preview_info === 'function') {
-                                previewInfo = await window.pywebview.api.get_preview_info("base", initTargets, serialized);
+                            if (window.PyxisApiClient.hasMethod("get_preview_info")) {
+                                previewInfo = await window.PyxisApiClient.preview.getInfo("base", initTargets, serialized);
                             }
-                            if (typeof window.pywebview.api.get_preview_video_data_url === 'function') {
-                                videoUrl = await window.pywebview.api.get_preview_video_data_url("base", initTargets, serialized);
+                            if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                                videoUrl = await window.PyxisApiClient.preview.getVideoDataUrl("base", initTargets, serialized);
                             }
                         }
 
-                        if (typeof window.pywebview.api.get_preview_audio_data_url === 'function') {
-                            audioUrl = await window.pywebview.api.get_preview_audio_data_url(curSource, initTargets, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_audio_data_url")) {
+                            audioUrl = await window.PyxisApiClient.preview.getAudioDataUrl(curSource, initTargets, serialized);
                         }
 
-                        if (typeof window.pywebview.api.get_initial_base_ass === 'function') {
-                            initialAss = await window.pywebview.api.get_initial_base_ass(curSource, initTargets, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_initial_base_ass")) {
+                            initialAss = await window.PyxisApiClient.preview.getInitialBaseAss(curSource, initTargets, serialized);
                         }
-                        if (typeof window.pywebview.api.get_preview_fonts_map === 'function') {
-                            fontsMap = await window.pywebview.api.get_preview_fonts_map(curSource);
+                        if (window.PyxisApiClient.hasMethod("get_preview_fonts_map")) {
+                            fontsMap = await window.PyxisApiClient.preview.getFontsMap(curSource);
                         }
                     }
                     logPlayer("Data loaded - videoUrl len: " + videoUrl.length + ", initialAss len: " + initialAss.length + ", fonts count: " + Object.keys(fontsMap || {}).length);
@@ -2143,11 +2143,10 @@
                                     if (
                                         curSource === "base" &&
                                         (initialHasAegisub || (previewInfo && previewInfo.has_aegisub)) &&
-                                        window.pywebview &&
-                                        window.pywebview.api &&
-                                        typeof window.pywebview.api.prewarm_aegisub_preview === 'function'
+                                        window.PyxisApiClient &&
+                                        window.PyxisApiClient.hasMethod("prewarm_aegisub_preview")
                                     ) {
-                                        Promise.resolve(window.pywebview.api.prewarm_aegisub_preview()).catch(() => {});
+                                        Promise.resolve(window.PyxisApiClient.preview.prewarmAegisub()).catch(() => {});
                                     }
                                 } catch (err) {
                                     console.error("[Pyxis JASSUB Error]", err);
@@ -3345,7 +3344,7 @@
                                 iconFsEnter.style.display = 'none';
                                 iconFsExit.style.display = 'block';
                                 const canRequestNativeFs = document.fullscreenEnabled && 
-                                                           !window.pywebview && 
+                                                           !(window.PyxisApiClient && window.PyxisApiClient.isAvailable()) && 
                                                            (navigator.userActivation ? navigator.userActivation.isActive : true);
                                 if (canRequestNativeFs) {
                                     try {
@@ -4305,19 +4304,19 @@
                     : (window.PyxisPreviewConfig && window.PyxisPreviewConfig.has_aegisub);
                 updateSourceButtonUI(nodeIdStr, "base", hasAegi);
 
-                if (window.pywebview && window.pywebview.api) {
+                if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
                     try {
                         const serialized = (window.graph) ? window.graph.serialize() : null;
                         const connectedOutputs = resolveConnectedOutputsForPreview(p.node);
-                        if (typeof window.pywebview.api.get_preview_video_data_url === 'function') {
-                            const baseVideoUrl = await window.pywebview.api.get_preview_video_data_url("base", connectedOutputs, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                            const baseVideoUrl = await window.PyxisApiClient.preview.getVideoDataUrl("base", connectedOutputs, serialized);
                             if (baseVideoUrl && p.art && p.videoUrl !== baseVideoUrl) {
                                 p.videoUrl = baseVideoUrl;
                                 await safeArtSwitchUrl(p.art, baseVideoUrl);
                             }
                         }
-                        if (typeof window.pywebview.api.get_preview_info === 'function') {
-                            const baseInfo = await window.pywebview.api.get_preview_info("base", connectedOutputs, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_info")) {
+                            const baseInfo = await window.PyxisApiClient.preview.getInfo("base", connectedOutputs, serialized);
                             if (baseInfo) {
                                 storePlayerPreviewInfo(p, "base", baseInfo);
                                 updatePreviewMetadataBadges(nodeIdStr, baseInfo);
@@ -4328,16 +4327,16 @@
                                 }
                             }
                         }
-                        if (typeof window.pywebview.api.get_preview_fonts_map === 'function' && p.jassub) {
+                        if (window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p.jassub) {
                             try {
-                                const fontsMap = await window.pywebview.api.get_preview_fonts_map("base");
+                                const fontsMap = await window.PyxisApiClient.preview.getFontsMap("base");
                                 if (fontsMap && typeof fontsMap === 'object') {
                                     injectFontsIntoJassub(p.jassub, fontsMap);
                                 }
                             } catch (e) {}
                         }
-                        if (typeof window.pywebview.api.get_initial_base_ass === 'function' && p.jassub) {
-                            const baseAss = await window.pywebview.api.get_initial_base_ass("base", connectedOutputs, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_initial_base_ass") && p.jassub) {
+                            const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss("base", connectedOutputs, serialized);
                             if (baseAss && typeof updateJassubTrack === "function") {
                                 await updateJassubTrack(p.jassub, baseAss, nodeIdStr);
                             }
@@ -4399,13 +4398,13 @@
 
                 setPlayerLoading(nodeId, true, "preview.switching_source");
 
-                if (window.pywebview && window.pywebview.api) {
+                if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
                     try {
                         const serialized = (window.graph) ? window.graph.serialize() : null;
                         const connectedOutputs = resolveConnectedOutputsForPreview(p.node);
 
-                        const bundle = (typeof window.pywebview.api.get_preview_source_bundle === 'function')
-                            ? await window.pywebview.api.get_preview_source_bundle(
+                        const bundle = window.PyxisApiClient.hasMethod("get_preview_source_bundle")
+                            ? await window.PyxisApiClient.preview.getSourceBundle(
                                 nextSource,
                                 connectedOutputs,
                                 serialized,
@@ -4664,9 +4663,9 @@
             async function cancelPreview(nodeId, customToastKey = null) {
                 const targetId = nodeId !== undefined ? String(nodeId) : window.__pyxis_active_preview_node_id;
                 window.__pyxis_is_preview_cancelled = true;
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_preview_ass === 'function') {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("cancel_preview_ass")) {
                     try {
-                        await window.pywebview.api.cancel_preview_ass();
+                        await window.PyxisApiClient.preview.cancelAss();
                     } catch (e) {
                         console.warn("[Pyxis Preview] Error invoking cancel_preview_ass:", e);
                     }
@@ -4819,7 +4818,7 @@
 
             async function ensureDummyClipDurationIfNeeded(p, curSource, info, connectedOutputIds, serialized) {
                 if (!p || !p.art || !info || info.has_real_video) return;
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_preview_video_data_url !== 'function') return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_preview_video_data_url")) return;
                 const winStart = Math.max(0, Number(info.clip_start_sec) || 0);
                 let targetEnd = Number(info.clip_end_sec);
                 if (!targetEnd || targetEnd <= winStart) {
@@ -4828,7 +4827,7 @@
                 const artDur = Number(p.art.duration || 0);
                 if (!artDur || (artDur + 0.05) < targetEnd) {
                     try {
-                        const newVideoUrl = await window.pywebview.api.get_preview_video_data_url(curSource, connectedOutputIds, serialized);
+                        const newVideoUrl = await window.PyxisApiClient.preview.getVideoDataUrl(curSource, connectedOutputIds, serialized);
                         if (newVideoUrl && p.art && p.videoUrl !== newVideoUrl) {
                             p.videoUrl = newVideoUrl;
                             await safeArtSwitchUrl(p.art, newVideoUrl);
@@ -4840,7 +4839,7 @@
             }
 
             async function syncPreviewWindow(nodeId) {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_preview_info !== 'function' || !window.graph) return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_preview_info") || !window.graph) return;
                 const nodeIdStr = String(nodeId);
                 const p = activePlayers[nodeIdStr];
                 if (!p || !p.node || p.isInitializing) return;
@@ -4856,7 +4855,7 @@
                     const curSource = (p.node.properties && p.node.properties.preview_source) || "base";
                     const connectedOutputIds = resolveConnectedOutputsForPreview(p.node);
 
-                    const updatedInfo = await window.pywebview.api.get_preview_info(curSource, connectedOutputIds, serialized);
+                    const updatedInfo = await window.PyxisApiClient.preview.getInfo(curSource, connectedOutputIds, serialized);
                     const liveP = activePlayers[nodeIdStr];
                     if (!liveP || liveP._windowSyncToken !== myToken || !updatedInfo) return;
 
@@ -4917,7 +4916,7 @@
             }
 
             function syncPreviewWindowsForGraphChange(changedOutputNode = null, targetPreviewNodeId = null) {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_preview_info !== 'function') return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_preview_info")) return;
                 if (targetPreviewNodeId !== null && targetPreviewNodeId !== undefined) {
                     scheduleSyncPreviewWindow(String(targetPreviewNodeId));
                     return;
@@ -4938,7 +4937,7 @@
             }
 
             async function refreshPreview(nodeId, forceVideoReload = false) {
-                if (!window.pywebview || !window.pywebview.api || !window.graph) return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.isAvailable() || !window.graph) return;
 
                 const nodeIdStr = String(nodeId);
 
@@ -4966,9 +4965,9 @@
                     b.setAttribute('title', window.t ? window.t('preview.cancel_refresh') : 'Click to cancel generation');
                 });
                 setPlayerLoading(nodeIdStr, true, "preview.generating");
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.check_ffmpeg_status === 'function') {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("check_ffmpeg_status")) {
                     try {
-                        const ffStatus = await window.pywebview.api.check_ffmpeg_status();
+                        const ffStatus = await window.PyxisApiClient.assets.checkFfmpegStatus();
                         if (ffStatus && !ffStatus.available) {
                             showPlayerFFmpegMissingBanner(nodeIdStr);
                             if (typeof window.showFFmpegDownloadModal === 'function') {
@@ -5005,8 +5004,8 @@
                     logPlayer("refreshPreview source=" + curSource + " resolved output IDs: " + JSON.stringify(connectedOutputIds));
 
                     let updatedInfo = null;
-                    if (typeof window.pywebview.api.get_preview_info === 'function') {
-                        updatedInfo = await window.pywebview.api.get_preview_info(curSource, connectedOutputIds, serialized);
+                    if (window.PyxisApiClient.hasMethod("get_preview_info")) {
+                        updatedInfo = await window.PyxisApiClient.preview.getInfo(curSource, connectedOutputIds, serialized);
                         if (window.__pyxis_is_preview_cancelled) return;
                         if (updatedInfo) {
                             storePlayerPreviewInfo(p, curSource, updatedInfo);
@@ -5100,8 +5099,8 @@
                     if (window.__pyxis_is_preview_cancelled) return;
 
                     let videoChanged = false;
-                    if (typeof window.pywebview.api.get_preview_video_data_url === 'function') {
-                        const newVideoUrl = await window.pywebview.api.get_preview_video_data_url(curSource, connectedOutputIds, serialized);
+                    if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                        const newVideoUrl = await window.PyxisApiClient.preview.getVideoDataUrl(curSource, connectedOutputIds, serialized);
                         if (window.__pyxis_is_preview_cancelled) return;
                         if (newVideoUrl && p && p.art) {
                             if (forceVideoReload || p.videoUrl !== newVideoUrl) {
@@ -5116,9 +5115,9 @@
                         }
                     }
 
-                    if (videoChanged && typeof window.pywebview.api.get_preview_audio_data_url === 'function') {
+                    if (videoChanged && window.PyxisApiClient.hasMethod("get_preview_audio_data_url")) {
                         try {
-                            const refAudioUrl = await window.pywebview.api.get_preview_audio_data_url(curSource, connectedOutputIds, serialized);
+                            const refAudioUrl = await window.PyxisApiClient.preview.getAudioDataUrl(curSource, connectedOutputIds, serialized);
                             if (refAudioUrl) {
                                 setupDecoupledAudio(p, refAudioUrl);
                             } else {
@@ -5131,9 +5130,9 @@
 
                     if (window.__pyxis_is_preview_cancelled) return;
 
-                    if (!p.fontsInjected && typeof window.pywebview.api.get_preview_fonts_map === 'function' && p && p.jassub) {
+                    if (!p.fontsInjected && window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p && p.jassub) {
                         try {
-                            const refFontsMap = await window.pywebview.api.get_preview_fonts_map(curSource);
+                            const refFontsMap = await window.PyxisApiClient.preview.getFontsMap(curSource);
                             if (window.__pyxis_is_preview_cancelled) return;
                             if (refFontsMap && typeof refFontsMap === 'object') {
                                 injectFontsIntoJassub(p.jassub, refFontsMap);
@@ -5146,12 +5145,12 @@
 
                     if (window.__pyxis_is_preview_cancelled) return;
 
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_ass_telemetry === 'function') {
-                        try { window.pywebview.api.cancel_ass_telemetry(); } catch (e) {}
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("cancel_ass_telemetry")) {
+                        try { window.PyxisApiClient.telemetry.cancel(); } catch (e) {}
                     }
 
                     const assFilename = 'preview_dummy_' + nodeIdStr + '.ass';
-                    const res = await window.pywebview.api.generate_preview_ass(serialized, connectedOutputIds, assFilename, undefined, undefined, curSource);
+                    const res = await window.PyxisApiClient.preview.generateAss(serialized, connectedOutputIds, assFilename, undefined, undefined, curSource);
                     if (window.__pyxis_is_preview_cancelled || (res && res.cancelled)) {
                         return;
                     }
@@ -5185,8 +5184,8 @@
                             trackUpdated = true;
                         }
                     }
-                    if (!trackUpdated && connectedOutputIds.length === 0 && typeof window.pywebview.api.get_initial_base_ass === 'function' && p && p.jassub) {
-                        const baseAss = await window.pywebview.api.get_initial_base_ass(curSource, connectedOutputIds, serialized);
+                    if (!trackUpdated && connectedOutputIds.length === 0 && window.PyxisApiClient.hasMethod("get_initial_base_ass") && p && p.jassub) {
+                        const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss(curSource, connectedOutputIds, serialized);
                         if (window.__pyxis_is_preview_cancelled) return;
                         if (baseAss) {
                             await updateJassubTrack(p.jassub, baseAss, nodeIdStr);
@@ -5256,7 +5255,7 @@
             }
 
             async function renderHardsub(nodeId) {
-                if (!window.pywebview || !window.pywebview.api || !window.graph) return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.isAvailable() || !window.graph) return;
                 window.__pyxis_is_preview_or_hardsub_running = true;
                 const watchdogTimer = setTimeout(() => {
                     if (window.__pyxis_is_preview_or_hardsub_running) {
@@ -5301,8 +5300,8 @@
                     const mp4Filename = 'Effect_' + clockNum + '.mp4';
 
                     // Verify if FFmpeg is available before starting hardsub encoding
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.check_ffmpeg_status) {
-                        const ffStatus = await window.pywebview.api.check_ffmpeg_status();
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("check_ffmpeg_status")) {
+                        const ffStatus = await window.PyxisApiClient.assets.checkFfmpegStatus();
                         if (ffStatus && !ffStatus.available) {
                             hardBtns.forEach(b => b.classList.remove('is-rendering-hardsub'));
                             window.__pyxis_is_preview_or_hardsub_running = false;
@@ -5320,7 +5319,7 @@
                         }
                     }
 
-                    const res = await window.pywebview.api.render_preview_hardsub(serialized, targetArg, mp4Filename, curSource);
+                    const res = await window.PyxisApiClient.preview.renderHardsub(serialized, targetArg, mp4Filename, curSource);
                     if (res && res.cancelled) {
                         if (typeof window.showPyxisToast === 'function') {
                             window.showPyxisToast(window.t ? window.t("preview.hardsub_cancelled") : "Hardsub rendering cancelled", "warning");
@@ -6378,11 +6377,11 @@
                 const p = activePlayers[targetId];
                 if (!p || !p.art) return;
                 try {
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_preview_video_data_url === 'function') {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
                         const curSource = (p.node && p.node.properties && p.node.properties.preview_source) || "base";
                         const connectedOutputIds = (p.node) ? resolveConnectedOutputsForPreview(p.node) : [];
                         const serialized = (window.graph) ? window.graph.serialize() : null;
-                        const newVideoUrl = await window.pywebview.api.get_preview_video_data_url(curSource, connectedOutputIds, serialized);
+                        const newVideoUrl = await window.PyxisApiClient.preview.getVideoDataUrl(curSource, connectedOutputIds, serialized);
                         if (newVideoUrl && p.videoUrl !== newVideoUrl) {
                             p.videoUrl = newVideoUrl;
                             await safeArtSwitchUrl(p.art, newVideoUrl);
@@ -6605,9 +6604,9 @@
                     localStorage.setItem('pyxis_telemetry_scales', JSON.stringify(metricScales));
                     localStorage.setItem('pyxis_telemetry_active_metrics', JSON.stringify(activeMetrics));
                 } catch (e) {}
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === 'function') {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
                     try {
-                        window.pywebview.api.save_user_config({
+                        window.PyxisApiClient.config.saveUserConfig({
                             telemetry_scales: { ...metricScales },
                             telemetry_active_metrics: { ...activeMetrics }
                         });
@@ -7967,7 +7966,7 @@
             }
 
             async function triggerFromPreviewer(nodeId, serialized, connectedOutputIds, source, forceRegenerate = false) {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.run_ass_telemetry !== 'function') {
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("run_ass_telemetry")) {
                     return null;
                 }
                 isScanning = true;
@@ -7983,7 +7982,7 @@
                             clipEndMs = Math.round(bounds.winEnd * 1000);
                         }
                     }
-                    const res = await window.pywebview.api.run_ass_telemetry(
+                    const res = await window.PyxisApiClient.telemetry.run(
                         serialized,
                         connectedOutputIds,
                         source,
@@ -8036,8 +8035,8 @@
                 updateCockpitKPIs();
                 renderMainChart();
                 renderMinimap();
-                if (notifyBackend && window.pywebview && window.pywebview.api && typeof window.pywebview.api.clear_ass_telemetry === 'function') {
-                    try { window.pywebview.api.clear_ass_telemetry(); } catch (e) {}
+                if (notifyBackend && window.PyxisApiClient && window.PyxisApiClient.hasMethod("clear_ass_telemetry")) {
+                    try { window.PyxisApiClient.telemetry.clear(); } catch (e) {}
                 }
             }
 

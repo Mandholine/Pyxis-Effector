@@ -1086,9 +1086,11 @@ class GraphValidator:
             "step_px": "A", "anchor": "C", "t1": "A", "t2": "A", "accel": "A",
         },
         "Functions/Move Text": {
-            "text": "C", "tags": "B", "dx": "A", "dy": "A", "ox": "A", "oy": "A",
-            "shape": "SHAPE", "points": "SHAPE_LIST", "trajectory": "SHAPE",
-            "anchor": "C", "step_px": "A", "t1": "A", "t2": "A", "accel": "A",
+            "mode": "C", "anchor": "C", "text": "SPECIAL",
+            "initial_pos": "SPECIAL", "timings": "SPECIAL", "xs": "SPECIAL", "ys": "SPECIAL",
+            "shape": "SPECIAL", "step_px": "SPECIAL",
+            "dx": "SPECIAL", "dy": "SPECIAL", "dur": "SPECIAL", "seed": "SPECIAL",
+            "t1": "SPECIAL", "t2": "SPECIAL", "accel": "SPECIAL",
         },
         "Functions/Particles": {
             "shape": "SHAPE", "particle_shape": "SHAPE", "density": "A",
@@ -1355,6 +1357,7 @@ class GraphValidator:
             "Loops/Module": self._validate_module_node,
             "Functions/Interpolator": self._validate_interpolator_node,
             "Basics/Builder": self._validate_builder_node,
+            "Functions/Move Text": self._validate_movetext_node,
         }
         handler = specialized_handlers.get(canon_type)
         if handler is not None:
@@ -1393,6 +1396,36 @@ class GraphValidator:
         rep_str = str(props.get("repeat", "")).strip()
         if sub_mode == "multi" and rep_str:
             self._validate_expression(node_id, node_title, category, "repeat", rep_str)
+
+    def _validate_movetext_node(
+        self,
+        node_id: Optional[int],
+        node_title: str,
+        category: str,
+        props: Dict[str, Any]
+    ) -> None:
+        """
+        Validate mode-specific properties and expandable rows for 'Functions/Move Text'.
+        """
+        text_val = props.get("text", "")
+        if isinstance(text_val, str) and text_val.strip():
+            self._check_delimiters_balance(node_id, node_title, category, "text", text_val)
+            for tag_block in re.findall(r"\{[^}]*\}", text_val):
+                self._validate_string_property(node_id, node_title, category, "text", tag_block)
+
+        mode_str = str(props.get("mode", "linear")).strip().lower()
+        if mode_str in ("linear", "shadtrick"):
+            self._validate_spec_property("Functions/Move Text", node_id, node_title, category, "initial_pos", props.get("initial_pos", ""), "A_LIST", props)
+            self._validate_spec_property("Functions/Move Text", node_id, node_title, category, "timings", props.get("timings", []), "A_LIST", props)
+            self._validate_spec_property("Functions/Move Text", node_id, node_title, category, "xs", props.get("xs", []), "A", props)
+            self._validate_spec_property("Functions/Move Text", node_id, node_title, category, "ys", props.get("ys", []), "A", props)
+        elif mode_str == "trajectory":
+            self._validate_spec_property("Functions/Move Text", node_id, node_title, category, "shape", props.get("shape", ""), "SHAPE", props)
+            for prop_k in ("step_px", "t1", "t2", "accel"):
+                self._validate_spec_property("Functions/Move Text", node_id, node_title, category, prop_k, props.get(prop_k, ""), "A", props)
+        elif mode_str == "jitter":
+            for prop_k in ("dx", "dy", "dur", "seed", "t1", "t2", "accel"):
+                self._validate_spec_property("Functions/Move Text", node_id, node_title, category, prop_k, props.get(prop_k, ""), "A", props)
 
     def _validate_multitag_node(
         self,
@@ -2058,16 +2091,17 @@ class GraphValidator:
         category: str,
         field: str,
         expr_str: str,
-        line: Optional[int] = None
+        line: Optional[int] = None,
+        allow_unquoted_tags: bool = False
     ) -> None:
         """
         Validates unified Pyxis value expressions used in Define Vars and conditional branches.
 
-        Decomposes quoted and unquoted top-level ternary conditionals uniformly so that:
+        Decomposes top-level ternary conditionals so that:
         - Conditions are validated through Python AST & variable checks ('_validate_expression').
-        - ASS tag branches (quoted or unquoted) are validated through '_validate_string_property'.
-        - Standard Python expressions, concatenations, and f-strings are checked safely without
-          false-positive backslash escape failures.
+        - Quoted ASS tag literals in Define Vars are validated through '_validate_string_property'.
+        - Unquoted ASS tag branches are allowed only when 'allow_unquoted_tags=True' (inline
+          Basics/String parenthesised ternaries), never in Define Vars.
         """
         clean_expr = expr_str.strip()
         if not clean_expr:
@@ -2080,8 +2114,12 @@ class GraphValidator:
                 self._check_delimiters_balance(node_id, node_title, category, field, clean_expr)
             _, val_true, cond, val_false = parsed
             self._validate_expression(node_id, node_title, category, field, cond, line=line)
-            self._validate_pyxis_value_expr(node_id, node_title, category, field, val_true, line=line)
-            self._validate_pyxis_value_expr(node_id, node_title, category, field, val_false, line=line)
+            self._validate_pyxis_value_expr(
+                node_id, node_title, category, field, val_true, line=line, allow_unquoted_tags=allow_unquoted_tags
+            )
+            self._validate_pyxis_value_expr(
+                node_id, node_title, category, field, val_false, line=line, allow_unquoted_tags=allow_unquoted_tags
+            )
             return
 
         if _is_single_quoted_literal(clean_expr):
@@ -2097,7 +2135,7 @@ class GraphValidator:
             self._validate_expression(node_id, node_title, category, field, clean_expr, line=line)
             return
 
-        if _looks_like_ass_tag_expr(tern_inner) and not re.search(
+        if allow_unquoted_tags and _looks_like_ass_tag_expr(tern_inner) and not re.search(
             r'(?:^|[\s\)\]}])(if|else)(?:[\s\(\[\{\'"]|$)',
             _strip_string_literals(tern_inner)
         ):
@@ -2745,7 +2783,9 @@ class GraphValidator:
         except SyntaxError as e:
             tern_inner = _strip_outer_parens(clean_expr)
             if "\\" in clean_expr and _split_top_level_ternary(tern_inner):
-                self._validate_pyxis_value_expr(node_id, node_title, category, field, clean_expr, line=line)
+                self._validate_pyxis_value_expr(
+                    node_id, node_title, category, field, clean_expr, line=line, allow_unquoted_tags=True
+                )
                 return
             # If parsing failed and a single '=' was used outside quotes, suggest '=='
             if _EXPR_ASSIGNMENT_EQUAL_PATTERN.search(stripped_for_ops):

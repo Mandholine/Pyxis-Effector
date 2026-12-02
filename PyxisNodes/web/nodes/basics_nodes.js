@@ -40,14 +40,53 @@
         }
         window.containsAssdrawDrawing = containsAssdrawDrawing;
 
-        function wrapTextToPixelWidth(text, maxPixelWidth, font) {
+        /**
+         * Splits a single line (without newlines) into logical ASS tag / expression units
+         * so both Canvas wrapping and <wbr> injection break at identical boundaries.
+         */
+        function splitLogicalUnits(line) {
+            if (!line || typeof line !== "string") return [];
+            const units = [];
+            let current = "";
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                const prev = i > 0 ? line[i - 1] : "";
+                if (current.length > 0) {
+                    if (ch === "\\" && prev !== "\\" && prev !== " " && prev !== "\t") {
+                        units.push(current);
+                        current = "";
+                    } else if ((ch === "+" || ch === "-" || ch === "*" || ch === "/") && /[a-zA-Z0-9_.)]/.test(prev)) {
+                        units.push(current);
+                        current = "";
+                    }
+                }
+                current += ch;
+                if (ch === " " || ch === "\t") {
+                    units.push(current);
+                    current = "";
+                } else if (ch === "," || ch === ";") {
+                    const next = i + 1 < line.length ? line[i + 1] : "";
+                    if (next !== " " && next !== "\t" && next !== "," && next !== ";") {
+                        units.push(current);
+                        current = "";
+                    }
+                }
+            }
+            if (current.length > 0) {
+                units.push(current);
+            }
+            return units;
+        }
+        window.splitLogicalUnits = splitLogicalUnits;
+
+        function wrapTextToPixelWidth(text, maxPixelWidth, font, logicalBreak, maxLines) {
             if (!text || typeof text !== "string") return [""];
             const maxW = Math.max(20, maxPixelWidth || 300);
             const fontStr = font || "bold 12px Consolas, monospace";
 
             const rawLines = text.split("\n");
             const result = [];
-            const maxResultLines = 200; // Cap to prevent massive arrays for huge text
+            const maxResultLines = (typeof maxLines === "number" && maxLines > 0) ? maxLines : 200; // Cap to prevent massive arrays for huge text
 
             for (let i = 0; i < rawLines.length; i++) {
                 if (result.length >= maxResultLines) {
@@ -63,6 +102,59 @@
                     result.push(line);
                     continue;
                 }
+
+                if (logicalBreak) {
+                    const units = splitLogicalUnits(line);
+                    let current = "";
+                    for (let j = 0; j < units.length; j++) {
+                        if (result.length >= maxResultLines) {
+                            current = "";
+                            result.push("...");
+                            break;
+                        }
+                        const unit = units[j];
+                        const testLine = current + unit;
+                        if (getExactTextWidth(testLine, fontStr) <= maxW) {
+                            current = testLine;
+                        } else {
+                            if (current) {
+                                result.push(current);
+                                current = "";
+                                if (result.length >= maxResultLines) {
+                                    result.push("...");
+                                    break;
+                                }
+                            }
+                            if (getExactTextWidth(unit, fontStr) <= maxW) {
+                                current = unit;
+                            } else {
+                                // Character-level fallback only when a single atomic unit exceeds maxW
+                                let sub = "";
+                                for (let c = 0; c < unit.length; c++) {
+                                    if (result.length >= maxResultLines) {
+                                        sub = "";
+                                        result.push("...");
+                                        break;
+                                    }
+                                    const ch = unit[c];
+                                    const nextSub = sub + ch;
+                                    if (sub && getExactTextWidth(nextSub, fontStr) > maxW) {
+                                        result.push(sub);
+                                        sub = ch;
+                                    } else {
+                                        sub = nextSub;
+                                    }
+                                }
+                                current = sub;
+                            }
+                        }
+                    }
+                    if (current) {
+                        result.push(current);
+                    }
+                    continue;
+                }
+
                 const tokens = line.split(" ");
                 let current = "";
                 for (let j = 0; j < tokens.length; j++) {
@@ -868,9 +960,9 @@ function setupDynamicInlineNode(node) {
                                     if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("invert-cycle");
                                     if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
 
-                                    if (!this._isTracing && window.pywebview && window.pywebview.api && typeof window.pywebview.api.trace_image_api === 'function') {
+                                    if (!this._isTracing && window.PyxisApiClient && window.PyxisApiClient.hasMethod('trace_image_api')) {
                                         this._isTracing = true;
-                                        window.pywebview.api.trace_image_api(this.properties).then(res => {
+                                        window.PyxisApiClient.assets.traceImage(this.properties).then(res => {
                                             this._isTracing = false;
                                             if (res && res.shape) {
                                                 this._lastTracedShape = res.shape;
@@ -1102,8 +1194,8 @@ function setupDynamicInlineNode(node) {
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     };
 
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.select_image_dialog) {
-                        window.pywebview.api.select_image_dialog().then(filePath => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
+                        window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
                             updateImagePath(filePath);
                         });
                         return true;
@@ -1734,26 +1826,25 @@ function setupDynamicInlineNode(node) {
             if (widget) widget._is_inline_editing = true;
             if (canvas.draw) canvas.draw(true, true);
 
-            const inputEl = document.createElement("textarea");
+            const inputEl = document.createElement("div");
             inputEl.id = "pyxis-inline-text-editor";
-            inputEl.name = "pyxis-inline-text-editor";
             inputEl.classList.add("pyxis-value-unit-editor");
+            inputEl.setAttribute("contenteditable", "plaintext-only");
+            inputEl.setAttribute("role", "textbox");
+            inputEl.setAttribute("aria-multiline", "true");
             inputEl.spellcheck = false;
-            inputEl.autocomplete = "off";
-            inputEl.autocorrect = "off";
-            inputEl.autocapitalize = "off";
-            inputEl.value = curVal;
             const rawPlaceholder = widget.name || titleName || "Value";
-            inputEl.placeholder = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot(rawPlaceholder) : rawPlaceholder;
+            inputEl.dataset.placeholder = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot(rawPlaceholder) : rawPlaceholder;
 
             inputEl.style.resize = "none";
             inputEl.style.overflowY = "auto";
             inputEl.style.overflowX = "hidden";
             inputEl.style.whiteSpace = "pre-wrap";
-            inputEl.style.overflowWrap = "anywhere";
-            inputEl.style.wordBreak = "break-all";
-            inputEl.style.lineBreak = "anywhere";
+            inputEl.style.overflowWrap = "break-word";
+            inputEl.style.wordBreak = "normal";
             inputEl.style.hyphens = "none";
+            inputEl.style.userSelect = "text";
+            inputEl.style.webkitUserSelect = "text";
 
             inputEl.style.position = "fixed";
             inputEl.style.left = screenX + "px";
@@ -1786,6 +1877,166 @@ function setupDynamicInlineNode(node) {
             inputEl.style.outline = "none";
             inputEl.style.boxShadow = "0 0 10px rgba(139, 92, 246, 0.6)";
 
+            function getEditorPlainText(el) {
+                let out = "";
+                const walk = (n) => {
+                    if (n.nodeType === Node.TEXT_NODE) {
+                        out += n.nodeValue;
+                    } else if (n.nodeType === Node.ELEMENT_NODE) {
+                        if (n.tagName === "BR") {
+                            if (!n.dataset || !n.dataset.sentinel) {
+                                out += "\n";
+                            }
+                        } else if (n.tagName !== "WBR") {
+                            for (let k = 0; k < n.childNodes.length; k++) {
+                                walk(n.childNodes[k]);
+                            }
+                            if (n.tagName === "DIV" || n.tagName === "P") {
+                                out += "\n";
+                            }
+                        }
+                    }
+                };
+                for (let k = 0; k < el.childNodes.length; k++) {
+                    walk(el.childNodes[k]);
+                }
+                return out.replace(/\r/g, "");
+            }
+
+            function renderLogicalEditorContent(el, text) {
+                el.textContent = "";
+                if (!text) return;
+                const lines = text.split("\n");
+                for (let i = 0; i < lines.length; i++) {
+                    if (i > 0) {
+                        el.appendChild(document.createTextNode("\n"));
+                    }
+                    const units = splitLogicalUnits(lines[i]);
+                    for (let j = 0; j < units.length; j++) {
+                        if (j > 0) {
+                            el.appendChild(document.createElement("wbr"));
+                        }
+                        el.appendChild(document.createTextNode(units[j]));
+                    }
+                }
+                if (text.endsWith("\n")) {
+                    const br = document.createElement("br");
+                    br.dataset.sentinel = "1";
+                    el.appendChild(br);
+                }
+            }
+
+            function getCaretPlainOffsets(el) {
+                const sel = window.getSelection();
+                if (!sel || sel.rangeCount === 0) return null;
+                const range = sel.getRangeAt(0);
+                if (!el.contains(range.startContainer)) return null;
+
+                const measureTo = (targetNode, targetOffset) => {
+                    let count = 0;
+                    let done = false;
+                    const walk = (n) => {
+                        if (done) return;
+                        if (n === targetNode) {
+                            if (n.nodeType === Node.TEXT_NODE) {
+                                count += Math.min(targetOffset, n.nodeValue.length);
+                            } else {
+                                for (let k = 0; k < Math.min(targetOffset, n.childNodes.length); k++) {
+                                    walkFull(n.childNodes[k]);
+                                }
+                            }
+                            done = true;
+                            return;
+                        }
+                        if (n.nodeType === Node.TEXT_NODE) {
+                            count += n.nodeValue.length;
+                        } else if (n.nodeType === Node.ELEMENT_NODE) {
+                            if (n.tagName === "BR") {
+                                if (!n.dataset || !n.dataset.sentinel) count += 1;
+                            } else if (n.tagName !== "WBR") {
+                                for (let k = 0; k < n.childNodes.length; k++) {
+                                    walk(n.childNodes[k]);
+                                    if (done) return;
+                                }
+                            }
+                        }
+                    };
+                    const walkFull = (n) => {
+                        if (n.nodeType === Node.TEXT_NODE) {
+                            count += n.nodeValue.length;
+                        } else if (n.nodeType === Node.ELEMENT_NODE) {
+                            if (n.tagName === "BR") {
+                                if (!n.dataset || !n.dataset.sentinel) count += 1;
+                            } else if (n.tagName !== "WBR") {
+                                for (let k = 0; k < n.childNodes.length; k++) {
+                                    walkFull(n.childNodes[k]);
+                                }
+                            }
+                        }
+                    };
+                    walk(el);
+                    return count;
+                };
+
+                return {
+                    start: measureTo(range.startContainer, range.startOffset),
+                    end: measureTo(range.endContainer, range.endOffset)
+                };
+            }
+
+            function setCaretPlainOffsets(el, startOff, endOff) {
+                const sel = window.getSelection();
+                if (!sel) return;
+                const resolvePos = (targetCount) => {
+                    let remaining = Math.max(0, targetCount);
+                    let found = null;
+                    let lastText = null;
+                    const walk = (n) => {
+                        if (found) return;
+                        if (n.nodeType === Node.TEXT_NODE) {
+                            lastText = n;
+                            const len = n.nodeValue.length;
+                            if (remaining <= len) {
+                                found = { node: n, offset: remaining };
+                                return;
+                            }
+                            remaining -= len;
+                        } else if (n.nodeType === Node.ELEMENT_NODE) {
+                            if (n.tagName === "BR") {
+                                if (!n.dataset || !n.dataset.sentinel) {
+                                    if (remaining === 0) {
+                                        const parent = n.parentNode;
+                                        const idx = Array.prototype.indexOf.call(parent.childNodes, n);
+                                        found = { node: parent, offset: idx };
+                                        return;
+                                    }
+                                    remaining -= 1;
+                                }
+                            } else if (n.tagName !== "WBR") {
+                                for (let k = 0; k < n.childNodes.length; k++) {
+                                    walk(n.childNodes[k]);
+                                    if (found) return;
+                                }
+                            }
+                        }
+                    };
+                    walk(el);
+                    if (found) return found;
+                    if (lastText) return { node: lastText, offset: lastText.nodeValue.length };
+                    return { node: el, offset: el.childNodes.length };
+                };
+
+                const sPos = resolvePos(startOff);
+                const ePos = (endOff === startOff) ? sPos : resolvePos(endOff);
+                const range = document.createRange();
+                range.setStart(sPos.node, sPos.offset);
+                range.setEnd(ePos.node, ePos.offset);
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+
+            renderLogicalEditorContent(inputEl, curVal);
+
             inputEl.addEventListener("wheel", function(e) {
                 e.stopPropagation();
             }, { passive: false });
@@ -1799,8 +2050,8 @@ function setupDynamicInlineNode(node) {
             setTimeout(() => {
                 isMounting = false;
                 inputEl.focus();
-                const len = inputEl.value.length;
-                inputEl.setSelectionRange(len, len);
+                const len = getEditorPlainText(inputEl).length;
+                setCaretPlainOffsets(inputEl, len, len);
                 const curScale = canvas.ds ? canvas.ds.scale : scale;
                 const linePx = 16 * curScale;
                 if (widget && typeof widget._scroll_line === "number" && widget._scroll_line > 0) {
@@ -1810,8 +2061,15 @@ function setupDynamicInlineNode(node) {
                 }
             }, 30);
 
-            inputEl.oninput = function() {
-                const cleanVal = String(inputEl.value || "").replace(/\r/g, "");
+            function syncEditorUpdate(preserveCaret) {
+                const offsets = preserveCaret ? getCaretPlainOffsets(inputEl) : null;
+                const cleanVal = getEditorPlainText(inputEl);
+                if (preserveCaret) {
+                    renderLogicalEditorContent(inputEl, cleanVal);
+                    if (offsets) {
+                        setCaretPlainOffsets(inputEl, offsets.start, offsets.end);
+                    }
+                }
                 if (node.properties && propKey) node.properties[propKey] = cleanVal;
                 if (widget) {
                     widget.value = cleanVal;
@@ -1846,6 +2104,10 @@ function setupDynamicInlineNode(node) {
                 const curPadTopPx = Math.max(0, textPadTop * newScale);
                 inputEl.style.padding = `${curPadTopPx}px ${curPadRightPx}px 0px ${curPadLeftPx}px`;
                 inputEl.style.lineHeight = (16 * newScale) + "px";
+            }
+
+            inputEl.oninput = function() {
+                syncEditorUpdate(true);
             };
 
             function saveAndClose() {
@@ -1858,7 +2120,7 @@ function setupDynamicInlineNode(node) {
                     delete widget._is_inline_editing;
                     delete widget._cached_wrap_text;
                 }
-                const cleanVal = String(inputEl.value || "").replace(/\r/g, "");
+                const cleanVal = getEditorPlainText(inputEl);
                 if (node.properties && propKey) node.properties[propKey] = cleanVal;
                 widget.value = cleanVal;
 
@@ -1874,11 +2136,17 @@ function setupDynamicInlineNode(node) {
 
             inputEl.onkeydown = function(e) {
                 if (e.key === "Enter") {
-                    if (e.shiftKey) {
-                        return;
-                    }
                     e.preventDefault();
                     e.stopPropagation();
+                    if (e.shiftKey) {
+                        const offsets = getCaretPlainOffsets(inputEl) || { start: 0, end: 0 };
+                        const curText = getEditorPlainText(inputEl);
+                        const nextText = curText.slice(0, offsets.start) + "\n" + curText.slice(offsets.end);
+                        renderLogicalEditorContent(inputEl, nextText);
+                        setCaretPlainOffsets(inputEl, offsets.start + 1, offsets.start + 1);
+                        syncEditorUpdate(false);
+                        return;
+                    }
                     saveAndClose();
                 } else if (e.key === "Escape") {
                     e.preventDefault();
@@ -2087,7 +2355,7 @@ function setupDynamicInlineNode(node) {
                     wrappedLines = widget._cached_wrapped_lines;
                 } else {
                     wrappedLines = typeof wrapTextToPixelWidth === "function"
-                        ? wrapTextToPixelWidth(textToWrap, availableTextW, "bold 11px Consolas, monospace")
+                        ? wrapTextToPixelWidth(textToWrap, availableTextW, "bold 11px Consolas, monospace", true)
                         : [textToWrap];
                     widget._cached_wrap_text = textToWrap;
                     widget._cached_wrap_w = availableTextW;

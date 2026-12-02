@@ -1018,6 +1018,7 @@
                         { caption: "shape_union_divide_node", snippet: "shape_union_divide_node(None, mode=\"${1:divide}\")", meta: "node (fn)", docHTML: "<b>shape_union_divide_node(...)</b>: Splits or merges vector sub-contours", score: 885 },
                         { caption: "shape_walker_node", snippet: "shape_walker_node(None, progress=${1:0.5})", meta: "node (fn)", docHTML: "<b>shape_walker_node(...)</b>: Samples position/tangent along a vector path", score: 885 },
                         { caption: "text_on_path_node", snippet: "text_on_path_node(None, progress=${1:0.0})", meta: "node (fn)", docHTML: "<b>text_on_path_node(...)</b>: Places glyphs along a vector contour", score: 885 },
+                        { caption: "move_text", snippet: "move_text(None, mode=\"${1:linear}\", text=\"${2}\", initial_pos=\"${3:0, 0}\", timings=[\"${4:0, fx.dur, 1.0}\"], xs=[\"${5:0}\"], ys=[\"${6:0}\"])", meta: "node (fn)", docHTML: "<b>move_text(context, mode, text, initial_pos, timings, xs, ys, ...)</b>: Displaces text or vector shapes across expandable keyframe steps, trajectories, jitter, or shadow channels", score: 925 },
                         { caption: "eval_shapes_lib_node", snippet: "eval_shapes_lib_node(None, shape_name=\"${1:star}\", size=${2:50})", meta: "node (fn)", docHTML: "<b>eval_shapes_lib_node(...)</b>: Generates scaled preset vector drawings", score: 885 },
                         { caption: "eval_math_node", snippet: "eval_math_node(None, category=\"${1:numeric}\", operation=\"${2:round}\")", meta: "node (fn)", docHTML: "<b>eval_math_node(None, category, operation, **kwargs)</b>: Canonical <code>ke.math</code> engine across 5 categories (<code>numeric</code>, <code>sequence</code>, <code>geometry</code>, <code>algebra</code>, <code>data</code>)", score: 885 },
                         { caption: "eval_text_node", snippet: "eval_text_node(None)", meta: "node (fn)", docHTML: "<b>eval_text_node(...)</b>: Evaluates template text strings inside node context", score: 880 },
@@ -1266,8 +1267,8 @@
             } catch (e) {
                 console.warn("Pyxis: error saving to localStorage", e);
             }
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.save_code_templates) {
-                window.pywebview.api.save_code_templates(templates).catch(err => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_code_templates")) {
+                window.PyxisApiClient.templates.saveCodeTemplates(templates).catch(err => {
                     console.warn("Pyxis: error persisting user_code_templates to disk", err);
                 });
             }
@@ -1741,8 +1742,8 @@
             window.__active_code_script_property = targetProp;
 
             refreshCodeTemplatesDropdown();
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.get_code_templates) {
-                window.pywebview.api.get_code_templates().then(saved => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_code_templates")) {
+                window.PyxisApiClient.templates.getCodeTemplates().then(saved => {
                     if (saved && typeof saved === "object" && Object.keys(saved).length > 0) {
                         const local = loadStoredUserTemplates();
                         __cached_user_code_templates = Object.assign({}, local, saved);
@@ -1863,8 +1864,8 @@
                 node.has_syntax_error = !check.valid;
                 node.syntax_error_msg = check.error;
 
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.validate_script_syntax === "function") {
-                    window.pywebview.api.validate_script_syntax(code, lang).then(res => {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("validate_script_syntax")) {
+                    window.PyxisApiClient.graph.validateScriptSyntax(code, lang).then(res => {
                         if (res && res.valid === false) {
                             node.has_syntax_error = true;
                             node.syntax_error_msg = res.error;

@@ -113,7 +113,7 @@
             "estimation.title": "Estimación de Carga",
             "estimation.unit_lines": "lín",
             "estimation.unit_units": "u",
-            "library.api_not_ready": "La API pywebview no está disponible en este momento.",
+            "library.api_not_ready": "La API del backend no está disponible en este momento.",
             "library.canvas_not_ready": "El lienzo de nodos no está listo.",
             "library.close": "Cerrar",
             "library.delete": "Eliminar",
@@ -345,6 +345,11 @@
             "nodes.modes.Modulo": "Mód.",
             "nodes.modes.Move": "Mover",
             "nodes.modes.Move Tag": "Mover Tags",
+            "nodes.modes.Move Text": "Mover Texto",
+            "nodes.modes.linear": "Lineal",
+            "nodes.modes.shadtrick": "Shadtrick",
+            "nodes.modes.trajectory": "Trayectoria",
+            "nodes.modes.jitter": "Vibración",
             "nodes.modes.Trajectory": "Trayectoria",
             "nodes.modes.Waypoints": "Puntos Clave",
             "nodes.modes.Text Spacing": "Espaciado Texto",
@@ -859,6 +864,7 @@
             "nodes.slots.Points (x1,y1; x2,y2)": "Puntos (x1,y1; x2,y2)",
             "nodes.slots.Points (x1,y1,x2,y2...)": "Puntos (x1,y1,x2,y2...)",
             "nodes.slots.Amplitude X (dx)": "Amplitud X (dx)",
+            "nodes.slots.Initial Pos": "Posición inicial",
             "nodes.slots.Amplitude Y (dy)": "Amplitud Y (dy)",
             "nodes.slots.Step / Freq": "Paso / Frecuencia",
             "nodes.slots.Random Seed": "Semilla Random",
@@ -1727,7 +1733,7 @@
             "estimation.title": "Workload Estimation",
             "estimation.unit_lines": "lines",
             "estimation.unit_units": "units",
-            "library.api_not_ready": "The pywebview API is not available at the moment.",
+            "library.api_not_ready": "The backend API is not available at the moment.",
             "library.canvas_not_ready": "Node canvas is not ready.",
             "library.close": "Close",
             "library.delete": "Delete",
@@ -1964,6 +1970,11 @@
             "nodes.modes.Modulo": "Modulo",
             "nodes.modes.Move": "Move",
             "nodes.modes.Move Tag": "Move Tag",
+            "nodes.modes.Move Text": "Move Text",
+            "nodes.modes.linear": "Linear",
+            "nodes.modes.shadtrick": "Shadtrick",
+            "nodes.modes.trajectory": "Trajectory",
+            "nodes.modes.jitter": "Jitter",
             "nodes.modes.Trajectory": "Trajectory",
             "nodes.modes.Waypoints": "Waypoints",
             "nodes.modes.Text Spacing": "Text Spacing",
@@ -2471,6 +2482,7 @@
             "nodes.slots.Points (x1,y1; x2,y2)": "Points (x1,y1; x2,y2)",
             "nodes.slots.Points (x1,y1,x2,y2...)": "Points (x1,y1,x2,y2...)",
             "nodes.slots.Amplitude X (dx)": "Amplitude X (dx)",
+            "nodes.slots.Initial Pos": "Initial Pos",
             "nodes.slots.Amplitude Y (dy)": "Amplitude Y (dy)",
             "nodes.slots.Step / Freq": "Step / Freq",
             "nodes.slots.Random Seed": "Random Seed",
@@ -3685,7 +3697,7 @@
      * Switches the active application language between 'es' and 'en'.
      * Updates HTML lang attribute, re-evaluates all DOM nodes, dispatches `pyxis:languageChanged`,
      * flags LiteGraph canvas as dirty for immediate redraw, and synchronises choice with LocalStorage
-     * and Python pywebview configuration backend.
+     * and Python backend configuration API.
      *
      * @async
      * @param {string} lang - Target ISO 639-1 language code ('es' or 'en').
@@ -3713,12 +3725,12 @@
             window.graph.setDirtyCanvas(true, true);
         }
 
-        if (persist && window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_user_config === "function") {
+        if (persist && window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_user_config")) {
             try {
-                const config = await window.pywebview.api.get_user_config();
+                const config = await window.PyxisApiClient.config.getUserConfig();
                 config.language = lang;
-                if (typeof window.pywebview.api.save_user_config === "function") {
-                    await window.pywebview.api.save_user_config(config);
+                if (window.PyxisApiClient.hasMethod("save_user_config")) {
+                    await window.PyxisApiClient.config.saveUserConfig(config);
                 }
             } catch (e) {
                 console.warn("Pyxis i18n: error persisting language in user_config", e);

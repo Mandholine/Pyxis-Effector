@@ -1217,6 +1217,15 @@
                     { full: "shadtrick", short: "Shadtrick" }
                 ]
             },
+            "Move Text": {
+                propKey: "mode",
+                modes: [
+                    { full: "linear", short: "LINEAR" },
+                    { full: "shadtrick", short: "SHADTRICK" },
+                    { full: "trajectory", short: "TRAJECTORY" },
+                    { full: "jitter", short: "JITTER" }
+                ]
+            },
             "Functions/Move Tag": {
                 propKey: "mode",
                 modes: [
@@ -1336,8 +1345,8 @@
                 nodeObj._imgLoadedPath = pPath;
                 if (nodeObj.setDirtyCanvas) nodeObj.setDirtyCanvas(true, true);
             };
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_image_file_data_url === 'function') {
-                window.pywebview.api.get_image_file_data_url(pPath).then(dataUri => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('get_image_file_data_url')) {
+                window.PyxisApiClient.assets.getImageFileDataUrl(pPath).then(dataUri => {
                     if (dataUri) imgObj.src = dataUri;
                     else imgObj.src = (pPath.startsWith("http") || pPath.startsWith("file:")) ? pPath : ("file:///" + pPath.replace(/\\/g, "/"));
                 }).catch(() => {
@@ -1818,6 +1827,7 @@
                 if (key === "Time to Frame") return title === "Time to Frame" || title === "Tiempo a Frame" || typeStr === "Time/Time to Frame" || typeStr === "Time to Frame";
                 if (key === "Frame to Time") return title === "Frame to Time" || title === "Frame a Tiempo" || typeStr === "Time/Frame to Time" || typeStr === "Frame to Time";
                 if (key === "Move Tag") return title === "Move Tag" || title === "Mover Tags" || typeStr.endsWith("/Move Tag") || typeStr === "Move Tag";
+                if (key === "Move Text") return title === "Move Text" || title === "Mover Texto" || typeStr.endsWith("/Move Text") || typeStr === "Move Text";
                 return title === key || typeStr === key || typeStr.endsWith("/" + key);
             }
 
@@ -4262,32 +4272,22 @@
                 ]
             },
             "Move Text": {
-                "DEFAULT": [
+                "trajectory": [
                     { name: "Text", default: "", property: "text" },
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Delta X", default: "", property: "dx" },
-                    { name: "Delta Y", default: "", property: "dy" },
-                    { name: "Offset X", default: "", property: "ox" },
-                    { name: "Offset Y", default: "", property: "oy" },
-                    { name: "Trajectory", default: "", property: "trajectory" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
+                    { name: "Shape (d)", default: "", property: "shape" },
                     { name: "Step (px)", default: "7.5", property: "step_px" },
+                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
                     { name: "Start Time (t1)", default: "0", property: "t1" },
                     { name: "End Time (t2)", default: "fx.dur", property: "t2" },
                     { name: "Acceleration", default: "1.0", property: "accel" }
-                ]
-            },
-            "Functions/Move Text": {
-                "DEFAULT": [
+                ],
+                "jitter": [
                     { name: "Text", default: "", property: "text" },
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Delta X", default: "", property: "dx" },
-                    { name: "Delta Y", default: "", property: "dy" },
-                    { name: "Offset X", default: "", property: "ox" },
-                    { name: "Offset Y", default: "", property: "oy" },
-                    { name: "Trajectory", default: "", property: "trajectory" },
+                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
+                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
+                    { name: "Step Dur (ms)", default: "50", property: "dur" },
+                    { name: "Random Seed", default: "0", property: "seed" },
                     { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
                     { name: "Start Time (t1)", default: "0", property: "t1" },
                     { name: "End Time (t2)", default: "fx.dur", property: "t2" },
                     { name: "Acceleration", default: "1.0", property: "accel" }
@@ -4862,10 +4862,22 @@
                         node.outputs[0].label = "Data";
                     }
                 }
-                if (nodeKey === "Move Text" || title.includes("Move Text")) {
+                if (nodeKey === "Move Text" || title.includes("Move Text") || title.includes("Mover Texto")) {
                     if (node.outputs && node.outputs.length > 0) {
                         node.outputs[0].name = "Text";
                         node.outputs[0].label = "Text";
+                    }
+                    const mtMode = String((node.properties && node.properties.mode) || "linear").toLowerCase().trim();
+                    if (mtMode === "shadtrick" && node.properties && node.properties.initial_pos === "0, 0") {
+                        node.properties.initial_pos = "0.001, 0.001";
+                    } else if (mtMode === "linear" && node.properties && node.properties.initial_pos === "0.001, 0.001") {
+                        node.properties.initial_pos = "0, 0";
+                    }
+                    if (mtMode === "linear" || mtMode === "shadtrick") {
+                        if (typeof node.syncMoveTextSlots === "function") {
+                            node.syncMoveTextSlots();
+                        }
+                        return;
                     }
                 }
                 if (nodeKey === "Tag Manipulator" || nodeKey === "Functions/Tag Manipulator" || nodeKey === "Tags/Tag Manipulator" || title.includes("Tag Manipulator") || title.includes("Manipulador de Tags")) {
@@ -5151,9 +5163,9 @@
                             if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("bin_mode-change");
                             if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
 
-                            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.trace_image_api === 'function') {
+                            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('trace_image_api')) {
                                 node._isTracing = true;
-                                window.pywebview.api.trace_image_api(node.properties).then(res => {
+                                window.PyxisApiClient.assets.traceImage(node.properties).then(res => {
                                     node._isTracing = false;
                                     if (res && res.shape) {
                                         node._lastTracedShape = res.shape;
@@ -7392,6 +7404,8 @@
                     setupBuilderNode(this);
                 } else if (node_name === "Glitter" || node_name.includes("Glitter")) {
                     setupGlitterNode(this);
+                } else if (node_name === "Move Text" || node_name === "Functions/Move Text") {
+                    setupMoveTextNode(this);
                 } else if (node_name === "Once" || node_name.includes("Once")) {
                     setupOnceNode(this);
                 } else if (node_name === "Only" || node_name.includes("Only")) {
@@ -7410,7 +7424,7 @@
                     setupAnimationNode(this);
                 } else if (node_name === "MultiRandom" || node_name.includes("MultiRandom")) {
                     setupRandomMasterNode(this);
-                } else if (category === "Audio" || category === "Shape" || category === "Functions" || (category === "Math" && node_name !== "MultiRandom") || node_name === "Math" || node_name === "Text" || node_name === "Text on Path" || node_name === "Bezier Curve" || node_name === "Particles" || node_name === "Concentric Borders" || node_name === "Clip Gradient" || node_name === "Tag Oscillator" || node_name === "Tag Manipulator" || node_name === "Retime" || node_name === "Color Gradient" || node_name === "MultiTag" || node_name === "Move Tag" || node_name === "Move Text" || node_name.includes("Move Tag") || node_name.includes("Move Text") || node_name === "Sys Var" || node_name === "Module" || node_name === "Time to Frame" || node_name === "Frame to Time" || node_name === "Tiempo a Frame" || node_name === "Frame a Tiempo" || node_name === "Synced" || node_name === "Interpolator" || node_name === "Benchmark Math") {
+                } else if (category === "Audio" || category === "Shape" || category === "Functions" || (category === "Math" && node_name !== "MultiRandom") || node_name === "Math" || node_name === "Text" || node_name === "Text on Path" || node_name === "Bezier Curve" || node_name === "Particles" || node_name === "Concentric Borders" || node_name === "Clip Gradient" || node_name === "Tag Oscillator" || node_name === "Tag Manipulator" || node_name === "Retime" || node_name === "Color Gradient" || node_name === "MultiTag" || node_name === "Move Tag" || node_name.includes("Move Tag") || node_name === "Sys Var" || node_name === "Module" || node_name === "Time to Frame" || node_name === "Frame to Time" || node_name === "Tiempo a Frame" || node_name === "Frame a Tiempo" || node_name === "Synced" || node_name === "Interpolator" || node_name === "Benchmark Math") {
                     setupDynamicInlineNode(this);
                 } else if (node_name === "Offset" || node_name.includes("Offset")) {
                     setupOffsetNode(this);
@@ -7692,8 +7706,8 @@
                     "widgets": []
                 },
                 "Move Text": {
-                    "node_kind": "data", "inputs": ["Text", "Tags", "Delta X", "Delta Y", "Offset X", "Offset Y", "Trajectory", "Anchor", "Step (px)", "Start Time (t1)", "End Time (t2)", "Acceleration"], "outputs": ["Text"], "color": "#8B5CF6",
-                    "properties": { "text": "", "tags": "", "dx": "", "dy": "", "ox": "", "oy": "", "trajectory": "", "anchor": "center", "step_px": "7.5", "t1": "0", "t2": "fx.dur", "accel": "1.0" },
+                    "node_kind": "data", "inputs": ["Text", "Initial Pos", "Move 1"], "outputs": ["Text"], "color": "#8B5CF6",
+                    "properties": { "mode": "linear", "text": "", "initial_pos": "0, 0", "timings": ["0, fx.dur, 1.0"], "xs": ["0"], "ys": ["0"], "shape": "", "step_px": "7.5", "anchor": "center", "dx": "10.0", "dy": "10.0", "dur": "50", "seed": "0", "t1": "0", "t2": "fx.dur", "accel": "1.0" },
                     "widgets": []
                 }
             },
@@ -7872,8 +7886,8 @@
             localStorage.removeItem("pyxis_active_template_id");
             localStorage.removeItem("pyxis_active_template_name");
             localStorage.removeItem("pyxis_last_used_template_id");
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === "function") {
-                window.pywebview.api.save_user_config({
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
+                window.PyxisApiClient.config.saveUserConfig({
                     active_template_id: null,
                     active_template_name: null
                 });
@@ -7921,10 +7935,10 @@
             let manifestLoaded = false;
             let lastManifestError = null;
             while (attempts < 20) {
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_manifest === "function") {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_manifest")) {
                     try {
                         setLoadingStatus("Loading node catalog...");
-                        const rawManifest = await window.pywebview.api.get_manifest();
+                        const rawManifest = await window.PyxisApiClient.graph.getManifest();
                         if (rawManifest && rawManifest.trim().length > 0) {
                             manifest = JSON.parse(rawManifest);
                             manifestLoaded = true;
@@ -7943,10 +7957,10 @@
                 console.error("Pyxis: failed to read IPC manifest after 20 attempts.", lastManifestError || "");
             }
 
-            if (window.pywebview && window.pywebview.api) {
-                try { sessionData = await window.pywebview.api.get_session_graph(); } catch (error) {}
+            if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
+                try { sessionData = await window.PyxisApiClient.session.getGraph(); } catch (error) {}
                 try {
-                    userConfig = await window.pywebview.api.get_user_config();
+                    userConfig = await window.PyxisApiClient.config.getUserConfig();
                     if (userConfig) window.userConfig = userConfig;
                 } catch (error) {}
                 if (window.PyxisThemeManager && typeof window.PyxisThemeManager.syncCustomThemesWithBackend === "function") {
@@ -7958,10 +7972,10 @@
                 if (window.PyxisTelemetry && typeof window.PyxisTelemetry.clearData === "function") {
                     try { window.PyxisTelemetry.clearData(false); } catch (e) {}
                 }
-                if (window.pywebview && window.pywebview.api) {
-                    if (typeof window.pywebview.api.get_session_graph === "function") {
+                if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
+                    if (window.PyxisApiClient.hasMethod("get_session_graph")) {
                         try {
-                            const sData = await window.pywebview.api.get_session_graph();
+                            const sData = await window.PyxisApiClient.session.getGraph();
                             if (sData) {
                                 const saved_graph = JSON.parse(sData);
                                 if (saved_graph && Array.isArray(saved_graph.nodes) && saved_graph.nodes.length > 0 && window.graph) {
@@ -7998,9 +8012,9 @@
                         let updatedInfoAegi = null;
                         let updatedInfoBase = null;
                         const serialized = (window.graph) ? window.graph.serialize() : null;
-                        if (typeof window.pywebview.api.get_preview_info === "function") {
-                            updatedInfoAegi = await window.pywebview.api.get_preview_info("aegisub", undefined, serialized);
-                            updatedInfoBase = await window.pywebview.api.get_preview_info("base", undefined, serialized);
+                        if (window.PyxisApiClient.hasMethod("get_preview_info")) {
+                            updatedInfoAegi = await window.PyxisApiClient.preview.getInfo("aegisub", undefined, serialized);
+                            updatedInfoBase = await window.PyxisApiClient.preview.getInfo("base", undefined, serialized);
                             if (updatedInfoAegi) {
                                 window.PyxisPreviewConfigAegi = updatedInfoAegi;
                             }
@@ -8033,9 +8047,9 @@
                                     : (typeof resolveConnectedOutputsForPreview === "function" ? resolveConnectedOutputsForPreview : null);
                                 const connectedOutputs = (p.node && resolveFn) ? resolveFn(p.node) : [];
                                 let perNodeInfo = null;
-                                if (typeof window.pywebview.api.get_preview_info === "function") {
+                                if (window.PyxisApiClient.hasMethod("get_preview_info")) {
                                     try {
-                                        perNodeInfo = await window.pywebview.api.get_preview_info(curSrc, connectedOutputs, serialized);
+                                        perNodeInfo = await window.PyxisApiClient.preview.getInfo(curSrc, connectedOutputs, serialized);
                                         if (perNodeInfo) {
                                             if (!p.previewInfoBySource) p.previewInfoBySource = {};
                                             p.previewInfoBySource[curSrc] = perNodeInfo;
@@ -8057,8 +8071,8 @@
                                     window.PyxisNodePlayerManager.updateSourceButtonUI(nId, curSrc, hasAegi);
                                 }
                                 if (curSrc === "base") {
-                                    if (typeof window.pywebview.api.get_preview_video_data_url === "function") {
-                                        const newVid = await window.pywebview.api.get_preview_video_data_url("base", connectedOutputs, serialized);
+                                    if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                                        const newVid = await window.PyxisApiClient.preview.getVideoDataUrl("base", connectedOutputs, serialized);
                                         const isArtInError = Boolean(p.art && p.art.template && p.art.template.$player && p.art.template.$player.classList.contains('art-error'));
                                         if (newVid && p.art && (p.videoUrl !== newVid || isArtInError)) {
                                             p.videoUrl = newVid;
@@ -8080,15 +8094,15 @@
                                             if (p.art.mask) p.art.mask.show = false;
                                         }
                                     }
-                                    if (typeof window.pywebview.api.get_initial_base_ass === "function" && p.jassub) {
-                                        const baseAss = await window.pywebview.api.get_initial_base_ass("base", connectedOutputs, serialized);
+                                    if (window.PyxisApiClient.hasMethod("get_initial_base_ass") && p.jassub) {
+                                        const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss("base", connectedOutputs, serialized);
                                         if (baseAss && typeof updateJassubTrack === "function") {
                                             await updateJassubTrack(p.jassub, baseAss);
                                         }
                                     }
-                                    if (typeof window.pywebview.api.get_preview_fonts_map === "function" && p.jassub) {
+                                    if (window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p.jassub) {
                                         try {
-                                            const reloadFonts = await window.pywebview.api.get_preview_fonts_map("base");
+                                            const reloadFonts = await window.PyxisApiClient.preview.getFontsMap("base");
                                             if (reloadFonts && typeof reloadFonts === "object") {
                                                 injectFontsIntoJassub(p.jassub, reloadFonts);
                                             }
@@ -8128,8 +8142,8 @@
                                         }
                                     }
                                 } else if (curSrc === "aegisub" && hasAegi) {
-                                    if (typeof window.pywebview.api.get_preview_video_data_url === "function") {
-                                        const newVid = await window.pywebview.api.get_preview_video_data_url("aegisub", connectedOutputs, serialized);
+                                    if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
+                                        const newVid = await window.PyxisApiClient.preview.getVideoDataUrl("aegisub", connectedOutputs, serialized);
                                         const isArtInError = Boolean(p.art && p.art.template && p.art.template.$player && p.art.template.$player.classList.contains('art-error'));
                                         if (newVid && p.art && (p.videoUrl !== newVid || isArtInError)) {
                                             p.videoUrl = newVid;
@@ -8152,15 +8166,15 @@
                                         }
                                     }
                                     p.hasRefreshed = false;
-                                    if (typeof window.pywebview.api.get_initial_base_ass === "function" && p.jassub) {
-                                        const baseAss = await window.pywebview.api.get_initial_base_ass("aegisub", connectedOutputs, serialized);
+                                    if (window.PyxisApiClient.hasMethod("get_initial_base_ass") && p.jassub) {
+                                        const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss("aegisub", connectedOutputs, serialized);
                                         if (baseAss && typeof updateJassubTrack === "function") {
                                             await updateJassubTrack(p.jassub, baseAss);
                                         }
                                     }
-                                    if (typeof window.pywebview.api.get_preview_fonts_map === "function" && p.jassub) {
+                                    if (window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p.jassub) {
                                         try {
-                                            const reloadFonts = await window.pywebview.api.get_preview_fonts_map("aegisub");
+                                            const reloadFonts = await window.PyxisApiClient.preview.getFontsMap("aegisub");
                                             if (reloadFonts && typeof reloadFonts === "object") {
                                                 injectFontsIntoJassub(p.jassub, reloadFonts);
                                             }
@@ -8226,6 +8240,11 @@
 
             if (userConfig) {
                 window.pyxisDaemonMode = userConfig.daemon_mode !== undefined ? !!userConfig.daemon_mode : true;
+                if (userConfig.ui_zoom !== undefined && navigator.platform && !navigator.platform.toLowerCase().includes("win")) {
+                    if (typeof window.__pyxis_apply_ui_zoom === "function") {
+                        window.__pyxis_apply_ui_zoom(userConfig.ui_zoom);
+                    }
+                }
                 if (userConfig.language && window.PyxisI18n) {
                     window.PyxisI18n.setLanguage(userConfig.language, false);
                 }
@@ -8252,12 +8271,12 @@
                     opacity: userConfig.bg_image_opacity !== undefined ? parseFloat(userConfig.bg_image_opacity) : 0.85,
                     isDefault: !!userConfig.is_default_bg
                 };
-                if (userConfig.has_bg_image && window.pywebview && window.pywebview.api) {
-                    const getMediaFn = typeof window.pywebview.api.get_bg_media_data === "function"
-                        ? window.pywebview.api.get_bg_media_data
-                        : window.pywebview.api.get_bg_image_data;
-                    
-                    getMediaFn().then(res => {
+                if (userConfig.has_bg_image && window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
+                    const getMediaPromise = window.PyxisApiClient.hasMethod("get_bg_media_data")
+                        ? window.PyxisApiClient.config.getBgMediaData()
+                        : window.PyxisApiClient.config.getBgImageData();
+
+                    getMediaPromise.then(res => {
                         if (res) {
                             if (typeof res === "object") {
                                 window.backgroundImageSettings.hasBg = !!res.has_bg;
@@ -8407,14 +8426,13 @@
             function start_pyxis_graph() {
                 if (initialization_started) return;
 
-                if (!window.pywebview || !window.pywebview.api) {
-                    setTimeout(start_pyxis_graph, 50);
+                if (!window.PyxisApiClient || !window.PyxisApiClient.isAvailable()) {
                     return;
                 }
 
                 initialization_started = true;
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_version_info === "function") {
-                    window.pywebview.api.get_version_info().then(function (info) {
+                if (window.PyxisApiClient.hasMethod("get_version_info")) {
+                    window.PyxisApiClient.system.getVersionInfo().then(function (info) {
                         if (info && info.version) {
                             window.PYXIS_VERSION = info.version;
                             if (info.stage) window.PYXIS_STAGE = info.stage;
@@ -8429,7 +8447,6 @@
                 initDynamicNodes();
             }
 
-            window.addEventListener("pywebviewready", start_pyxis_graph);
-            start_pyxis_graph();
+            window.PyxisApiClient.ready(start_pyxis_graph);
         }());
 

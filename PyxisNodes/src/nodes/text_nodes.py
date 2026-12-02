@@ -857,317 +857,440 @@ def _resolve_context_style(context):
     return {"fontname": "Arial", "fontsize": 30.0, "scale_x": 100.0, "scale_y": 100.0, "spacing": 0.0}
 
 
-def _split_axis_transitions(t_matches, off_init, tag_name):
+def _split_axis_transitions(segments, off_init, tag_name):
     """
-    Deconstruct ASS animated transitions (`\\t`) crossing zero on a displacement axis.
+    Deconstruct ASS animated transitions crossing zero on a displacement axis.
 
     VSFilter and libass do not support negative font scale (`\\fscy`) or inverse spacing
     without rendering artifacts. When a transition moves across zero (positive to negative
-    or negative to positive), this function splits the interval at the exact zero-crossing
-    instant, generating separate positive and negative transition sub-blocks.
+    or negative to positive), this function splits the interval at the exact analytical
+    zero-crossing instant (accounting for acceleration exponent) and generates separate
+    positive and negative transition sub-blocks.
 
     Args:
-        t_matches (list[str]): List of regex-matched `\\t(...)` transition strings.
+        segments (list[tuple[float, float, float, float]]): Sequence of `(st, et, accel, target)` tuples.
         off_init (float): Initial axis offset.
         tag_name (str): ASS tag identifier (e.g. `"\\fsp"` or `"\\fscy"`).
 
     Returns:
         tuple[list[str], list[str]]: (positive_transitions, negative_transitions)
     """
-    vals = [off_init]
-    parsed = []
-    for t in t_matches:
-        m_t = re.match(r'\\t\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,', t)
-        if not m_t:
-            continue
-        st = float(m_t.group(1))
-        et = float(m_t.group(2))
-        m_v = re.search(rf'{re.escape(tag_name)}(-?\d+(?:\.\d+)?)', t)
-        v = float(m_v.group(1)) if m_v else 0.0
-        vals.append(v)
-        parsed.append((st, et, v))
-
     trans_p = []
     trans_n = []
+    prev_v = float(off_init)
 
-    for i, (st, et, v) in enumerate(parsed):
-        prev_v = vals[i]
+    for st, et, accel, v in segments:
+        st_f = float(st)
+        et_f = float(et)
+        acc_f = float(accel) if accel and float(accel) > 0 else 1.0
+        acc_str = f"{acc_f:.2f}," if abs(acc_f - 1.0) > 0.05 else ""
+        v_f = float(v)
 
-        if prev_v >= 0 and v >= 0:
-            trans_p.append(f"\\t({st:.2f},{et:.2f},{tag_name}{v:.2f})")
-        elif prev_v <= 0 and v <= 0:
-            trans_n.append(f"\\t({st:.2f},{et:.2f},{tag_name}{abs(v):.2f})")
-        elif prev_v > 0 and v < 0:
-            frac = prev_v / (prev_v - v)
-            t_split = st + (et - st) * frac
-            trans_p.append(f"\\t({st:.2f},{t_split:.2f},{tag_name}0.00)")
-            trans_n.append(f"\\t({t_split:.2f},{et:.2f},{tag_name}{abs(v):.2f})")
-        elif prev_v < 0 and v > 0:
-            frac = abs(prev_v) / (v - prev_v)
-            t_split = st + (et - st) * frac
-            trans_n.append(f"\\t({st:.2f},{t_split:.2f},{tag_name}0.00)")
-            trans_p.append(f"\\t({t_split:.2f},{et:.2f},{tag_name}{v:.2f})")
+        if prev_v >= 0.0 and v_f >= 0.0:
+            trans_p.append(f"\\t({st_f:.2f},{et_f:.2f},{acc_str}{tag_name}{v_f:.2f})")
+        elif prev_v <= 0.0 and v_f <= 0.0:
+            trans_n.append(f"\\t({st_f:.2f},{et_f:.2f},{acc_str}{tag_name}{abs(v_f):.2f})")
+        elif prev_v > 0.0 and v_f < 0.0:
+            frac = prev_v / (prev_v - v_f)
+            u = frac ** (1.0 / acc_f) if acc_f != 1.0 else frac
+            t_split = st_f + (et_f - st_f) * u
+            trans_p.append(f"\\t({st_f:.2f},{t_split:.2f},{acc_str}{tag_name}0.00)")
+            trans_n.append(f"\\t({t_split:.2f},{et_f:.2f},{acc_str}{tag_name}{abs(v_f):.2f})")
+        elif prev_v < 0.0 and v_f > 0.0:
+            frac = abs(prev_v) / (v_f - prev_v)
+            u = frac ** (1.0 / acc_f) if acc_f != 1.0 else frac
+            t_split = st_f + (et_f - st_f) * u
+            trans_n.append(f"\\t({st_f:.2f},{t_split:.2f},{acc_str}{tag_name}0.00)")
+            trans_p.append(f"\\t({t_split:.2f},{et_f:.2f},{acc_str}{tag_name}{v_f:.2f})")
+
+        prev_v = v_f
 
     return trans_p, trans_n
 
 
+def _eval_movetext_num(val, default, label, context, decimals=2):
+    """Evaluate a numeric expression with an isolated stochastic callsite label."""
+    from nodes.tag_nodes import _clean_num
+
+    has_ctx = isinstance(context, dict)
+    prev_label = context.get("_active_callsite_label") if has_ctx else None
+    if has_ctx:
+        context["_active_callsite_label"] = label
+    try:
+        res = _clean_num(val, default=default, decimals=decimals, context=context)
+        return float(res) if res is not None else float(default)
+    finally:
+        if has_ctx:
+            if prev_label is None:
+                context.pop("_active_callsite_label", None)
+            else:
+                context["_active_callsite_label"] = prev_label
+
+
+def _eval_movetext_pair(raw_val, default_x, default_y, label_prefix, context, decimals=2):
+    """Parse an 'x, y' coordinate pair or sequence and evaluate each component."""
+    from string_evaluator import _split_top_level_commas
+
+    if isinstance(raw_val, (list, tuple)):
+        parts = [raw_val[0] if len(raw_val) > 0 else default_x, raw_val[1] if len(raw_val) > 1 else default_y]
+    else:
+        s = str(raw_val if raw_val is not None else "").strip()
+        if not s:
+            return float(default_x), float(default_y)
+        tokens = [tok.strip() for tok in _split_top_level_commas(s) if tok.strip() != ""]
+        if len(tokens) == 0:
+            return float(default_x), float(default_y)
+        if len(tokens) == 1:
+            x_val = _eval_movetext_num(tokens[0], default_x, f"{label_prefix}:x", context, decimals=decimals)
+            return x_val, float(default_y)
+        parts = [tokens[0], tokens[1]]
+
+    x_val = _eval_movetext_num(parts[0], default_x, f"{label_prefix}:x", context, decimals=decimals)
+    y_val = _eval_movetext_num(parts[1], default_y, f"{label_prefix}:y", context, decimals=decimals)
+    return x_val, y_val
+
+
+def _parse_movetext_timing(raw_timing, prev_t2, def_dur, row_idx, context):
+    """Parse a 't1, t2, acc' timing specification into `(st, et, accel)` floats."""
+    from string_evaluator import _split_top_level_commas
+
+    if isinstance(raw_timing, (list, tuple)):
+        tokens = [str(x).strip() for x in raw_timing if str(x).strip() != ""]
+    else:
+        s = str(raw_timing if raw_timing is not None else "").strip()
+        tokens = [tok.strip() for tok in _split_top_level_commas(s) if tok.strip() != ""] if s else []
+
+    if not tokens:
+        return float(prev_t2), float(def_dur), 1.0
+    if len(tokens) == 1:
+        et = _eval_movetext_num(tokens[0], def_dur, f"movetext:r{row_idx}:t2", context)
+        return float(prev_t2), et, 1.0
+    if len(tokens) == 2:
+        st = _eval_movetext_num(tokens[0], prev_t2, f"movetext:r{row_idx}:t1", context)
+        et = _eval_movetext_num(tokens[1], def_dur, f"movetext:r{row_idx}:t2", context)
+        return st, et, 1.0
+
+    st = _eval_movetext_num(tokens[0], prev_t2, f"movetext:r{row_idx}:t1", context)
+    et = _eval_movetext_num(tokens[1], def_dur, f"movetext:r{row_idx}:t2", context)
+    acc = _eval_movetext_num(tokens[2], 1.0, f"movetext:r{row_idx}:acc", context)
+    if acc <= 0.0:
+        acc = 1.0
+    return st, et, acc
+
+
+def _normalize_movetext_points(pts, anchor_mode):
+    """Normalize sampled 2D trajectory waypoints around the selected anchor."""
+    if not pts:
+        return []
+    mode = str(anchor_mode or "center").strip().lower()
+    if mode == "first_point":
+        p0_x, p0_y = pts[0][0], pts[0][1]
+        return [(p[0] - p0_x, p[1] - p0_y, p[2] if len(p) >= 3 else 0.0) for p in pts]
+    if mode == "origin":
+        return list(pts)
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    bx = (min(xs) + max(xs)) / 2.0
+    by = (min(ys) + max(ys)) / 2.0
+    return [(p[0] - bx, p[1] - by, p[2] if len(p) >= 3 else 0.0) for p in pts]
+
+
+def _prepare_move_text_payload(raw_text, context):
+    """Extract and evaluate leading or inline ASS tags from the primary Text input.
+
+    Returns:
+        tuple[str, str, bool]: `(evaluated_lead_tags_body, pure_body, is_shape)`
+    """
+    from nodes.shape_nodes import split_shape_and_tags
+    from string_evaluator import eval_string_template, evaluate_ass_line_tag_blocks
+
+    lead_tags_raw, pure_body = split_shape_and_tags(raw_text)
+    stripped_raw = str(raw_text or "").strip()
+    stripped_body = str(pure_body or "").strip()
+
+    is_shape = bool(
+        stripped_raw.startswith("m ")
+        or stripped_raw.startswith(r"{\p1}")
+        or stripped_raw.startswith(r"\p1")
+        or bool(re.match(r'^m\s+-?\d', stripped_body))
+    )
+
+    eval_lead = ""
+    if lead_tags_raw:
+        lead_inner = re.sub(r"[{}]+", "", str(lead_tags_raw)).strip()
+        if lead_inner:
+            eval_lead = eval_string_template(lead_inner, context) if context is not None else eval_string_template(lead_inner, {})
+            eval_lead = re.sub(r"[{}]+", "", eval_lead).strip()
+            if eval_lead and not eval_lead.startswith("\\"):
+                eval_lead = "\\" + eval_lead
+
+    if is_shape:
+        eval_lead = re.sub(r"\\p[0-9]+", "", eval_lead)
+    elif pure_body and "{" in pure_body:
+        pure_body = evaluate_ass_line_tag_blocks(pure_body, context)
+
+    return eval_lead, pure_body, is_shape
+
+
+def _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context):
+    """Wrap payload in bilateral `\\fsp` and `\\fscy` inline displacement spacers."""
+    from string_evaluator import merge_override_tags
+
+    off_x = 2.0 * float(start_x)
+    off_y = 2.0 * float(start_y)
+    segs_x_2 = [(st, et, acc, 2.0 * float(px)) for (st, et, acc, px) in segs_x]
+    segs_y_2 = [(st, et, acc, 2.0 * float(py)) for (st, et, acc, py) in segs_y]
+
+    transfo_px, transfo_nx = _split_axis_transitions(segs_x_2, off_x, "\\fsp")
+    transfo_p, transfo_n = _split_axis_transitions(segs_y_2, off_y, "\\fscy")
+
+    mov_x1_val = off_x if off_x >= 0.0 else 0.0
+    mov_x2_val = -off_x if off_x < 0.0 else 0.0
+    mov_y1_val = off_y if off_y >= 0.0 else 0.0
+    mov_y2_val = -off_y if off_y < 0.0 else 0.0
+
+    mov_v1 = f"{{\\r\\fscy{mov_y1_val:.2f}{''.join(transfo_p)}\\p1}}m 0 0 m 0 100 {{\\p0}}\\N"
+    mov_h1 = f"{{\\p0\\r\\alpha&HFF&\\fsp{mov_x1_val:.2f}{''.join(transfo_px)}}}."
+    mov_h2 = f"{{\\p0\\r\\alpha&HFF&\\fsp{mov_x2_val:.2f}{''.join(transfo_nx)}}}."
+    mov_v2 = f"\\N{{\\r\\fscy{mov_y2_val:.2f}{''.join(transfo_n)}\\p1}}m 0 0 m 0 100 {{\\p0}}"
+
+    base_reset = "\\r"
+    tail_tag = "\\p1" if is_shape else "\\q2"
+    if eval_lead:
+        merged_block = merge_override_tags(f"{{{eval_lead}}}", f"{{{tail_tag}}}").strip()
+        merged_inner = merged_block[1:-1] if (merged_block.startswith("{") and merged_block.endswith("}")) else merged_block
+        if not merged_inner.startswith("\\r"):
+            merged_inner = f"{base_reset}{merged_inner}"
+        text_block = f"{{{merged_inner}}}{pure_body}"
+    else:
+        text_block = f"{{{base_reset}{tail_tag}}}{pure_body}"
+
+    if isinstance(context, dict):
+        context["_move_text_wrapped"] = True
+        context["_move_text_is_shape"] = bool(is_shape)
+
+    return f"{mov_v1}{mov_h1}{text_block}{mov_h2}{mov_v2}"
+
+
 def move_text_node(
     context=None,
+    mode="linear",
     text=None,
-    tags=None,
-    dx=0.0,
-    dy=0.0,
-    ox=0.0,
-    oy=0.0,
-    trajectory=None,
-    anchor="center",
+    initial_pos="0, 0",
+    timings=None,
+    xs=None,
+    ys=None,
     shape="",
-    points=None,
     step_px=7.5,
+    anchor="center",
+    dx=10.0,
+    dy=10.0,
+    dur=50.0,
+    seed=0,
     t1=0.0,
     t2=None,
     accel=1.0,
     **kwargs
 ):
     """
-    Translate text layout positions using character spacing and vertical spacer shapes.
+    Translate text or vector shape payloads using inline spacing hacks or shadow offsets.
 
-    Implements the classical layout shift hack from Effector 2's `ke.text.move`:
-        - Horizontal displacement: Modulates character spacing (`\\fsp`) across hidden
-          spacer periods (`.`), doubling the value to achieve bilateral coordinate shifts.
-        - Vertical displacement: Injects vertical line-break spacer shapes (`\\p1 m 0 0 m 0 100`)
-          modulated by vertical font scale (`\\fscy`) and hard line breaks (`\\N`).
-        - Zero-Crossing Safety: Automatically partitions transitions passing through zero
-          to prevent negative font scale inversion.
-        - Trajectory Support: Accommodates discrete 2D point trajectories or ASSdraw shapes
-          with geometric anchor normalisation (`center`, `origin`, `first_point`).
+    Supports four canonical operating modes:
+        - `linear`: Expandable multi-phase cartesian keyframes (`initial_pos` plus
+          row lists `timings`, `xs`, `ys`) using bilateral `\\fsp` spacers (`.`) and
+          vertical `\\fscy` spacers (`\\N` + `m 0 0 m 0 100 {\\p0}`) with zero-crossing splits.
+        - `shadtrick`: Expandable multi-phase shadow-channel displacement
+          (`\\1a&HFF&\\3a&HFF&\\ko0\\xshad...\\yshad...` + `\\t(...)`) without line breaks.
+        - `trajectory`: Continuous arc-length resampling along an ASSdraw `shape`
+          (resolving `shape.*` presets and discarding trajectory tags) with `anchor` normalisation.
+        - `jitter`: Deterministic stochastic oscillation within `[-dx, dx]` and `[-dy, dy]`
+          at `dur` ms intervals using `seed` and `anchor` normalisation.
+
+    ASS override tags supplied inside the primary `text` input are extracted, evaluated,
+    and merged directly onto the payload block via `merge_override_tags`.
 
     Args:
         context (dict | None): Active execution context.
-        text (str | None): Text or ASSdraw shape string to displace.
-        tags (str | None): Additional override tags to apply to the text block.
-        dx (float | str): Horizontal displacement delta.
-        dy (float | str): Vertical displacement delta.
-        ox (float | str): Horizontal origin offset.
-        oy (float | str): Vertical origin offset.
-        trajectory (Any): 2D trajectory path or shape.
-        anchor (str): Spatial anchor normalisation mode (`"center"`, `"origin"`, `"first_point"`).
-        shape (str): Supplementary shape trajectory.
-        points (list | None): Discrete waypoint coordinates.
-        step_px (float | str): Arc-length sampling interval in pixels.
-        t1 (float | str): Start time for motion transition in milliseconds.
-        t2 (float | str | None): End time for motion transition in milliseconds.
-        accel (float | str): Easing acceleration exponent.
-        **kwargs: Additional configuration packets or segment lists.
+        mode (str): Operating mode (`"linear"`, `"shadtrick"`, `"trajectory"`, `"jitter"`).
+        text (str | None): Text or ASSdraw payload (optionally prefixed with `{...}` tags).
+        initial_pos (str | list | tuple): Initial `"x, y"` offset for `linear`/`shadtrick`.
+        timings (list[str] | None): Per-row `"t1, t2, acc"` timing specs for `linear`/`shadtrick`.
+        xs (list[str | float] | None): Per-row X target coordinates for `linear`/`shadtrick`.
+        ys (list[str | float] | None): Per-row Y target coordinates for `linear`/`shadtrick`.
+        shape (str): ASSdraw path or `shape.*` preset for `trajectory` mode.
+        step_px (float | str): Arc-length sampling step in pixels for `trajectory`.
+        anchor (str): Spatial anchor normalisation (`"center"`, `"origin"`, `"first_point"`).
+        dx (float | str): Horizontal jitter amplitude in pixels for `jitter`.
+        dy (float | str): Vertical jitter amplitude in pixels for `jitter`.
+        dur (float | str): Step duration in milliseconds for `jitter`.
+        seed (int | str): PRNG seed for `jitter`.
+        t1 (float | str): Start timestamp in milliseconds for `trajectory`/`jitter`.
+        t2 (float | str | None): End timestamp in milliseconds for `trajectory`/`jitter`.
+        accel (float | str): Acceleration exponent for `trajectory`/`jitter`.
+        **kwargs: Additional keyword arguments.
 
     Returns:
-        str: Composite ASS string containing vertical and horizontal spacer blocks wrapping the payload.
+        str: Composite ASS string encoding the displaced payload.
     """
-    from font_engine import FontEngine
-    from nodes.tag_nodes import (
-        _clean_num,
-        _get_default_dur,
-        _resample_shape_arc_length,
-        _parse_points_input
-    )
+    import math
+    import random
+    from nodes.tag_nodes import _get_default_dur, _parse_points_input, _resample_shape_arc_length, _fmt_shad_val
+    from string_evaluator import merge_override_tags
 
-    configs = kwargs.get("configs") or kwargs.get("segments")
-    if isinstance(configs, list) and len(configs) > 0:
-        valid_packs = [c for c in configs if isinstance(c, dict)]
-        if valid_packs:
-            chained = []
-            for pack in valid_packs:
-                sub_kw = dict(kwargs)
-                sub_kw.pop("configs", None)
-                sub_kw.pop("segments", None)
-                sub_kw.update(pack)
-                chained.append(move_text_node(context=context, text=text, tags=tags, **sub_kw))
-            return "".join(chained)
-
-    raw_text = _get_text(context, text or kwargs.get("texto") or kwargs.get("text"))
-    st_dict = _resolve_context_style(context)
-
-    add_tags = str(tags if tags is not None else (kwargs.get("tags") or kwargs.get("add_tags") or "")).strip()
-    if not add_tags and context and isinstance(context, dict):
-        add_tags = str(context.get("tags") or context.get("add_tags") or "").strip()
-    add_tags = add_tags.replace(r"\\", "\\")
-
-    try:
-        w_dot = float(FontEngine.get_text_extents(st_dict, ".")[0])
-        w_space = float(FontEngine.get_text_extents(st_dict, " ")[0])
-    except Exception:
-        w_dot = 7.5
-        w_space = 10.0
-
-    try:
-        from nodes.shape_nodes import split_shape_and_tags
-        _, pure_text_check = split_shape_and_tags(raw_text)
-    except Exception:
-        pure_text_check = raw_text
-
-    is_shape = bool(
-        raw_text.strip().startswith("m ")
-        or raw_text.strip().startswith(r"{\p1}")
-        or raw_text.strip().startswith(r"\p1")
-        or (pure_text_check and pure_text_check.strip().startswith("m "))
-    )
-    if not is_shape:
-        trailing_spaces = len(raw_text) - len(raw_text.rstrip(' '))
-        ini_x = w_dot + trailing_spaces * w_space
-        tagsi = f"{{\\p0}}\\N{{\\r{add_tags}\\q2}}{raw_text}"
-        tagsa = "\\r\\alpha&HFF&"
-    else:
-        ini_x = w_dot
-        tagsi = f"{{\\p0}}\\N{{\\r{add_tags}\\p1}}{raw_text}"
-        tagsa = "\\p0\\r\\alpha&HFF&"
-
+    mode_str = str(mode or "linear").strip().lower()
+    raw_text = _get_text(context, text)
+    eval_lead, pure_body, is_shape = _prepare_move_text_payload(raw_text, context)
     def_dur = _get_default_dur(context)
-    t1_val = _clean_num(kwargs.get("t1") if "t1" in kwargs else t1, default=0, context=context)
-    t1_f = float(t1_val) if t1_val is not None else 0.0
-    t2_param = kwargs.get("t2") if "t2" in kwargs else t2
-    t2_val = _clean_num(t2_param, default=def_dur, context=context) if t2_param is not None else def_dur
-    t2_f = float(t2_val) if t2_val is not None else def_dur
 
-    accel_val = _clean_num(kwargs.get("accel") if "accel" in kwargs else accel, default=1.0, context=context)
-    accel_f = float(accel_val) if accel_val is not None else 1.0
-    if accel_f <= 0:
-        accel_f = 1.0
+    if mode_str in ("linear", "shadtrick"):
+        is_shad = (mode_str == "shadtrick")
+        decimals = 3 if is_shad else 2
+        def_coord = 0.001 if is_shad else 0.0
+        init_raw = initial_pos if (initial_pos is not None and str(initial_pos).strip() != "") else f"{def_coord}, {def_coord}"
+        start_x, start_y = _eval_movetext_pair(
+            init_raw, def_coord, def_coord, "movetext:init", context, decimals=decimals
+        )
 
-    ox_f = float(_clean_num(kwargs.get("ox") if "ox" in kwargs else ox, default=0.0, context=context))
-    oy_f = float(_clean_num(kwargs.get("oy") if "oy" in kwargs else oy, default=0.0, context=context))
-    step_f = float(_clean_num(kwargs.get("step_px") if "step_px" in kwargs else step_px, default=7.5, context=context))
-    if step_f <= 0:
-        step_f = 7.5
+        timings_list = list(timings) if isinstance(timings, (list, tuple)) else ([timings] if timings is not None else [f"0, {def_dur}, 1.0"])
+        xs_list = list(xs) if isinstance(xs, (list, tuple)) else ([xs] if xs is not None else [str(def_coord)])
+        ys_list = list(ys) if isinstance(ys, (list, tuple)) else ([ys] if ys is not None else [str(def_coord)])
+        num_rows = max(len(timings_list), len(xs_list), len(ys_list), 1)
 
-    traj_raw = trajectory if trajectory is not None else (
-        kwargs.get("trajectory") or kwargs.get("shape") or kwargs.get("points") or shape or points or ""
-    )
-    anchor_mode = str(kwargs.get("anchor") if "anchor" in kwargs else anchor or "center").strip().lower()
+        segs_x = []
+        segs_y = []
+        shad_rows = []
+        prev_t2 = 0.0
+        prev_x = start_x
+        prev_y = start_y
 
-    pts = []
-    if traj_raw:
-        try:
-            from nodes.shape_nodes import split_shape_and_tags
-            _, pure_traj = split_shape_and_tags(traj_raw)
-        except Exception:
-            pure_traj = traj_raw
-        pts = _parse_points_input(pure_traj or traj_raw, step_px=step_f)
+        for i in range(num_rows):
+            t_raw = timings_list[i] if i < len(timings_list) else (timings_list[-1] if timings_list else "")
+            x_raw = xs_list[i] if i < len(xs_list) else (xs_list[-1] if xs_list else def_coord)
+            y_raw = ys_list[i] if i < len(ys_list) else (ys_list[-1] if ys_list else def_coord)
 
-    if pts:
-        if anchor_mode == "first_point":
-            p0_x, p0_y = pts[0][0], pts[0][1]
-            pts = [(p[0] - p0_x, p[1] - p0_y, p[2] if len(p) >= 3 else 0.0) for p in pts]
-        elif anchor_mode == "origin":
-            pass
-        else:  # "center" fallback
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            bx = (min(xs) + max(xs)) / 2.0
-            by = (min(ys) + max(ys)) / 2.0
-            pts = [(p[0] - bx, p[1] - by, p[2] if len(p) >= 3 else 0.0) for p in pts]
+            st_f, et_f, acc_f = _parse_movetext_timing(t_raw, prev_t2, def_dur, i, context)
+            px = _eval_movetext_num(x_raw, def_coord, f"movetext:r{i}:x", context, decimals=decimals)
+            py = _eval_movetext_num(y_raw, def_coord, f"movetext:r{i}:y", context, decimals=decimals)
+            prev_t2 = et_f
 
-    if pts and len(pts) > 1:
-        start_x = ox_f + pts[0][0]
-        start_y = oy_f + pts[0][1]
-    else:
-        start_x = ox_f
-        start_y = oy_f
+            if is_shad:
+                shad_rows.append((st_f, et_f, acc_f, px, py))
+            else:
+                if abs(px - prev_x) > 1e-5:
+                    segs_x.append((st_f, et_f, acc_f, px))
+                if abs(py - prev_y) > 1e-5:
+                    segs_y.append((st_f, et_f, acc_f, py))
+                prev_x = px
+                prev_y = py
 
-    off_x = 2.0 * start_x
-    off_y = 2.0 * start_y
-    acc_str = f"{accel_f:.2f}," if abs(accel_f - 1.0) > 0.05 else ""
+        if is_shad:
+            shad_parts = [
+                f"\\1a&HFF&\\3a&HFF&\\ko0\\xshad{_fmt_shad_val(start_x)}\\yshad{_fmt_shad_val(start_y)}"
+            ]
+            for st_f, et_f, acc_f, px, py in shad_rows:
+                acc_str = f"{acc_f:.2f}," if abs(acc_f - 1.0) > 0.05 else ""
+                shad_parts.append(
+                    f"\\t({int(round(st_f))},{int(round(et_f))},{acc_str}\\xshad{_fmt_shad_val(px)}\\yshad{_fmt_shad_val(py)})"
+                )
+            shad_body = "".join(shad_parts)
+            base_tags = f"{{{eval_lead}}}" if eval_lead else ""
+            if is_shape:
+                base_tags = merge_override_tags(base_tags, "{\\p1}") if base_tags else "{\\p1}"
+            merged = merge_override_tags(base_tags, f"{{{shad_body}}}").strip()
+            if isinstance(context, dict):
+                context["_move_text_wrapped"] = True
+                context["_move_text_is_shape"] = bool(is_shape)
+            return f"{merged}{pure_body}"
 
-    tagsx_trans = []
-    tagsy_trans = []
+        return _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context)
 
-    if pts and len(pts) > 1:
+    # Trajectory and Jitter share global timing and anchor normalisation
+    t1_f = _eval_movetext_num(t1, 0.0, "movetext:t1", context)
+    t2_f = _eval_movetext_num(t2, def_dur, "movetext:t2", context) if t2 is not None else float(def_dur)
+    acc_f = _eval_movetext_num(accel, 1.0, "movetext:accel", context)
+    if acc_f <= 0.0:
+        acc_f = 1.0
+
+    if mode_str == "trajectory":
+        step_f = _eval_movetext_num(step_px, 7.5, "movetext:step_px", context)
+        if step_f <= 0.0:
+            step_f = 7.5
+
+        shape_raw = str(shape or "").strip()
+        if shape_raw:
+            try:
+                from nodes.shape_nodes import resolve_shape_value, split_shape_and_tags
+                resolved_shape = resolve_shape_value(shape_raw, context)
+                if isinstance(resolved_shape, list):
+                    resolved_shape = resolved_shape[0] if resolved_shape else ""
+                _, pure_traj = split_shape_and_tags(resolved_shape or shape_raw)
+                shape_str = (pure_traj or resolved_shape or shape_raw).strip()
+            except Exception:
+                shape_str = shape_raw
+        else:
+            shape_str = ""
+            try:
+                from font_vector_engine import FontVectorEngine
+                shape_str = FontVectorEngine.from_context(context=context) or ""
+            except Exception:
+                shape_str = ""
+            if not shape_str:
+                shape_str = "m 0 0 l 100 0"
+
+        if shape_str.lower().startswith("m ") or re.search(r'\b[mlbc]\s+-?\d', shape_str, re.IGNORECASE):
+            pts = _resample_shape_arc_length(shape_str, step_px=step_f)
+        else:
+            pts = _parse_points_input(shape_str, step_px=step_f, context=context)
+        if not pts:
+            pts = _resample_shape_arc_length("m 0 0 l 100 0", step_px=step_f)
+        pts = _normalize_movetext_points(pts, anchor)
+
+    elif mode_str == "jitter":
+        dx_f = _eval_movetext_num(dx, 10.0, "movetext:dx", context)
+        dy_f = _eval_movetext_num(dy, 10.0, "movetext:dy", context)
+        dur_f = max(10.0, _eval_movetext_num(dur, 50.0, "movetext:dur", context))
+        seed_i = int(round(_eval_movetext_num(seed, 0, "movetext:seed", context)))
+
         tot_time = max(1.0, t2_f - t1_f)
-        total_dist = max(1e-6, pts[-1][2])
-        has_dist = len(pts[0]) >= 3
+        n_steps = max(1, int(math.ceil(tot_time / dur_f)))
+        if seed_i != 0:
+            rng = random.Random(seed_i)
+        else:
+            from nodes.math_nodes import _get_callsite_id
+            rng = random.Random(_get_callsite_id(context))
 
+        raw_pts = [(0.0, 0.0)]
+        for _ in range(n_steps - 1):
+            raw_pts.append((rng.uniform(-dx_f, dx_f), rng.uniform(-dy_f, dy_f)))
+        raw_pts.append((0.0, 0.0))
+
+        pts = _parse_points_input(raw_pts, step_px=999999.0, resample=False)
+        pts = _normalize_movetext_points(pts, anchor)
+    else:
+        return raw_text
+
+    start_x = pts[0][0] if pts else 0.0
+    start_y = pts[0][1] if pts else 0.0
+    segs_x = []
+    segs_y = []
+
+    if len(pts) > 1:
+        tot_time = max(1.0, t2_f - t1_f)
+        has_dist = len(pts[0]) >= 3 and pts[-1][2] > 0.0
+        total_dist = max(1e-6, pts[-1][2]) if has_dist else float(len(pts) - 1)
         for i in range(1, len(pts)):
             if has_dist:
-                norm_d1 = (pts[i-1][2] / total_dist) ** accel_f
-                norm_d2 = (pts[i][2] / total_dist) ** accel_f
+                norm_d1 = (pts[i - 1][2] / total_dist) ** acc_f
+                norm_d2 = (pts[i][2] / total_dist) ** acc_f
             else:
-                norm_d1 = ((i - 1) / (len(pts) - 1)) ** accel_f
-                norm_d2 = (i / (len(pts) - 1)) ** accel_f
-            st = int(round(t1_f + tot_time * norm_d1))
-            et = int(round(t1_f + tot_time * norm_d2))
-            px = ox_f + pts[i][0]
-            py = oy_f + pts[i][1]
-            tagsx_trans.append(f"\\t({st},{et},\\fsp{px:.2f})")
-            tagsy_trans.append(f"\\t({st},{et},\\fscy{py:.2f})")
-    else:
-        dx_raw = kwargs.get("dx") if "dx" in kwargs else dx
-        dy_raw = kwargs.get("dy") if "dy" in kwargs else dy
+                norm_d1 = ((i - 1) / (len(pts) - 1)) ** acc_f
+                norm_d2 = (i / (len(pts) - 1)) ** acc_f
+            st = float(int(round(t1_f + tot_time * norm_d1)))
+            et = float(int(round(t1_f + tot_time * norm_d2)))
+            segs_x.append((st, et, 1.0, pts[i][0]))
+            segs_y.append((st, et, 1.0, pts[i][1]))
 
-        st = int(round(t1_f))
-        et = int(round(t2_f))
-
-        dx_str = str(dx_raw).strip() if dx_raw is not None else ""
-        if "\\" in dx_str:
-            tagsx_trans.append(dx_str)
-        else:
-            dx_f = float(_clean_num(dx_raw, default=0.0, context=context)) if (dx_raw is not None and dx_str != "") else 0.0
-            if abs(dx_f) > 1e-5:
-                tagsx_trans.append(f"\\t({st},{et},{acc_str}\\fsp{ox_f + dx_f:.2f})")
-
-        dy_str = str(dy_raw).strip() if dy_raw is not None else ""
-        if "\\" in dy_str:
-            tagsy_trans.append(dy_str)
-        else:
-            dy_f = float(_clean_num(dy_raw, default=0.0, context=context)) if (dy_raw is not None and dy_str != "") else 0.0
-            if abs(dy_f) > 1e-5:
-                tagsy_trans.append(f"\\t({st},{et},{acc_str}\\fscy{oy_f + dy_f:.2f})")
-
-    raw_tagsx = "".join(tagsx_trans)
-    doubled_tagsx = re.sub(
-        r'\\fsp(-?\d+(?:\.\d+)?)',
-        lambda m: f"\\fsp{2.0 * float(m.group(1)):.2f}",
-        raw_tagsx
-    )
-    t_matches_x = re.findall(r'\\t\([^)]+\)', doubled_tagsx)
-    transfo_px, transfo_nx = _split_axis_transitions(t_matches_x, off_x, "\\fsp")
-
-    mov_x1_val = off_x if off_x >= 0 else 0.0
-    mov_x1 = f"\\fsp{mov_x1_val:.2f}"
-    mov_x2_val = -off_x if off_x < 0 else 0.0
-    mov_x2 = f"\\fsp{mov_x2_val:.2f}"
-
-    raw_tagsy = "".join(tagsy_trans)
-    doubled_tagsy = re.sub(
-        r'\\fscy(-?\d+(?:\.\d+)?)',
-        lambda m: f"\\fscy{2.0 * float(m.group(1)):.2f}",
-        raw_tagsy
-    )
-    t_matches_y = re.findall(r'\\t\([^)]+\)', doubled_tagsy)
-    transfo_p, transfo_n = _split_axis_transitions(t_matches_y, off_y, "\\fscy")
-
-    mov_y1_val = off_y if off_y >= 0 else 0.0
-    mov_y1 = f"\\r\\fscy{mov_y1_val:.2f}"
-    mov_y2_val = -off_y if off_y < 0 else 0.0
-    mov_y2 = f"\\r\\fscy{mov_y2_val:.2f}"
-
-    if not is_shape:
-        mov_h1 = f"{{\\r\\alpha&HFF&{mov_x1}{''.join(transfo_px)}}}."
-        text_block = f"{{\\r{add_tags}\\q2}}{raw_text}"
-        mov_h2 = f"{{\\r\\alpha&HFF&{mov_x2}{''.join(transfo_nx)}}}."
-    else:
-        mov_h1 = f"{{\\p0\\r\\alpha&HFF&{mov_x1}{''.join(transfo_px)}}}."
-        try:
-            from nodes.shape_nodes import split_shape_and_tags
-            shape_tags, pure_shape = split_shape_and_tags(raw_text)
-            cleaned_shape_tags = re.sub(r'\\p[0-9]+', '', shape_tags)
-            text_block = f"{{\\r{add_tags}{cleaned_shape_tags}\\p1}}{pure_shape}"
-        except Exception:
-            text_block = f"{{\\r{add_tags}\\p1}}{raw_text}"
-        mov_h2 = f"{{\\p0\\r\\alpha&HFF&{mov_x2}{''.join(transfo_nx)}}}."
-
-    mov_v1 = f"{{{mov_y1}{''.join(transfo_p)}\\p1}}m 0 0 m 0 100 {{\\p0}}\\N"
-    mov_v2 = f"\\N{{{mov_y2}{''.join(transfo_n)}\\p1}}m 0 0 m 0 100 "
-
-    return f"{mov_v1}{mov_h1}{text_block}{mov_h2}{mov_v2}"
+    return _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context)
 
 
 @pyxis_node("Functions", "Move Text", [])
@@ -1175,22 +1298,20 @@ def MoveTextNode(context=None, *args, **kwargs):
     """
     Pyxis node entrypoint for Functions/Move Text.
 
-    Displaces text via layout spacing hacks (`\\fsp` and vertical spacer shapes),
-    allowing complex cinematic trajectories without resetting line origin coordinates.
+    Displaces text or vector shapes across expandable keyframe steps, vector trajectories,
+    jitter intervals, or shadow channels while ingesting ASS override tags directly from `text`.
 
     Args:
         context (dict | None): Active execution context.
-        *args: Variable positional arguments passed to `move_text_node`.
+        *args: Variable positional arguments forwarded to `move_text_node`.
         **kwargs: Variable keyword arguments forwarded to `move_text_node`.
 
     Returns:
-        str: Layout-shifted ASS composite string.
+        str: Layout-shifted or shadow-shifted ASS composite string.
     """
     return move_text_node(context=context, *args, **kwargs)
 
 NODE_REGISTRY["Functions/Move Text"] = MoveTextNode
-NODE_REGISTRY["Move Text"] = MoveTextNode
-NODE_REGISTRY["Text/Move Text"] = MoveTextNode
 
 
 def builder_extract_items(

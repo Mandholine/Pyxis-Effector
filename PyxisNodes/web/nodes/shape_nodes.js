@@ -343,7 +343,7 @@
             setupDynamicInlineNode(node);
 
             const scheduleImgToShapeFetch = (selfNode, targetFrame) => {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.trace_image_api !== 'function') return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod('trace_image_api')) return;
                 const imgPath = String(selfNode.properties ? (selfNode.properties.image_path || "") : "").trim();
                 if (!imgPath) return;
                 
@@ -363,7 +363,7 @@
                 selfNode._tracedPathKey = imgPath;
                 const propsCopy = Object.assign({}, selfNode.properties, { preview_frame: curF });
 
-                window.pywebview.api.trace_image_api(propsCopy).then(res => {
+                window.PyxisApiClient.assets.traceImage(propsCopy).then(res => {
                     selfNode._isTracing = false;
                     if (res) {
                         if (res.shape) selfNode._lastTracedShape = res.shape;
@@ -562,8 +562,8 @@
                         this._isTracing = true;
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
 
-                        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.trace_image_api === 'function') {
-                            window.pywebview.api.trace_image_api(this.properties).then(res => {
+                        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('trace_image_api')) {
+                            window.PyxisApiClient.assets.traceImage(this.properties).then(res => {
                                 this._isTracing = false;
                                 if (res) {
                                     if (res.shape) this._lastTracedShape = res.shape;
@@ -622,8 +622,8 @@
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     };
 
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.select_image_dialog) {
-                        window.pywebview.api.select_image_dialog().then(filePath => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
+                        window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
                             updateImagePath(filePath);
                         });
                         return true;
@@ -920,8 +920,8 @@
                             if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
                         }
                     };
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_image_file_data_url === 'function') {
-                        window.pywebview.api.get_image_file_data_url(imagePath).then(uri => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('get_image_file_data_url')) {
+                        window.PyxisApiClient.assets.getImageFileDataUrl(imagePath).then(uri => {
                             if (uri && !this._imgLoadedPath) img.src = uri;
                         }).catch(() => {});
                     } else {

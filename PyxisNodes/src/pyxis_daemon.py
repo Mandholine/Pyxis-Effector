@@ -22,6 +22,7 @@ Provides media byte-range streaming for WebAssembly playback engines (JASSUB/Art
 session state persistence, parent process lifecycle tracking, and graceful termination.
 """
 
+import hmac
 import json
 import os
 import subprocess
@@ -29,37 +30,102 @@ import sys
 import time
 import threading
 import urllib.request
+from urllib.parse import parse_qs, urlparse
 try:
     from http.server import ThreadingHTTPServer as HTTPServer, BaseHTTPRequestHandler
 except ImportError:
     from http.server import HTTPServer, BaseHTTPRequestHandler
 
 try:
-    from version import PYXIS_VERSION
+    from version import PYXIS_CLIENT_AUTH, PYXIS_VERSION
 except ImportError:
-    PYXIS_VERSION = "1.1.4"
+    PYXIS_VERSION = "1.1.8"
+    PYXIS_CLIENT_AUTH = "pyxis-beta-1.1.8-client"
+
+try:
+    from services.interfaces import NullEventSink
+except ImportError:
+    class NullEventSink:  # type: ignore[no-redef]
+        """No-op fallback event sink."""
+
+        def emit(self, event_name, payload=None):
+            return None
 
 PYXIS_DAEMON_PORT = 28723
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _resolve_allowed_loopback_origin(origin):
+    """Return the validated loopback Origin header string, or None if not allowed."""
+    if not origin or not isinstance(origin, str):
+        return None
+    try:
+        parsed = urlparse(origin.strip())
+    except Exception:
+        return None
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    if host not in _LOOPBACK_HOSTS:
+        return None
+    return origin.strip()
 
 
 class PyxisDaemonHandler(BaseHTTPRequestHandler):
     """HTTP request handler for the Pyxis Effector IPC daemon micro-service.
 
-    Endpoints:
+    Endpoints (authenticated via X-Pyxis-Client-Auth header or ?auth= query parameter):
         - GET /status: Returns JSON payload with PID, version, and daemon operational state.
-        - GET /media_file, /bg_media/: Streams local video and audio files supporting HTTP 206
+        - GET /media_file, /bg_media/: Streams local video, audio, and font files supporting HTTP 206
           Partial Content byte-range requests for canvas media players.
         - POST /reopen: Restores and foregrounds the graphical session with updated Aegisub state.
         - POST /shutdown: Triggers asynchronous graceful shutdown of daemon and webview processes.
-        - OPTIONS: Handles CORS pre-flight validation.
+        - OPTIONS: Handles loopback CORS pre-flight validation.
     """
     daemon_context = None
 
     def log_message(self, format, *args):
         pass
 
+    def _write_loopback_cors_headers(self):
+        """Write strict loopback-scoped CORS headers when an allowed Origin is present."""
+        allowed_origin = _resolve_allowed_loopback_origin(self.headers.get("Origin"))
+        if allowed_origin:
+            self.send_header("Access-Control-Allow-Origin", allowed_origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Pyxis-Client-Auth, Range")
+            self.send_header("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length")
+        return allowed_origin
+
+    def _extract_auth_token(self):
+        """Extract client authentication token from request header or query string."""
+        header_token = self.headers.get("X-Pyxis-Client-Auth")
+        if header_token:
+            return header_token.strip()
+        try:
+            params = parse_qs(urlparse(self.path).query)
+            query_token = params.get("auth", [None])[0]
+            if query_token:
+                return query_token.strip()
+        except Exception:
+            pass
+        return None
+
+    def _is_authorized(self):
+        """Validate the incoming request token against the active daemon PYXIS_CLIENT_AUTH token."""
+        expected = getattr(self.daemon_context, "auth_token", None) or PYXIS_CLIENT_AUTH
+        provided = self._extract_auth_token()
+        if not provided or not expected:
+            return False
+        return hmac.compare_digest(str(provided), str(expected))
+
+    def _send_unauthorized(self):
+        """Send HTTP 401 Unauthorized JSON payload for missing or mismatched auth tokens."""
+        self._send_json({"error": "unauthorized"}, code=401)
+
     def _send_json(self, data, code=200):
-        """Serialise and transmit a JSON response with permissive loopback CORS headers.
+        """Serialise and transmit a JSON response with loopback-scoped CORS headers.
 
         Args:
             data: Python dictionary or serialisable object to send as JSON.
@@ -68,57 +134,65 @@ class PyxisDaemonHandler(BaseHTTPRequestHandler):
         try:
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "*")
+            self._write_loopback_cors_headers()
             self.end_headers()
             self.wfile.write(json.dumps(data).encode("utf-8"))
         except (ConnectionError, BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             pass
 
     def do_OPTIONS(self):
-        """Handle CORS pre-flight requests from browser canvas and WebAssembly players."""
+        """Handle loopback CORS pre-flight requests for local media and control routes."""
         try:
-            self.send_response(200)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "*")
+            raw_origin = self.headers.get("Origin")
+            if raw_origin and _resolve_allowed_loopback_origin(raw_origin) is None:
+                self.send_response(403)
+                self.end_headers()
+                return
+            self.send_response(204)
+            self._write_loopback_cors_headers()
             self.end_headers()
         except (ConnectionError, BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
             pass
 
     def do_GET(self):
-        """Handle HTTP GET endpoints for daemon status, diagnostic probes, and media streaming.
+        """Handle HTTP GET endpoints for daemon status and byte-range media streaming.
 
         Media Streaming Pipeline:
+            - Validates PYXIS_CLIENT_AUTH via header or query token before serving any resource.
             - Extracts file path from query parameters ('/media_file?path=...') or background media
               cache directory ('/bg_media/<filename>').
             - Inspects incoming 'Range' HTTP header (e.g. 'bytes=0-1048575').
-            - If range is specified, responds with HTTP 206 Partial Content, writing the requested
-              slice using a 64 KB buffer to enable low-latency scrubbing in ArtPlayer.
-            - If no range is requested, responds with HTTP 200 Full Content.
+            - If range is specified, responds with HTTP 206 Partial Content using a 64 KB buffer.
         """
-        if self.path == "/status":
+        if not self._is_authorized():
+            self._send_unauthorized()
+            return
+
+        parsed = urlparse(self.path)
+        route_path = parsed.path
+
+        if route_path == "/status":
             self._send_json({
                 "status": "ok",
                 "version": PYXIS_VERSION,
                 "pid": os.getpid(),
                 "daemon_mode": getattr(self.daemon_context, "daemon_mode", True)
             })
-        elif self.path.startswith("/media_file") or self.path.startswith("/bg_media/"):
+        elif route_path == "/media_file" or route_path.startswith("/bg_media/"):
             try:
-                from urllib.parse import parse_qs, urlparse
-                parsed = urlparse(self.path)
                 file_path = None
-                if self.path.startswith("/bg_media/"):
-                    f_name = parsed.path.replace("/bg_media/", "").strip()
+                if route_path.startswith("/bg_media/"):
+                    f_name = os.path.basename(route_path.replace("/bg_media/", "", 1).strip())
                     try:
                         from paths import get_user_data_dir
                         user_data_dir = get_user_data_dir()
                     except Exception:
                         appdata_dir = os.environ.get("APPDATA") or os.path.expanduser("~")
                         user_data_dir = os.path.join(appdata_dir, "PyxisNodes")
-                    file_path = os.path.join(user_data_dir, "bg_media", f_name)
+                    bg_dir = os.path.realpath(os.path.join(user_data_dir, "bg_media"))
+                    candidate_path = os.path.realpath(os.path.join(bg_dir, f_name))
+                    if f_name and candidate_path.startswith(bg_dir + os.sep):
+                        file_path = candidate_path
                 else:
                     params = parse_qs(parsed.query)
                     file_path = params.get("path", [None])[0]
@@ -165,9 +239,7 @@ class PyxisDaemonHandler(BaseHTTPRequestHandler):
                         self.send_header("Content-Length", str(chunk_size))
                         self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Cache-Control", cache_header)
-                        self.send_header("Access-Control-Allow-Origin", "*")
-                        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-                        self.send_header("Access-Control-Allow-Headers", "*")
+                        self._write_loopback_cors_headers()
                         self.end_headers()
 
                         with open(file_path, "rb") as f:
@@ -187,9 +259,7 @@ class PyxisDaemonHandler(BaseHTTPRequestHandler):
                         self.send_header("Content-Length", str(file_size))
                         self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Cache-Control", cache_header)
-                        self.send_header("Access-Control-Allow-Origin", "*")
-                        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-                        self.send_header("Access-Control-Allow-Headers", "*")
+                        self._write_loopback_cors_headers()
                         self.end_headers()
 
                         with open(file_path, "rb") as f:
@@ -212,13 +282,18 @@ class PyxisDaemonHandler(BaseHTTPRequestHandler):
                 self.send_error(404, "File Not Found")
             except Exception:
                 pass
-        elif ".well-known" in self.path or "devtools" in self.path:
-            self._send_json({}, 200)
         else:
             self._send_json({"error": "not_found"}, 404)
 
     def do_POST(self):
         """Handle HTTP POST control commands (/reopen, /shutdown) issued by Aegisub automation."""
+        if not self._is_authorized():
+            self._send_unauthorized()
+            return
+
+        parsed = urlparse(self.path)
+        route_path = parsed.path
+
         content_length = int(self.headers.get("Content-Length", 0))
         body_bytes = self.rfile.read(content_length) if content_length > 0 else b"{}"
         try:
@@ -226,25 +301,19 @@ class PyxisDaemonHandler(BaseHTTPRequestHandler):
         except Exception:
             payload = {}
 
-        if self.path == "/reopen":
+        if route_path == "/reopen":
             if self.daemon_context and hasattr(self.daemon_context, "reopen_session"):
                 success = self.daemon_context.reopen_session(payload)
                 self._send_json({"status": "reopened" if success else "error"})
             else:
                 self._send_json({"status": "error", "message": "no context"}, 500)
 
-        elif self.path == "/shutdown":
+        elif route_path == "/shutdown":
             self._send_json({"status": "shutting_down"})
-            threading.Thread(target=self.daemon_context.shutdown, daemon=True).start()
+            if self.daemon_context and hasattr(self.daemon_context, "shutdown"):
+                threading.Thread(target=self.daemon_context.shutdown, daemon=True).start()
         else:
             self._send_json({"error": "not_found"}, 404)
-
-    def do_OPTIONS(self):
-        self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
 
 
 class PyxisDaemonServer:
@@ -255,15 +324,19 @@ class PyxisDaemonServer:
     and handles native Win32 window restoration and foreground activation.
     """
 
-    def __init__(self, main_api=None, window=None):
-        """Initialise the daemon server with references to the PyWebView API bridge and window.
+    def __init__(self, main_api=None, window=None, event_sink=None, auth_token=None):
+        """Initialise the daemon server with references to the facade, window, and event sink.
 
         Args:
-            main_api: PyxisMainApi instance exposing JavaScript-Python bridge endpoints.
-            window: PyWebView Window instance hosting the LiteGraph frontend canvas.
+            main_api: PyxisAPI facade instance exposing application state and services.
+            window: Window handle hosting the graphical frontend canvas.
+            event_sink: Optional IEventSink implementation used to dispatch session.reopened.
+            auth_token: Optional expected X-Pyxis-Client-Auth token (defaults to PYXIS_CLIENT_AUTH).
         """
         self.main_api = main_api
         self.window = window
+        self._event_sink = event_sink
+        self.auth_token = auth_token or PYXIS_CLIENT_AUTH
         self.server = None
         self.server_thread = None
         self.aegisub_pid = None
@@ -271,6 +344,21 @@ class PyxisDaemonServer:
         self.running = False
         self._is_shutting_down = False
         self.actual_port = PYXIS_DAEMON_PORT
+
+    def _resolve_event_sink(self):
+        """Return injected IEventSink, facade event sink, or a lazily constructed PyWebViewEventSink."""
+        if self._event_sink is not None:
+            return self._event_sink
+        if self.main_api is not None and getattr(self.main_api, "_event_sink", None) is not None:
+            return self.main_api._event_sink
+        if self.window is not None:
+            try:
+                from shell.event_sink import PyWebViewEventSink
+
+                return PyWebViewEventSink(window_provider=lambda: self.window)
+            except Exception:
+                pass
+        return NullEventSink()
 
     def start(self, port=PYXIS_DAEMON_PORT):
         """Bind and start the multi-threaded HTTP server thread on localhost.
@@ -438,6 +526,9 @@ class PyxisDaemonServer:
                 else:
                     self.main_api._cached_preview_base_info = None
 
+            if self.main_api and hasattr(self.main_api, "_suppress_zoom_events"):
+                self.main_api._suppress_zoom_events = True
+
             try:
                 saved_state = getattr(self.main_api, "_saved_window_state", None)
                 if not saved_state and hasattr(self.main_api, "get_user_config"):
@@ -465,9 +556,28 @@ class PyxisDaemonServer:
             if self.window and getattr(self.window, "title", None):
                 self.bring_to_foreground(self.window.title, is_maximized=is_max)
 
+            if self.main_api and hasattr(self.main_api, "apply_ui_zoom"):
+                try:
+                    self.main_api.apply_ui_zoom(notify_bounds=True)
+                except Exception as e:
+                    print(f"[Pyxis Daemon Warning Zoom Reapply] {e}", flush=True)
+
+                def _deferred_zoom_reapply():
+                    try:
+                        if self.main_api and hasattr(self.main_api, "apply_ui_zoom"):
+                            self.main_api.apply_ui_zoom(notify_bounds=True)
+                    except Exception:
+                        pass
+                    finally:
+                        if self.main_api and hasattr(self.main_api, "_suppress_zoom_events"):
+                            self.main_api._suppress_zoom_events = False
+
+                threading.Timer(0.12, _deferred_zoom_reapply).start()
+            elif self.main_api and hasattr(self.main_api, "_suppress_zoom_events"):
+                self.main_api._suppress_zoom_events = False
+
             try:
-                js_code = "if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.resumeFromDaemon === 'function') window.PyxisNodePlayerManager.resumeFromDaemon(); if (window.__pyxis_reload_subtitles) window.__pyxis_reload_subtitles();"
-                self.window.evaluate_js(js_code)
+                self._resolve_event_sink().emit("session.reopened", None)
             except Exception as e:
                 print(f"[Pyxis Daemon Warning JS Reload] {e}", flush=True)
 
@@ -695,15 +805,17 @@ class PyxisDaemonServer:
         threading.Thread(target=_deferred_exit, daemon=True).start()
 
 
-def check_daemon_running(port=PYXIS_DAEMON_PORT):
+def check_daemon_running(port=PYXIS_DAEMON_PORT, auth_token=None):
     """Probes the loopback daemon port to verify if an active daemon is running.
 
-    Issues an HTTP GET request to `http://127.0.0.1:<port>/status` with a strict
-    0.5-second timeout.
+    Issues an authenticated HTTP GET request to `http://127.0.0.1:<port>/status`
+    with a strict 0.5-second timeout.
 
     Args:
         port (int, optional): Loopback TCP port to check. Defaults to
             PYXIS_DAEMON_PORT (28723).
+        auth_token (str, optional): Client auth token header override. Defaults to
+            PYXIS_CLIENT_AUTH.
 
     Returns:
         dict | None: The status dictionary returned by the daemon if reachable
@@ -711,7 +823,12 @@ def check_daemon_running(port=PYXIS_DAEMON_PORT):
     """
     try:
         url = f"http://127.0.0.1:{port}/status"
-        req = urllib.request.Request(url, method="GET")
+        token = auth_token or PYXIS_CLIENT_AUTH
+        req = urllib.request.Request(
+            url,
+            headers={"X-Pyxis-Client-Auth": token},
+            method="GET",
+        )
         with urllib.request.urlopen(req, timeout=0.5) as resp:
             if resp.status == 200:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -721,8 +838,8 @@ def check_daemon_running(port=PYXIS_DAEMON_PORT):
     return None
 
 
-def notify_daemon_reopen(payload, port=PYXIS_DAEMON_PORT):
-    """Sends a reopen payload to a running daemon instance via HTTP POST.
+def notify_daemon_reopen(payload, port=PYXIS_DAEMON_PORT, auth_token=None):
+    """Sends an authenticated reopen payload to a running daemon instance via HTTP POST.
 
     Communicates with `http://127.0.0.1:<port>/reopen` to restore and focus
     the existing Pyxis window with new session parameters from Aegisub.
@@ -732,6 +849,8 @@ def notify_daemon_reopen(payload, port=PYXIS_DAEMON_PORT):
             result destinations, and calling Aegisub PID.
         port (int, optional): Loopback TCP port of the daemon. Defaults to
             PYXIS_DAEMON_PORT (28723).
+        auth_token (str, optional): Client auth token header override. Defaults to
+            PYXIS_CLIENT_AUTH.
 
     Returns:
         bool: True if the daemon acknowledged and restored the session,
@@ -740,7 +859,16 @@ def notify_daemon_reopen(payload, port=PYXIS_DAEMON_PORT):
     try:
         url = f"http://127.0.0.1:{port}/reopen"
         data_bytes = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(url, data=data_bytes, headers={"Content-Type": "application/json"}, method="POST")
+        token = auth_token or PYXIS_CLIENT_AUTH
+        req = urllib.request.Request(
+            url,
+            data=data_bytes,
+            headers={
+                "Content-Type": "application/json",
+                "X-Pyxis-Client-Auth": token,
+            },
+            method="POST",
+        )
         with urllib.request.urlopen(req, timeout=1.0) as resp:
             if resp.status == 200:
                 res = json.loads(resp.read().decode("utf-8"))

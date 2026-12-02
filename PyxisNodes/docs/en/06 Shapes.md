@@ -1,4 +1,4 @@
-﻿# Shapes
+# Shapes
 
 The **Shape** category contains nodes for generating, ingesting, manipulating, and geometrically segmenting vector drawings in ASSdraw format (`m`, `l`, `b`, `s`, `p`, `c`) and clipping masks (`\clip`, `\iclip`).
 

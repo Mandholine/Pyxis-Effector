@@ -376,9 +376,9 @@
             editorDiv.id = "pyxis-inline-vars-ace";
             editorDiv.style.position = "absolute";
             editorDiv.style.left = "0px";
-            editorDiv.style.top = (2 * scale) + "px";
+            editorDiv.style.top = (0.5 * scale) + "px";
             editorDiv.style.width = "100%";
-            editorDiv.style.height = `calc(100% - ${(2 * scale)}px)`;
+            editorDiv.style.height = `calc(100% - ${(0.5 * scale)}px)`;
             editorDiv.style.background = "transparent";
             container.appendChild(editorDiv);
 
@@ -460,25 +460,29 @@
                     background: rgba(139, 92, 246, 0.4) !important;
                 }
                 #pyxis-inline-vars-ace .ace_scrollbar-v {
-                    width: 6px !important;
+                    width: 7px !important;
                     background: transparent !important;
-                }
-                #pyxis-inline-vars-ace ::-webkit-scrollbar {
-                    width: 5px !important;
-                }
-                #pyxis-inline-vars-ace ::-webkit-scrollbar-track {
-                    background: transparent !important;
-                }
-                #pyxis-inline-vars-ace ::-webkit-scrollbar-thumb {
-                    background: rgba(139, 92, 246, 0.45) !important;
-                    border-radius: 4px !important;
-                }
-                #pyxis-inline-vars-ace ::-webkit-scrollbar-thumb:hover {
-                    background: rgba(139, 92, 246, 0.85) !important;
-                }
-                #pyxis-inline-vars-ace {
                     scrollbar-width: thin !important;
-                    scrollbar-color: rgba(139, 92, 246, 0.45) transparent !important;
+                    scrollbar-color: rgba(167, 139, 250, 0.85) rgba(255, 255, 255, 0.06) !important;
+                }
+                @supports not (scrollbar-color: auto) {
+                    #pyxis-inline-vars-ace .ace_scrollbar-v {
+                        scrollbar-width: auto !important;
+                    }
+                    #pyxis-inline-vars-ace ::-webkit-scrollbar {
+                        width: 7px !important;
+                    }
+                    #pyxis-inline-vars-ace ::-webkit-scrollbar-track {
+                        background: rgba(255, 255, 255, 0.06) !important;
+                        border-radius: 4px !important;
+                    }
+                    #pyxis-inline-vars-ace ::-webkit-scrollbar-thumb {
+                        background: rgba(167, 139, 250, 0.85) !important;
+                        border-radius: 4px !important;
+                    }
+                    #pyxis-inline-vars-ace ::-webkit-scrollbar-thumb:hover {
+                        background: rgba(167, 139, 250, 1) !important;
+                    }
                 }
             `;
 
@@ -552,7 +556,7 @@
                 aceEditor.container.style.lineHeight = lineHeightPx + "px";
                 aceEditor.renderer.setShowGutter(false);
                 aceEditor.renderer.lineHeight = lineHeightPx;
-                aceEditor.renderer.setPadding(Math.round(10 * scale));
+                aceEditor.renderer.setPadding(Math.round(8.5 * scale));
                 if (aceEditor.renderer.updateFontSize) aceEditor.renderer.updateFontSize();
 
                 window.__active_code_script_node = node;
@@ -586,11 +590,40 @@
                 }
 
                 aceEditor.setValue(curVal, -1);
+                aceEditor.resize(true);
+
+                // Compute exact target screen row matching the resting canvas scroll position
+                let targetScreenRow = 0;
+                let targetTopDocPos = { row: 0, column: 0 };
+                if (varWidget && typeof varWidget._visible_top_char_idx === "number" && varWidget._visible_top_char_idx > 0 && aceEditor.session && aceEditor.session.doc) {
+                    targetTopDocPos = aceEditor.session.doc.indexToPosition(Math.min(varWidget._visible_top_char_idx, curVal.length));
+                    targetScreenRow = aceEditor.session.documentToScreenRow(targetTopDocPos.row, targetTopDocPos.column);
+                } else if (varWidget && typeof varWidget._scroll_line === "number" && varWidget._scroll_line > 0) {
+                    targetScreenRow = varWidget._scroll_line;
+                    targetTopDocPos = aceEditor.session.screenToDocumentPosition(targetScreenRow, 0);
+                }
+
+                const targetScrollTop = Math.max(0, targetScreenRow * lineHeightPx);
+                const maxVisibleRows = Math.max(1, Math.floor(screenH / lineHeightPx));
+
+                // Restore cursor only if it lies within the visible viewport so focus() never jumps scroll
+                let initialCursorPos = targetTopDocPos;
+                if (varWidget && typeof varWidget._last_cursor_idx === "number" && aceEditor.session && aceEditor.session.doc) {
+                    const savedPos = aceEditor.session.doc.indexToPosition(Math.min(varWidget._last_cursor_idx, curVal.length));
+                    const savedScreenRow = aceEditor.session.documentToScreenRow(savedPos.row, savedPos.column);
+                    if (savedScreenRow >= targetScreenRow && savedScreenRow < targetScreenRow + maxVisibleRows) {
+                        initialCursorPos = savedPos;
+                    }
+                }
+
+                aceEditor.selection.moveTo(initialCursorPos.row, initialCursorPos.column);
+                aceEditor.clearSelection();
+                aceEditor.session.setScrollTop(targetScrollTop);
+
                 setTimeout(() => {
-                    if (aceEditor) {
+                    if (aceEditor && !closed) {
                         aceEditor.focus();
-                        aceEditor.navigateFileStart();
-                        aceEditor.renderer.scrollToRow(0);
+                        aceEditor.session.setScrollTop(targetScrollTop);
                     }
                 }, 30);
 
@@ -613,7 +646,7 @@
                         const newScreenX = curRect.left + (node.pos[0] + margin + curOffset[0]) * curScale;
                         const newScreenY = curRect.top + (node.pos[1] + drawY + curOffset[1]) * curScale;
                         const newScreenW = (node.size[0] - 24) * curScale;
-                        const newScreenH = Math.max(36, (node.size[1] - drawY - 26)) * curScale;
+                        const newScreenH = Math.max(28, (node.size[1] - drawY - 26)) * curScale;
 
                         container.style.left = newScreenX + "px";
                         container.style.top = newScreenY + "px";
@@ -621,10 +654,10 @@
                         container.style.height = newScreenH + "px";
 
                         editorDiv.style.left = "0px";
-                        editorDiv.style.top = (2 * curScale) + "px";
+                        editorDiv.style.top = (0.5 * curScale) + "px";
                         editorDiv.style.width = "100%";
-                        editorDiv.style.height = `calc(100% - ${(2 * curScale)}px)`;
-                        aceEditor.renderer.setPadding(Math.round(10 * curScale));
+                        editorDiv.style.height = `calc(100% - ${(0.5 * curScale)}px)`;
+                        aceEditor.renderer.setPadding(Math.round(8.5 * curScale));
 
                         aceEditor.resize();
                     } finally {
@@ -668,6 +701,16 @@
                 closed = true;
                 delete node._is_editing_vars;
                 const finalVal = aceEditor ? aceEditor.getValue() : "";
+                if (varWidget && aceEditor && aceEditor.session && aceEditor.renderer) {
+                    const linePx = aceEditor.renderer.lineHeight || (20 * (canvas.ds ? canvas.ds.scale : 1.0));
+                    const scrollTop = Math.max(0, aceEditor.session.getScrollTop());
+                    const aceScreenRow = linePx > 0 ? Math.max(0, Math.round(scrollTop / linePx)) : 0;
+                    const topDocPos = aceEditor.session.screenToDocumentPosition(aceScreenRow, 0);
+                    varWidget._scroll_top_char_idx = aceEditor.session.doc.positionToIndex(topDocPos);
+                    varWidget._scroll_line = aceScreenRow;
+                    const cursorPos = aceEditor.getCursorPosition();
+                    varWidget._last_cursor_idx = aceEditor.session.doc.positionToIndex(cursorPos);
+                }
                 node.properties[propertyName] = finalVal;
                 if (varWidget) varWidget.value = finalVal;
                 if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
@@ -759,30 +802,127 @@
                 this._manual_height = size[1];
             };
 
-            varWidget.mouse = function(event, pos, node) {
-                if (event.type === "mousedown" || event.type === "click") {
-                    if (varWidget._scrollbar_info && pos) {
-                        const sb = varWidget._scrollbar_info;
-                        if (pos[0] >= sb.barX - 6 && pos[0] <= sb.barX + sb.barW + 6 && pos[1] >= sb.trackY && pos[1] <= sb.trackY + sb.trackH) {
-                            const ratio = Math.max(0, Math.min(1, (pos[1] - sb.trackY) / sb.trackH));
-                            varWidget._scroll_line = Math.round(ratio * sb.maxScroll);
-                            if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                            const activeCanvas = (typeof LGraphCanvas !== "undefined" && LGraphCanvas.active_canvas);
-                            if (activeCanvas && activeCanvas.draw) activeCanvas.draw(true, true);
-                            return true;
-                        }
-                    }
-                    openInlineDefinirVarsEditor(node, "variables");
-                    return true;
+            function redrawWidgetCanvas() {
+                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                const activeCanvas = (typeof LGraphCanvas !== "undefined" && LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
+                if (activeCanvas && activeCanvas.draw) activeCanvas.draw(true, true);
+            }
+
+            function updateScrollFromThumbTop(targetThumbY, sb) {
+                const clampedThumbY = Math.max(sb.trackY, Math.min(sb.trackY + sb.maxTravel, targetThumbY));
+                const ratio = sb.maxTravel > 0 ? (clampedThumbY - sb.trackY) / sb.maxTravel : 0;
+                const nextLine = Math.max(0, Math.min(sb.maxScroll, Math.round(ratio * sb.maxScroll)));
+                if (varWidget._scroll_line !== nextLine) {
+                    varWidget._scroll_line = nextLine;
                 }
+                redrawWidgetCanvas();
+            }
+
+            function isOverScrollbar(pos, sb) {
+                return (
+                    pos[0] >= sb.barX - 8 &&
+                    pos[0] <= sb.barX + sb.barW + 6 &&
+                    pos[1] >= sb.trackY - 2 &&
+                    pos[1] <= sb.trackY + sb.trackH + 2
+                );
+            }
+
+            function stopScrollbarDrag() {
+                if (!varWidget._scrollbar_drag) return;
+                const drag = varWidget._scrollbar_drag;
+                delete varWidget._scrollbar_drag;
+                varWidget._just_finished_scrollbar_drag = true;
+                setTimeout(() => { delete varWidget._just_finished_scrollbar_drag; }, 0);
+                if (drag.onMove) {
+                    window.removeEventListener("mousemove", drag.onMove, true);
+                    window.removeEventListener("pointermove", drag.onMove, true);
+                }
+                if (drag.onUp) {
+                    window.removeEventListener("mouseup", drag.onUp, true);
+                    window.removeEventListener("pointerup", drag.onUp, true);
+                    window.removeEventListener("pointercancel", drag.onUp, true);
+                }
+                redrawWidgetCanvas();
+            }
+
+            varWidget.mouse = function(event, pos, node) {
+                const evType = event && event.type ? event.type : "";
+                const isDown = evType === "mousedown" || evType === "pointerdown";
+                const isMove = evType === "mousemove" || evType === "pointermove";
+                const isUp = evType === "mouseup" || evType === "pointerup" || evType === "pointercancel";
+
+                if (isMove) {
+                    if (varWidget._scrollbar_drag && varWidget._scrollbar_info && pos) {
+                        updateScrollFromThumbTop(pos[1] - varWidget._scrollbar_drag.grabOffset, varWidget._scrollbar_info);
+                        return true;
+                    }
+                    return false;
+                }
+
+                if (isUp) {
+                    if (varWidget._scrollbar_drag) {
+                        stopScrollbarDrag();
+                        return true;
+                    }
+                    return false;
+                }
+
+                if (isDown || evType === "click") {
+                    if (varWidget._scrollbar_drag) {
+                        return true;
+                    }
+                    if (evType === "click" && varWidget._just_finished_scrollbar_drag) {
+                        delete varWidget._just_finished_scrollbar_drag;
+                        return true;
+                    }
+                    if (varWidget._scrollbar_info && pos && isOverScrollbar(pos, varWidget._scrollbar_info)) {
+                        const sb = varWidget._scrollbar_info;
+                        const onThumb = pos[1] >= sb.thumbY - 2 && pos[1] <= sb.thumbY + sb.thumbH + 2;
+                        const grabOffset = onThumb ? (pos[1] - sb.thumbY) : (sb.thumbH / 2);
+
+                        if (isDown) {
+                            if (!onThumb) {
+                                updateScrollFromThumbTop(pos[1] - grabOffset, sb);
+                            }
+                            const onWindowMove = function(moveEv) {
+                                if (!varWidget._scrollbar_drag || !varWidget._scrollbar_info) return;
+                                const activeCanvas = (typeof LGraphCanvas !== "undefined" && LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
+                                if (!activeCanvas || !activeCanvas.canvas) return;
+                                const rect = activeCanvas.canvas.getBoundingClientRect();
+                                const scale = activeCanvas.ds ? activeCanvas.ds.scale : 1.0;
+                                const offset = activeCanvas.ds ? activeCanvas.ds.offset : [0, 0];
+                                const localY = (moveEv.clientY - rect.top) / scale - offset[1] - node.pos[1];
+                                updateScrollFromThumbTop(localY - varWidget._scrollbar_drag.grabOffset, varWidget._scrollbar_info);
+                            };
+                            const onWindowUp = function() {
+                                stopScrollbarDrag();
+                            };
+                            varWidget._scrollbar_drag = { grabOffset, onMove: onWindowMove, onUp: onWindowUp };
+                            window.addEventListener("mousemove", onWindowMove, true);
+                            window.addEventListener("pointermove", onWindowMove, true);
+                            window.addEventListener("mouseup", onWindowUp, true);
+                            window.addEventListener("pointerup", onWindowUp, true);
+                            window.addEventListener("pointercancel", onWindowUp, true);
+                            redrawWidgetCanvas();
+                        }
+                        return true;
+                    }
+                    if (isDown) {
+                        openInlineDefinirVarsEditor(node, "variables");
+                        return true;
+                    }
+                }
+                return false;
             };
 
             varWidget.callback = function(value, canvas, node, pos, event) {
+                if (varWidget._scrollbar_drag || varWidget._just_finished_scrollbar_drag) return;
                 openInlineDefinirVarsEditor(node, "variables");
             };
 
             node.onDblClick = function(event, pos) {
                 if (pos && pos[1] < 0) return false;
+                if (varWidget._scrollbar_drag || varWidget._just_finished_scrollbar_drag) return true;
                 openInlineDefinirVarsEditor(this, "variables");
                 return true;
             };
@@ -807,32 +947,66 @@
                 const trimmed = text.trim();
                 const margin = 12;
                 const wWidth = width - 24;
-                const availableTextW = Math.max(80, wWidth - 20);
+                // Reserve 26px at bottom for the help icon
+                const wHeight = Math.max(28, node.size[1] - y - 26);
+                const lineHeight = 20;
+                const availableH = wHeight - 10;
+                const maxVisibleLines = Math.max(1, Math.floor(availableH / lineHeight));
+
+                const baseTextW = Math.max(60, wWidth - 20);
+                const overflowTextW = Math.max(60, wWidth - 27);
+
+                const computeWrappedLines = function(targetW) {
+                    const outLines = [];
+                    const outOffsets = [];
+                    const rawLines = trimmed ? text.split('\n') : [];
+                    let rawStartOffset = 0;
+                    rawLines.forEach(function(l) {
+                        const needsWrap = l.length > 0 && typeof wrapTextToPixelWidth === "function" &&
+                            ((typeof containsAssdrawDrawing === "function" && containsAssdrawDrawing(l)) ||
+                             (typeof getExactTextWidth === "function" && getExactTextWidth(l, "bold 12px Consolas, monospace") > targetW));
+                        if (needsWrap) {
+                            const wrapped = wrapTextToPixelWidth(l, targetW, "bold 12px Consolas, monospace", true, 10000);
+                            let localOffset = 0;
+                            wrapped.forEach(function(wl) {
+                                const foundIdx = l.indexOf(wl, localOffset);
+                                const startInRaw = foundIdx >= 0 ? foundIdx : localOffset;
+                                outOffsets.push(rawStartOffset + startInRaw);
+                                localOffset = startInRaw + wl.length;
+                                outLines.push(wl);
+                            });
+                        } else {
+                            outOffsets.push(rawStartOffset);
+                            outLines.push(l);
+                        }
+                        rawStartOffset += l.length + 1;
+                    });
+                    return { lines: outLines, offsets: outOffsets };
+                };
 
                 let lines = [];
+                let lineOffsets = [];
                 if (varWidget._cached_var_text === text &&
                     typeof varWidget._cached_var_w === "number" &&
-                    Math.abs(varWidget._cached_var_w - availableTextW) < 0.5 &&
-                    Array.isArray(varWidget._cached_var_lines)) {
+                    Math.abs(varWidget._cached_var_w - baseTextW) < 0.5 &&
+                    varWidget._cached_var_max_vis === maxVisibleLines &&
+                    Array.isArray(varWidget._cached_var_lines) &&
+                    Array.isArray(varWidget._cached_var_offsets)) {
                     lines = varWidget._cached_var_lines;
+                    lineOffsets = varWidget._cached_var_offsets;
                 } else {
-                    const rawLines = trimmed ? text.split('\n') : [];
-                    rawLines.forEach(function(l) {
-                        if (typeof containsAssdrawDrawing === "function" && containsAssdrawDrawing(l)) {
-                            const wrapped = typeof wrapTextToPixelWidth === "function"
-                                ? wrapTextToPixelWidth(l, availableTextW, "bold 12px Consolas, monospace")
-                                : [l];
-                            wrapped.forEach(function(wl) { lines.push(wl); });
-                        } else {
-                            lines.push(l);
-                        }
-                    });
+                    let wrappedData = computeWrappedLines(baseTextW);
+                    if (wrappedData.lines.length > maxVisibleLines) {
+                        wrappedData = computeWrappedLines(overflowTextW);
+                    }
+                    lines = wrappedData.lines;
+                    lineOffsets = wrappedData.offsets;
                     varWidget._cached_var_text = text;
-                    varWidget._cached_var_w = availableTextW;
+                    varWidget._cached_var_w = baseTextW;
+                    varWidget._cached_var_max_vis = maxVisibleLines;
                     varWidget._cached_var_lines = lines;
+                    varWidget._cached_var_offsets = lineOffsets;
                 }
-                // La caja se adapta al interior del nodo reservando 26px para el icono de ayuda
-                const wHeight = Math.max(28, node.size[1] - y - 26);
 
                 ctx.save();
                 ctx.fillStyle = "#12161f";
@@ -846,6 +1020,8 @@
 
                 if (!trimmed) {
                     delete varWidget._scrollbar_info;
+                    varWidget._visible_top_char_idx = 0;
+                    varWidget._scroll_line = 0;
                     ctx.fillStyle = "#64748b";
                     ctx.font = "italic 11px sans-serif";
                     ctx.textAlign = "left";
@@ -861,13 +1037,24 @@
                     ctx.font = "bold 12px Consolas, monospace";
                     ctx.textAlign = "left";
 
-                    const lineHeight = 20;
-                    const availableH = wHeight - 10;
-                    const maxVisibleLines = Math.max(1, Math.floor(availableH / lineHeight));
                     const totalLines = lines.length;
                     const isOverflowing = totalLines > maxVisibleLines;
                     const maxScroll = Math.max(0, totalLines - maxVisibleLines);
                     varWidget._max_scroll_lines = maxScroll;
+
+                    if (typeof varWidget._scroll_top_char_idx === "number") {
+                        const targetIdx = varWidget._scroll_top_char_idx;
+                        delete varWidget._scroll_top_char_idx;
+                        let matchedLine = 0;
+                        for (let li = 0; li < lineOffsets.length; li++) {
+                            if (lineOffsets[li] <= targetIdx) {
+                                matchedLine = li;
+                            } else {
+                                break;
+                            }
+                        }
+                        varWidget._scroll_line = matchedLine;
+                    }
 
                     if (varWidget._scroll_line === undefined || isNaN(varWidget._scroll_line)) {
                         varWidget._scroll_line = 0;
@@ -876,6 +1063,7 @@
                     }
 
                     const startLine = varWidget._scroll_line;
+                    varWidget._visible_top_char_idx = lineOffsets[startLine] || 0;
 
                     for (let i = 0; i < maxVisibleLines; i++) {
                         const lineIdx = startLine + i;
@@ -890,30 +1078,34 @@
                     }
                     ctx.restore();
 
-                    // Minimalist scrollbar rendered on top of box
+                    // Minimalist interactive scrollbar rendered on top of box
                     if (isOverflowing) {
                         const trackPadding = 4;
-                        const barW = 4;
-                        const barX = margin + wWidth - barW - 4;
+                        const isDragging = !!varWidget._scrollbar_drag;
+                        const barW = isDragging ? 5.5 : 4.5;
+                        const barX = margin + wWidth - barW - 3.5;
                         const trackY = y + trackPadding;
                         const trackH = Math.max(12, wHeight - trackPadding * 2);
 
-                        varWidget._scrollbar_info = { barX, barW, trackY, trackH, maxScroll, boxX: margin, boxY: y, boxW: wWidth, boxH: wHeight };
+                        const thumbH = Math.max(12, Math.round((maxVisibleLines / totalLines) * trackH));
+                        const maxTravel = Math.max(0, trackH - thumbH);
+                        const thumbY = trackY + (maxScroll > 0 ? (startLine / maxScroll) * maxTravel : 0);
+
+                        varWidget._scrollbar_info = {
+                            barX, barW, trackY, trackH, thumbY, thumbH, maxTravel, maxScroll,
+                            boxX: margin, boxY: y, boxW: wWidth, boxH: wHeight
+                        };
 
                         ctx.save();
                         // Track groove
-                        ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+                        ctx.fillStyle = isDragging ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.08)";
                         ctx.beginPath();
                         if (ctx.roundRect) ctx.roundRect(barX, trackY, barW, trackH, barW / 2);
                         else ctx.rect(barX, trackY, barW, trackH);
                         ctx.fill();
 
                         // Thumb
-                        const thumbH = Math.max(12, Math.round((maxVisibleLines / totalLines) * trackH));
-                        const maxTravel = trackH - thumbH;
-                        const thumbY = trackY + (maxScroll > 0 ? (startLine / maxScroll) * maxTravel : 0);
-
-                        ctx.fillStyle = "rgba(139, 92, 246, 0.6)";
+                        ctx.fillStyle = isDragging ? "rgba(167, 139, 250, 0.95)" : "rgba(139, 92, 246, 0.78)";
                         ctx.beginPath();
                         if (ctx.roundRect) ctx.roundRect(barX, thumbY, barW, thumbH, barW / 2);
                         else ctx.rect(barX, thumbY, barW, thumbH);

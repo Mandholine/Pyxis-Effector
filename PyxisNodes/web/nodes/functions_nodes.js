@@ -699,7 +699,7 @@
             setupDynamicInlineNode(node);
 
             const scheduleSampling = (nObj, targetFrame) => {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.sample_pixels_api !== 'function') return;
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod('sample_pixels_api')) return;
                 const imgPath = String(nObj.properties ? (nObj.properties.image_path || "") : "").trim();
                 if (!imgPath) return;
                 
@@ -719,7 +719,7 @@
                 nObj._sampledPathKey = imgPath;
                 const propsCopy = Object.assign({}, nObj.properties, { preview_frame: curF });
 
-                window.pywebview.api.sample_pixels_api(propsCopy).then(res => {
+                window.PyxisApiClient.assets.samplePixels(propsCopy).then(res => {
                     nObj._isTracing = false;
                     nObj._lastSampledFrame = curF;
                     if (res) {
@@ -993,8 +993,8 @@
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     };
 
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.select_image_dialog) {
-                        window.pywebview.api.select_image_dialog().then(filePath => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
+                        window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
                             updateImagePath(filePath);
                         });
                         return true;
@@ -1257,8 +1257,8 @@
                             if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
                         }
                     };
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_image_file_data_url === 'function') {
-                        window.pywebview.api.get_image_file_data_url(imagePath).then(uri => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('get_image_file_data_url')) {
+                        window.PyxisApiClient.assets.getImageFileDataUrl(imagePath).then(uri => {
                             if (uri && !this._imgLoadedPath) img.src = uri;
                         }).catch(() => {});
                     } else {
@@ -2236,6 +2236,640 @@
             }
         }
 
+        function openMoveTextInlineEditor(node, rowIndex, colType) {
+            const existing = document.getElementById("pyxis-inline-text-editor");
+            if (existing) {
+                if (typeof existing._saveAndClose === "function") existing._saveAndClose();
+                else existing.remove();
+            }
+
+            const canvas = LGraphCanvas.active_canvas;
+            if (!canvas || !canvas.canvas) return;
+
+            const isShad = String((node.properties && node.properties.mode) || "linear").toLowerCase() === "shadtrick";
+            const defInit = isShad ? "0.001, 0.001" : "0, 0";
+            const defCoord = isShad ? "0.001" : "0";
+            const curVal = String(
+                colType === "text" ? (node.properties.text !== undefined ? node.properties.text : "") :
+                colType === "initial_pos" ? (node.properties.initial_pos !== undefined ? node.properties.initial_pos : defInit) :
+                colType === "timing" ? ((node.properties.timings && node.properties.timings[rowIndex] !== undefined) ? node.properties.timings[rowIndex] : "0, fx.dur, 1.0") :
+                colType === "px" ? ((node.properties.xs && node.properties.xs[rowIndex] !== undefined) ? node.properties.xs[rowIndex] : defCoord) :
+                ((node.properties.ys && node.properties.ys[rowIndex] !== undefined) ? node.properties.ys[rowIndex] : defCoord)
+            );
+
+            const textSlotLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Text") : "Text";
+            const placeholder =
+                colType === "text" ? textSlotLabel :
+                colType === "initial_pos" ? defInit :
+                colType === "timing" ? "0, fx.dur, 1.0" : defCoord;
+
+            const textColor =
+                (colType === "text" || colType === "initial_pos" || colType === "timing") ? "#a7f3d0" :
+                (colType === "px" ? "#38bdf8" : "#f472b6");
+
+            node._editing_cell = { row: rowIndex, col: colType };
+            if (canvas.draw) canvas.draw(true, true);
+
+            const boxCoords = node.getMoveTextBoxCoords(rowIndex, colType);
+            const rect = canvas.canvas.getBoundingClientRect();
+            const scale = canvas.ds ? canvas.ds.scale : 1.0;
+            const offset = canvas.ds ? canvas.ds.offset : [0, 0];
+
+            const inputEl = document.createElement("input");
+            inputEl.id = "pyxis-inline-text-editor";
+            inputEl.name = "pyxis-movetext-text-editor";
+            inputEl.type = "text";
+            inputEl.value = curVal;
+            inputEl.placeholder = placeholder;
+            inputEl.style.position = "fixed";
+            inputEl.style.boxSizing = "border-box";
+            inputEl.style.background = "#12161f";
+            inputEl.style.color = textColor;
+            inputEl.style.zIndex = "90000";
+            inputEl.style.outline = "none";
+            inputEl.style.textIndent = "0px";
+            inputEl.style.textAlign = "left";
+            inputEl.style.boxShadow = "0 0 10px rgba(139, 92, 246, 0.6)";
+            inputEl.style.overflow = "hidden";
+
+            const syncInputGeometry = (coords, curRect, curScale, curOffset) => {
+                const screenX = curRect.left + (node.pos[0] + coords.x + curOffset[0]) * curScale;
+                const screenY = curRect.top + (node.pos[1] + coords.y + curOffset[1]) * curScale;
+                const screenW = coords.w * curScale;
+                const screenH = coords.h * curScale;
+                const padLeft = Math.max(4, Math.round(8 * curScale));
+                const padRight = Math.max(2, Math.round(6 * curScale));
+                inputEl.style.left = screenX + "px";
+                inputEl.style.top = screenY + "px";
+                inputEl.style.width = screenW + "px";
+                inputEl.style.height = screenH + "px";
+                inputEl.style.borderRadius = (5 * curScale) + "px";
+                inputEl.style.border = (1.5 * curScale) + "px solid #8b5cf6";
+                inputEl.style.font = "bold " + Math.max(9, Math.round(11 * curScale)) + "px Consolas, monospace";
+                inputEl.style.padding = "0 " + padRight + "px 0 " + padLeft + "px";
+                inputEl.style.lineHeight = (screenH - 3 * curScale) + "px";
+            };
+            syncInputGeometry(boxCoords, rect, scale, offset);
+
+            const applyCellVal = (valStr) => {
+                if (colType === "text") {
+                    node.properties.text = valStr;
+                } else if (colType === "initial_pos") {
+                    node.properties.initial_pos = valStr;
+                } else if (colType === "timing") {
+                    if (!Array.isArray(node.properties.timings)) node.properties.timings = ["0, fx.dur, 1.0"];
+                    node.properties.timings[rowIndex] = valStr;
+                } else if (colType === "px") {
+                    if (!Array.isArray(node.properties.xs)) node.properties.xs = [defCoord];
+                    node.properties.xs[rowIndex] = valStr;
+                } else {
+                    if (!Array.isArray(node.properties.ys)) node.properties.ys = [defCoord];
+                    node.properties.ys[rowIndex] = valStr;
+                }
+            };
+
+            document.body.appendChild(inputEl);
+            let isMounting = true;
+            setTimeout(() => {
+                isMounting = false;
+                inputEl.focus();
+                inputEl.setSelectionRange(0, inputEl.value.length);
+            }, 30);
+
+            inputEl.oninput = function() {
+                const cleanVal = String(inputEl.value || "").replace(/[\r\n]+/g, " ");
+                applyCellVal(cleanVal);
+                if (typeof node.computeSize === "function") {
+                    const minSz = node.computeSize();
+                    if (minSz && Array.isArray(minSz)) {
+                        node.size = [Math.max(node.size ? node.size[0] : 252, minSz[0]), minSz[1]];
+                    }
+                }
+                if (canvas.setDirtyCanvas) canvas.setDirtyCanvas(true, true);
+                if (canvas.draw) canvas.draw(true, true);
+
+                const newRect = canvas.canvas.getBoundingClientRect();
+                const newScale = canvas.ds ? canvas.ds.scale : 1.0;
+                const newOffset = canvas.ds ? canvas.ds.offset : [0, 0];
+                syncInputGeometry(node.getMoveTextBoxCoords(rowIndex, colType), newRect, newScale, newOffset);
+            };
+
+            let isClosed = false;
+            function saveAndClose() {
+                if (isClosed) return;
+                isClosed = true;
+                delete node._editing_cell;
+                const cleanVal = String(inputEl.value || "").replace(/[\r\n]+/g, " ");
+                applyCellVal(cleanVal);
+                if (typeof node.computeSize === "function") {
+                    const minSz = node.computeSize();
+                    if (minSz && Array.isArray(minSz)) {
+                        node.size = [Math.max(node.size ? node.size[0] : 252, minSz[0]), minSz[1]];
+                    }
+                }
+                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                if (canvas.setDirtyCanvas) canvas.setDirtyCanvas(true, true);
+                if (canvas.draw) canvas.draw(true, true);
+                if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("movetext-edit-" + colType);
+                if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                inputEl.onblur = null;
+                if (inputEl.parentNode) inputEl.parentNode.removeChild(inputEl);
+            }
+            inputEl._saveAndClose = saveAndClose;
+
+            inputEl.onkeydown = function(e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    saveAndClose();
+                } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    isClosed = true;
+                    delete node._editing_cell;
+                    applyCellVal(curVal);
+                    inputEl.onblur = null;
+                    if (inputEl.parentNode) inputEl.parentNode.removeChild(inputEl);
+                    if (node.computeSize) {
+                        const minSz = node.computeSize();
+                        if (minSz) node.size = [Math.max(node.size ? node.size[0] : 252, minSz[0]), minSz[1]];
+                    }
+                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                    if (canvas.setDirtyCanvas) canvas.setDirtyCanvas(true, true);
+                    if (canvas.draw) canvas.draw(true, true);
+                }
+            };
+
+            inputEl.onblur = function() {
+                if (isMounting) {
+                    inputEl.focus();
+                    return;
+                }
+                saveAndClose();
+            };
+        }
+
+        function setupMoveTextNode(node) {
+            if (!node.properties) node.properties = {};
+            if (!node.properties.mode) node.properties.mode = "linear";
+            node.properties.mode = String(node.properties.mode).toLowerCase().trim();
+            if (node.properties.text === undefined) node.properties.text = "";
+            if (node.properties.initial_pos === undefined) {
+                node.properties.initial_pos = node.properties.mode === "shadtrick" ? "0.001, 0.001" : "0, 0";
+            }
+            if (!Array.isArray(node.properties.timings) || node.properties.timings.length === 0) {
+                node.properties.timings = ["0, fx.dur, 1.0"];
+            }
+            if (!Array.isArray(node.properties.xs) || node.properties.xs.length === 0) {
+                node.properties.xs = ["0"];
+            }
+            if (!Array.isArray(node.properties.ys) || node.properties.ys.length === 0) {
+                node.properties.ys = ["0"];
+            }
+            if (node.properties.shape === undefined) node.properties.shape = "";
+            if (node.properties.step_px === undefined) node.properties.step_px = "7.5";
+            if (node.properties.anchor === undefined) node.properties.anchor = "center";
+            if (node.properties.dx === undefined) node.properties.dx = "10.0";
+            if (node.properties.dy === undefined) node.properties.dy = "10.0";
+            if (node.properties.dur === undefined) node.properties.dur = "50";
+            if (node.properties.seed === undefined) node.properties.seed = "0";
+            if (node.properties.t1 === undefined) node.properties.t1 = "0";
+            if (node.properties.t2 === undefined) node.properties.t2 = "fx.dur";
+            if (node.properties.accel === undefined) node.properties.accel = "1.0";
+
+            setupDynamicInlineNode(node);
+
+            const baseDrawForeground = node.onDrawForeground;
+            const baseMouseDown = node.onMouseDown;
+            const baseComputeSize = node.computeSize;
+            const baseConfigure = node.onConfigure;
+
+            const isExpandableMode = () => {
+                const m = String((node.properties && node.properties.mode) || "linear").toLowerCase().trim();
+                return m === "linear" || m === "shadtrick";
+            };
+
+            node.getMoveTextBoxWidths = function() {
+                const numRows = Math.max(
+                    Array.isArray(this.properties.timings) ? this.properties.timings.length : 1,
+                    Array.isArray(this.properties.xs) ? this.properties.xs.length : 1,
+                    Array.isArray(this.properties.ys) ? this.properties.ys.length : 1,
+                    1
+                );
+                let maxTimingW = 92;
+                let maxXW = 42;
+                let maxYW = 42;
+
+                for (let i = 0; i < numRows; i++) {
+                    const tTxt = String((this.properties.timings && this.properties.timings[i] !== undefined) ? this.properties.timings[i] : "0, fx.dur, 1.0");
+                    const xTxt = String((this.properties.xs && this.properties.xs[i] !== undefined) ? this.properties.xs[i] : "0");
+                    const yTxt = String((this.properties.ys && this.properties.ys[i] !== undefined) ? this.properties.ys[i] : "0");
+
+                    const w1 = Math.max(92, Math.ceil(getExactTextWidth(tTxt.trim() || "0, fx.dur, 1.0", "bold 11px Consolas, monospace") + 22));
+                    const w2 = Math.max(42, Math.ceil(getExactTextWidth(xTxt.trim() || "0", "bold 11px Consolas, monospace") + 20));
+                    const w3 = Math.max(42, Math.ceil(getExactTextWidth(yTxt.trim() || "0", "bold 11px Consolas, monospace") + 20));
+                    if (w1 > maxTimingW) maxTimingW = w1;
+                    if (w2 > maxXW) maxXW = w2;
+                    if (w3 > maxYW) maxYW = w3;
+                }
+
+                const textSlotLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Text") : "Text";
+                const textVal = String(this.properties.text !== undefined ? this.properties.text : "");
+                const initVal = String(this.properties.initial_pos !== undefined ? this.properties.initial_pos : "0, 0");
+                const textW = Math.max(92, Math.ceil(getExactTextWidth(textVal.trim() || textSlotLabel, "bold 11px Consolas, monospace") + 24));
+                const initW = Math.max(92, Math.ceil(getExactTextWidth(initVal.trim() || "0, 0", "bold 11px Consolas, monospace") + 24));
+                const upperW = Math.max(textW, initW);
+                const combinedRowW = maxTimingW + 6 + maxXW + 6 + maxYW;
+
+                return { timingW: maxTimingW, xW: maxXW, yW: maxYW, textW: upperW, initW: upperW, combinedRowW: combinedRowW };
+            };
+
+            node.getMoveTextBoxCoords = function(rowIndex, colType) {
+                const widths = this.getMoveTextBoxWidths();
+                const h = 18;
+                if (colType === "text") return { x: 24, y: 32, w: widths.textW, h: h };
+                if (colType === "initial_pos") return { x: 24, y: 55, w: widths.initW, h: h };
+
+                const rowStartY = 78;
+                const rowH = 23;
+                const y = rowStartY + rowIndex * rowH;
+                const box1X = 24;
+                const box2X = box1X + widths.timingW + 6;
+                const box3X = box2X + widths.xW + 6;
+
+                if (colType === "timing") return { x: box1X, y: y, w: widths.timingW, h: h };
+                if (colType === "px") return { x: box2X, y: y, w: widths.xW, h: h };
+                return { x: box3X, y: y, w: widths.yW, h: h };
+            };
+
+            node.syncMoveTextSlots = function() {
+                if (!isExpandableMode()) return;
+
+                if (!Array.isArray(this.properties.timings) || this.properties.timings.length === 0) {
+                    this.properties.timings = ["0, fx.dur, 1.0"];
+                }
+                if (!Array.isArray(this.properties.xs) || this.properties.xs.length === 0) {
+                    this.properties.xs = ["0"];
+                }
+                if (!Array.isArray(this.properties.ys) || this.properties.ys.length === 0) {
+                    this.properties.ys = ["0"];
+                }
+
+                const numRows = Math.max(this.properties.timings.length, this.properties.xs.length, this.properties.ys.length, 1);
+                while (this.properties.timings.length < numRows) this.properties.timings.push("0, fx.dur, 1.0");
+                while (this.properties.xs.length < numRows) this.properties.xs.push("0");
+                while (this.properties.ys.length < numRows) this.properties.ys.push("0");
+
+                this.widgets = [];
+                const totalInputs = 2 + numRows;
+                if (!this.inputs) this.inputs = [];
+                while (this.inputs.length < totalInputs) {
+                    this.addInput(" ", "data");
+                }
+                while (this.inputs.length > totalInputs) {
+                    this.removeInput(this.inputs.length - 1);
+                }
+
+                this.inputs[0].name = "Text";
+                this.inputs[0].property = "text";
+                this.inputs[0].label = " ";
+                this.inputs[0].pos = [10, 32 + 9];
+
+                this.inputs[1].name = "Initial Pos";
+                this.inputs[1].property = "initial_pos";
+                this.inputs[1].label = " ";
+                this.inputs[1].pos = [10, 55 + 9];
+
+                for (let i = 0; i < numRows; i++) {
+                    const inp = this.inputs[2 + i];
+                    inp.name = "Move " + (i + 1);
+                    inp.property = "move_" + i;
+                    inp.label = " ";
+                    inp.pos = [10, 78 + i * 23 + 9];
+                }
+
+                if (!this.outputs || this.outputs.length === 0) {
+                    this.addOutput("Text", "data");
+                } else {
+                    this.outputs[0].name = "Text";
+                    this.outputs[0].label = "Text";
+                }
+
+                if (this.computeSize) {
+                    const sz = this.computeSize();
+                    this.size = [Math.max(this.size ? this.size[0] : 252, sz[0]), sz[1]];
+                }
+                const nodeW = this.size ? this.size[0] : 252;
+                if (this.outputs && this.outputs[0]) {
+                    this.outputs[0].pos = [nodeW - 10, 13];
+                }
+                if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+            };
+
+            node.computeSize = function() {
+                if (!isExpandableMode()) {
+                    return baseComputeSize ? baseComputeSize.call(this) : [210, 190];
+                }
+                const numRows = Math.max(
+                    Array.isArray(this.properties.timings) ? this.properties.timings.length : 1,
+                    Array.isArray(this.properties.xs) ? this.properties.xs.length : 1,
+                    Array.isArray(this.properties.ys) ? this.properties.ys.length : 1,
+                    1
+                );
+                const widths = this.getMoveTextBoxWidths();
+                const boxesEnd = 24 + widths.combinedRowW;
+                const upperEnd = 24 + widths.textW;
+                const rightSpace = 52;
+
+                const modeInfo = getTitleModeInfo(this);
+                const modeW = modeInfo ? Math.max(55, getExactTextWidth(modeInfo.currentShort, "bold 10px monospace") + 16) : 64;
+                const titleText = String(this.title || "Move Text");
+                const translatedTitle = (window.PyxisI18n && window.PyxisI18n.translateNodeTitle) ? window.PyxisI18n.translateNodeTitle(titleText) : titleText;
+                const titleW = Math.max(getExactTextWidth(titleText, "bold 12px sans-serif"), getExactTextWidth(translatedTitle, "bold 12px sans-serif"));
+
+                const reqW = Math.max(252, boxesEnd + rightSpace, upperEnd + rightSpace, titleW + modeW + 38);
+                const reqH = Math.max(122, 78 + numRows * 23 + 16);
+                return [reqW, reqH];
+            };
+
+            node.onDrawForeground = function(ctx) {
+                if (!isExpandableMode()) {
+                    if (baseDrawForeground) baseDrawForeground.call(this, ctx);
+                    return;
+                }
+                if (this.flags && this.flags.collapsed) return;
+
+                const nodeW = this.size ? this.size[0] : 252;
+                const isShad = String(this.properties.mode || "linear").toLowerCase() === "shadtrick";
+                const defInit = isShad ? "0.001, 0.001" : "0, 0";
+                const defCoord = isShad ? "0.001" : "0";
+                const numRows = Math.max(
+                    Array.isArray(this.properties.timings) ? this.properties.timings.length : 1,
+                    Array.isArray(this.properties.xs) ? this.properties.xs.length : 1,
+                    Array.isArray(this.properties.ys) ? this.properties.ys.length : 1,
+                    1
+                );
+
+                if (this.outputs && this.outputs[0]) {
+                    this.outputs[0].pos = [nodeW - 10, 13];
+                }
+                if (this.inputs && this.inputs[0]) {
+                    this.inputs[0].pos = [10, 32 + 9];
+                    this.inputs[0].label = " ";
+                }
+                if (this.inputs && this.inputs[1]) {
+                    this.inputs[1].pos = [10, 55 + 9];
+                    this.inputs[1].label = " ";
+                }
+                for (let i = 0; i < numRows; i++) {
+                    if (this.inputs && this.inputs[2 + i]) {
+                        this.inputs[2 + i].pos = [10, 78 + i * 23 + 9];
+                        this.inputs[2 + i].label = " ";
+                    }
+                }
+
+                ctx.save();
+
+                const modeInfo = getTitleModeInfo(this);
+                if (modeInfo) {
+                    const btnText = modeInfo.currentShort;
+                    ctx.font = "bold 10px monospace";
+                    const textW = ctx.measureText(btnText).width;
+                    const btnW = Math.max(55, textW + 14);
+                    const btnH = 20;
+                    const btnX = nodeW - btnW - 8;
+                    const btnY = -25;
+
+                    ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
+                    ctx.strokeStyle = "#8b5cf6";
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(btnX, btnY, btnW, btnH, 10);
+                    else ctx.rect(btnX, btnY, btnW, btnH);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = "#a7f3d0";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(btnText, btnX + btnW / 2, btnY + 10);
+                }
+
+                const cx = Math.floor(nodeW / 2);
+                const btnAddX = cx - 24;
+                const btnAddY = 5;
+                ctx.fillStyle = "#12161f";
+                ctx.strokeStyle = "#8b5cf6";
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(btnAddX, btnAddY, 20, 18, 5);
+                else ctx.rect(btnAddX, btnAddY, 20, 18);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = "#a7f3d0";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(btnAddX + 5, btnAddY + 9);
+                ctx.lineTo(btnAddX + 15, btnAddY + 9);
+                ctx.moveTo(btnAddX + 10, btnAddY + 4);
+                ctx.lineTo(btnAddX + 10, btnAddY + 14);
+                ctx.stroke();
+
+                const btnRemX = cx + 4;
+                const btnRemY = 5;
+                ctx.fillStyle = "#12161f";
+                ctx.strokeStyle = numRows > 1 ? "#8b5cf6" : "#334155";
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(btnRemX, btnRemY, 20, 18, 5);
+                else ctx.rect(btnRemX, btnRemY, 20, 18);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = numRows > 1 ? "#f472b6" : "#64748b";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(btnRemX + 5, btnRemY + 9);
+                ctx.lineTo(btnRemX + 15, btnRemY + 9);
+                ctx.stroke();
+
+                const drawCell = (coords, valStr, placeholderStr, strokeCol, fillCol, isEditing) => {
+                    ctx.fillStyle = "#12161f";
+                    ctx.strokeStyle = isEditing ? "#8b5cf6" : strokeCol;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(coords.x, coords.y, coords.w, coords.h, 5);
+                    else ctx.rect(coords.x, coords.y, coords.w, coords.h);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (!isEditing) {
+                        ctx.save();
+                        ctx.beginPath();
+                        if (ctx.roundRect) ctx.roundRect(coords.x + 2, coords.y + 2, coords.w - 4, coords.h - 4, 3);
+                        else ctx.rect(coords.x + 2, coords.y + 2, coords.w - 4, coords.h - 4);
+                        ctx.clip();
+
+                        ctx.font = "bold 11px Consolas, monospace";
+                        const hasText = String(valStr || "").trim().length > 0;
+                        ctx.fillStyle = hasText ? fillCol : "#64748b";
+                        ctx.textAlign = "left";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(hasText ? String(valStr).trim() : placeholderStr, coords.x + 8, coords.y + 9);
+                        ctx.restore();
+                    }
+                };
+
+                const textSlotLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Text") : "Text";
+                const initSlotLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Initial Pos") : "Initial Pos";
+
+                const textCoords = this.getMoveTextBoxCoords(0, "text");
+                drawCell(
+                    textCoords,
+                    this.properties.text,
+                    textSlotLabel,
+                    "#475569",
+                    "#a7f3d0",
+                    Boolean(this._editing_cell && this._editing_cell.col === "text")
+                );
+
+                const initCoords = this.getMoveTextBoxCoords(0, "initial_pos");
+                drawCell(
+                    initCoords,
+                    this.properties.initial_pos,
+                    initSlotLabel + " (" + defInit + ")",
+                    "#475569",
+                    "#a7f3d0",
+                    Boolean(this._editing_cell && this._editing_cell.col === "initial_pos")
+                );
+
+                for (let i = 0; i < numRows; i++) {
+                    const tCoords = this.getMoveTextBoxCoords(i, "timing");
+                    const xCoords = this.getMoveTextBoxCoords(i, "px");
+                    const yCoords = this.getMoveTextBoxCoords(i, "py");
+
+                    drawCell(
+                        tCoords,
+                        this.properties.timings[i],
+                        "0, fx.dur, 1.0",
+                        "#8b5cf6",
+                        "#a7f3d0",
+                        Boolean(this._editing_cell && this._editing_cell.row === i && this._editing_cell.col === "timing")
+                    );
+                    drawCell(
+                        xCoords,
+                        this.properties.xs[i],
+                        defCoord,
+                        "#475569",
+                        "#38bdf8",
+                        Boolean(this._editing_cell && this._editing_cell.row === i && this._editing_cell.col === "px")
+                    );
+                    drawCell(
+                        yCoords,
+                        this.properties.ys[i],
+                        defCoord,
+                        "#475569",
+                        "#f472b6",
+                        Boolean(this._editing_cell && this._editing_cell.row === i && this._editing_cell.col === "py")
+                    );
+                }
+
+                ctx.restore();
+            };
+
+            node.onMouseDown = function(e, local_pos, canvas) {
+                if (!isExpandableMode()) {
+                    return baseMouseDown ? baseMouseDown.call(this, e, local_pos, canvas) : false;
+                }
+                if (local_pos) {
+                    const nodeW = this.size ? this.size[0] : 252;
+                    const lx = local_pos[0];
+                    const ly = local_pos[1];
+
+                    if (ly < 0) {
+                        return baseMouseDown ? baseMouseDown.call(this, e, local_pos, canvas) : false;
+                    }
+
+                    const cx = Math.floor(nodeW / 2);
+                    if (lx >= cx - 26 && lx <= cx - 2 && ly >= 3 && ly <= 24) {
+                        if (!Array.isArray(this.properties.timings)) this.properties.timings = ["0, fx.dur, 1.0"];
+                        if (!Array.isArray(this.properties.xs)) this.properties.xs = ["0"];
+                        if (!Array.isArray(this.properties.ys)) this.properties.ys = ["0"];
+                        const isShad = String(this.properties.mode || "linear").toLowerCase() === "shadtrick";
+                        const defCoord = isShad ? "0.001" : "0";
+                        this.properties.timings.push("0, fx.dur, 1.0");
+                        this.properties.xs.push(defCoord);
+                        this.properties.ys.push(defCoord);
+                        this.syncMoveTextSlots();
+                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("movetext-add-row");
+                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        return true;
+                    }
+                    if (lx >= cx + 2 && lx <= cx + 26 && ly >= 3 && ly <= 24) {
+                        if (Array.isArray(this.properties.timings) && this.properties.timings.length > 1) {
+                            this.properties.timings.pop();
+                            if (Array.isArray(this.properties.xs) && this.properties.xs.length > 1) this.properties.xs.pop();
+                            if (Array.isArray(this.properties.ys) && this.properties.ys.length > 1) this.properties.ys.pop();
+                            this.syncMoveTextSlots();
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("movetext-rem-row");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                            return true;
+                        }
+                    }
+
+                    const textCoords = this.getMoveTextBoxCoords(0, "text");
+                    if (ly >= textCoords.y && ly <= textCoords.y + textCoords.h && lx >= textCoords.x && lx <= textCoords.x + textCoords.w) {
+                        openMoveTextInlineEditor(this, 0, "text");
+                        return true;
+                    }
+                    const initCoords = this.getMoveTextBoxCoords(0, "initial_pos");
+                    if (ly >= initCoords.y && ly <= initCoords.y + initCoords.h && lx >= initCoords.x && lx <= initCoords.x + initCoords.w) {
+                        openMoveTextInlineEditor(this, 0, "initial_pos");
+                        return true;
+                    }
+
+                    const numRows = Math.max(
+                        Array.isArray(this.properties.timings) ? this.properties.timings.length : 1,
+                        Array.isArray(this.properties.xs) ? this.properties.xs.length : 1,
+                        Array.isArray(this.properties.ys) ? this.properties.ys.length : 1,
+                        1
+                    );
+                    for (let i = 0; i < numRows; i++) {
+                        const tCoords = this.getMoveTextBoxCoords(i, "timing");
+                        if (ly >= tCoords.y && ly <= tCoords.y + tCoords.h) {
+                            if (lx >= tCoords.x && lx <= tCoords.x + tCoords.w) {
+                                openMoveTextInlineEditor(this, i, "timing");
+                                return true;
+                            }
+                            const xCoords = this.getMoveTextBoxCoords(i, "px");
+                            if (lx >= xCoords.x && lx <= xCoords.x + xCoords.w) {
+                                openMoveTextInlineEditor(this, i, "px");
+                                return true;
+                            }
+                            const yCoords = this.getMoveTextBoxCoords(i, "py");
+                            if (lx >= yCoords.x && lx <= yCoords.x + yCoords.w) {
+                                openMoveTextInlineEditor(this, i, "py");
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return baseMouseDown ? baseMouseDown.call(this, e, local_pos, canvas) : false;
+            };
+
+            node.onConfigure = function(info) {
+                if (baseConfigure) baseConfigure.call(this, info);
+                if (isExpandableMode()) {
+                    this.syncMoveTextSlots();
+                }
+            };
+
+            if (isExpandableMode()) {
+                node.syncMoveTextSlots();
+            }
+        }
+
         function setupAnimationNode(node) {
             if (!node.properties) node.properties = {};
             if (!node.properties.mode) node.properties.mode = "fbf";
@@ -2451,7 +3085,7 @@
                     }
                 }
 
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.preview_animation_api !== "function") {
+                if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("preview_animation_api")) {
                     if (!hasPlayableAnimation(selfNode)) {
                         stopPlaybackLoop(selfNode);
                     }
@@ -2469,7 +3103,7 @@
                 selfNode._pendingFrame = null;
                 selfNode._pendingRetrace = false;
 
-                window.pywebview.api.preview_animation_api(payload).then(res => {
+                window.PyxisApiClient.assets.previewAnimation(payload).then(res => {
                     selfNode._isTracing = false;
                     if (res) {
                         if (Array.isArray(res.frames)) {

@@ -175,8 +175,8 @@
             let pollTimer = null;
 
             function fetchLogsFromBackend() {
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_console_logs === "function") {
-                    window.pywebview.api.get_console_logs().then(res => {
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_console_logs")) {
+                    window.PyxisApiClient.diagnostics.getConsoleLogs().then(res => {
                         if (res && res.success && Array.isArray(res.logs)) {
                             const isFirst = !initialFetched;
                             logs = res.logs.slice();
@@ -228,8 +228,8 @@
 
             function clear() {
                 logs = [];
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.clear_console_logs === "function") {
-                    window.pywebview.api.clear_console_logs();
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("clear_console_logs")) {
+                    window.PyxisApiClient.diagnostics.clearConsoleLogs();
                 }
                 renderLogs(true);
             }
@@ -302,9 +302,11 @@
                 appendLog(text);
             };
 
-            window.addEventListener("pywebviewready", () => {
-                fetchLogsFromBackend();
-            });
+            if (window.PyxisApiClient) {
+                window.PyxisApiClient.ready(() => {
+                    fetchLogsFromBackend();
+                });
+            }
 
             if (document.readyState === "loading") {
                 document.addEventListener("DOMContentLoaded", init);

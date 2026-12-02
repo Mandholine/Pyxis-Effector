@@ -1,4 +1,4 @@
-﻿# Basics
+# Basics
 
 The **Basics** category gathers nodes dedicated to primitive data generation, transformation, formatting, and routing (numbers, strings, colours, mathematical expressions, and conditionals) for building ASS subtitle effects.
 

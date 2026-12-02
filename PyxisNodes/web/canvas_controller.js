@@ -44,8 +44,8 @@
         window.onerror = function (msg, url, lineNo, columnNo, error) {
             const errStr = `${msg} at ${lineNo}:${columnNo}`;
             console.error("[Pyxis JS ERROR]", errStr, error);
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.log_js_error === "function") {
-                window.pywebview.api.log_js_error(errStr);
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("log_js_error")) {
+                window.PyxisApiClient.diagnostics.logJsError(errStr);
             }
             return false;
         };
@@ -54,8 +54,8 @@
             const reason = event.reason;
             const errStr = `Unhandled Promise Rejection: ${reason && reason.stack ? reason.stack : reason}`;
             console.error("[Pyxis JS PROMISE REJECTION]", errStr);
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.log_js_error === "function") {
-                window.pywebview.api.log_js_error(errStr);
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("log_js_error")) {
+                window.PyxisApiClient.diagnostics.logJsError(errStr);
             }
         });
 
@@ -228,16 +228,16 @@
             }
 
             try {
-                if (window.pywebview && window.pywebview.api && window.pywebview.api.save_template) {
-                    const meta = await window.pywebview.api.save_template(activeName, "", serialized, activeId);
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_template")) {
+                    const meta = await window.PyxisApiClient.templates.save(activeName, "", serialized, activeId);
                     window.__pyxis_active_template_id = meta.template_id;
                     window.__pyxis_active_template_name = meta.name;
                     if (meta.template_id) {
                         localStorage.setItem("pyxis_active_template_id", meta.template_id);
                         localStorage.setItem("pyxis_active_template_name", meta.name);
                         localStorage.setItem("pyxis_last_used_template_id", meta.template_id);
-                        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === "function") {
-                            window.pywebview.api.save_user_config({
+                        if (window.PyxisApiClient.hasMethod("save_user_config")) {
+                            window.PyxisApiClient.config.saveUserConfig({
                                 active_template_id: meta.template_id,
                                 active_template_name: meta.name
                             });
@@ -275,7 +275,7 @@
             __pyxis_save_timer = setTimeout(async () => {
                 __pyxis_save_timer = null;
                 try {
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_session === "function") {
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_session")) {
                         if (typeof window.syncWidgetsToProperties === "function") {
                             window.syncWidgetsToProperties();
                         }
@@ -288,7 +288,7 @@
                                 serialized.extra.canvas_zoom = activeCanvas.ds.scale;
                                 serialized.extra.canvas_offset = [activeCanvas.ds.offset[0], activeCanvas.ds.offset[1]];
                             }
-                            await window.pywebview.api.save_session(serialized);
+                            await window.PyxisApiClient.session.save(serialized);
                         }
                     }
                 } catch (e) {
@@ -476,9 +476,27 @@
                 const isCtrl = e.ctrlKey || e.metaKey;
                 if (!isCtrl || e.altKey) return;
 
-                const k = (e.key || "").toLowerCase();
-                const isZ = (k === "z" || e.code === "KeyZ" || e.keyCode === 90);
-                const isY = (k === "y" || e.code === "KeyY" || e.keyCode === 89);
+                const k = (e.key || "");
+                const isZoomIn = (k === "+" || k === "=" || e.code === "Equal" || e.code === "NumpadAdd");
+                const isZoomOut = (k === "-" || k === "_" || e.code === "Minus" || e.code === "NumpadSubtract");
+                const isZoomReset = (!e.shiftKey && (k === "0" || e.code === "Digit0" || e.code === "Numpad0"));
+
+                if (isZoomIn || isZoomOut || isZoomReset) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (typeof e.stopImmediatePropagation === "function") {
+                        e.stopImmediatePropagation();
+                    }
+                    const delta = isZoomReset ? 0 : (isZoomIn ? 1 : -1);
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("step_ui_zoom")) {
+                        window.PyxisApiClient.config.stepUiZoom(delta).catch(function () {});
+                    }
+                    return;
+                }
+
+                const kl = k.toLowerCase();
+                const isZ = (kl === "z" || e.code === "KeyZ" || e.keyCode === 90);
+                const isY = (kl === "y" || e.code === "KeyY" || e.keyCode === 89);
 
                 if (!isZ && !isY) return;
 
@@ -1826,8 +1844,8 @@
             });
 
             syncWidgetsToProperties();
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.estimate_workload_api === 'function') {
-                window.pywebview.api.estimate_workload_api(graph.serialize()).then(data => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('estimate_workload_api')) {
+                window.PyxisApiClient.graph.estimateWorkload(graph.serialize()).then(data => {
                     if (!data) return;
                     _lastEstimationData = data;
                     updateEstimationUI(data);
@@ -2279,16 +2297,16 @@
                 cancelRequested = true;
                 const label = document.getElementById("btn-generate-label");
                 if (label) label.innerText = window.t ? window.t("topbar.stopping") : "Stopping...";
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_generation === "function") {
-                    window.pywebview.api.cancel_generation();
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("cancel_generation")) {
+                    window.PyxisApiClient.graph.cancelGeneration();
                 }
                 return;
             }
 
             syncWidgetsToProperties();
 
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.validate_graph === "function") {
-                window.pywebview.api.validate_graph(graph.serialize()).then(valRes => {
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("validate_graph")) {
+                window.PyxisApiClient.graph.validate(graph.serialize()).then(valRes => {
                     if (valRes && valRes.success && valRes.issues && valRes.issues.length > 0) {
                         showDiagnosticsModal(valRes.issues);
                     } else {
@@ -2383,8 +2401,8 @@
                 }
             }, 25);
 
-            if (window.pywebview && window.pywebview.api) {
-                window.pywebview.api.process_graph(graph.serialize()).then((res) => {
+            if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
+                window.PyxisApiClient.graph.process(graph.serialize()).then((res) => {
                     const elapsed = (performance.now() - startTime) / 1000.0;
                     if (res && res.cancelled) {
                         clearInterval(renderInterval);
@@ -2475,8 +2493,8 @@
                 }, 1500);
             } else {
                 setTimeout(() => {
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.complete_and_hide === "function") {
-                        window.pywebview.api.complete_and_hide();
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("complete_and_hide")) {
+                        window.PyxisApiClient.session.completeAndHide();
                     }
 
                     isGenerating = false;
@@ -2632,3 +2650,11 @@
         };
 
 window.syncWidgetsToProperties = typeof syncWidgetsToProperties === 'function' ? syncWidgetsToProperties : window.syncWidgetsToProperties;
+
+window.__pyxis_apply_ui_zoom = function (zoomVal) {
+    const z = Number(zoomVal);
+    if (!Number.isFinite(z) || z <= 0) return;
+    const clamped = Math.max(0.5, Math.min(2.5, Math.round(z * 10000) / 10000));
+    document.documentElement.style.zoom = (Math.abs(clamped - 1.0) < 1e-4) ? "" : String(clamped);
+    window.dispatchEvent(new Event("resize"));
+};

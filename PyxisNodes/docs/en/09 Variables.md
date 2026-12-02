@@ -488,17 +488,16 @@ Extracting glyph metric coordinates and native syllable duration to position tex
 ### 2.2. Input Ports and Body Properties (*Inputs & Properties*)
 1. **`In` (`in_val`):** Pass-through input port. Accepts any data type (ASS tag strings, vector geometries, numbers, or text strings). If unwired, emits declared variables or an empty string.
 2. **`Vars` (`variables`):** Multi-line text block containing variable declarations formatted as `key = expression` (delimited by newlines or `;` outside quotation marks).
-   * **Canonical Typification:** **Extended Type A (Unified Evaluated Expression / ASS Ternaries)**. Sequentially evaluated via the unified `eval_pyxis_expr` evaluator, sharing identical syntax behaviour with `Basics/String`.
-   * **Declaration Syntax (Formulas, Strings, and Quoted or Unquoted ASS Ternaries):**
-     Backslashes inside quoted ASS tag literals (`"\t(0, 500, \fry360)"`, `"\4a255"`) are automatically preserved verbatim (without requiring `r"..."` raw prefixes or doubled backslashes `\\t`), and ternary conditionals support both quoted and unquoted tag branches uniformly:
+   * **Canonical Typification:** **Extended Type A (Evaluated Python Expression / Quoted ASS Ternaries)**. Sequentially evaluated via `eval_pyxis_expr`: any text string or ASS tag literal assigned in `Define Vars` must be enclosed in quotes (`"..."` or `'...'`).
+   * **Declaration Syntax (Formulas, Strings, and Quoted ASS Ternaries):**
+     Backslashes inside quoted ASS tag literals (`"\t(0, 500, \fry360)"`, `"\4a255"`) are automatically preserved verbatim (without requiring `r"..."` raw prefixes or doubled backslashes `\\t`):
      ```python
      radius = 50 + (syl.i * 10)
      angle = (j / maxj) * 360
      pos_x = syl.x + math.cos(math.radians(angle)) * radius
      pos_y = syl.y + math.sin(math.radians(angle)) * radius
      current_colour = "&H00FFFF&"
-     anim = (\t(0, 500, \fry360) if l.i == 2 else "")
-     anim_quoted = ("\t(0, 500, \fry360)" if l.i == 2 else "")
+     anim = ("\t(0, 500, \fry360)" if l.i == 2 else "")
      ```
 
 ---
@@ -749,7 +748,7 @@ Continuous horizontal inter-syllable kinematic accumulator across a line for dyn
 | Node | Operating Mode | Lifecycle Scope | Complexity | Behaviour on Missing Key | Property Categorisation | Primary Use Case |
 | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
 | **`Sys Var`** | Environment query | Read-only (Native ASS context) | $\mathcal{O}(1)$ | Emits empty string `""` | Type C (`var_name`) | Extracting syllable, line, resolution, and time metrics. |
-| **`Define Vars`** | Local injection | Active iteration cycle | $\mathcal{O}(K)$ | Assigns literal `val_expr` on failure | Type A (`variables`) | Declaring intermediate variables and mathematical expressions. |
+| **`Define Vars`** | Local injection | Active iteration cycle | $\mathcal{O}(K)$ | Emits empty string `""` on failure | Type A (`variables`) | Declaring intermediate variables, quoted strings, and mathematical expressions. |
 | **`Get Var`** | Dynamic query | Active context | $\mathcal{O}(1)$ | Emits empty string `""` | Type C (`var_name`) | Decoupled reading of variables and loop iterators (`j`). |
 | **`Memory`** | Write / Read | Persistent (Full session) | $\mathcal{O}(1)$ | Emits configured `default` value | Type C (`key`), Type A/C (`value`) | Physical accumulators, iterative kinematics, and state retention. |
 

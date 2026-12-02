@@ -30,11 +30,11 @@
     var modal = null;
 
     /**
-     * Checks whether the PyWebView IPC backend API bridge is initialised and accessible.
-     * @returns {boolean} True if window.pywebview.api is present.
+     * Checks whether the backend IPC API bridge is initialised and accessible.
+     * @returns {boolean} True if PyxisApiClient is available.
      */
     function api_ready() {
-        return window.pywebview && window.pywebview.api;
+        return window.PyxisApiClient && window.PyxisApiClient.isAvailable();
     }
 
     /**
@@ -547,14 +547,14 @@
                 serialized.extra.canvas_offset = [activeCanvas.ds.offset[0], activeCanvas.ds.offset[1]];
             }
         }
-        return window.pywebview.api.save_template(name, comment, serialized, template_id).then(function (meta) {
+        return window.PyxisApiClient.templates.save(name, comment, serialized, template_id).then(function (meta) {
             window.__pyxis_active_template_id = meta.template_id;
             window.__pyxis_active_template_name = meta.name;
             localStorage.setItem("pyxis_active_template_id", meta.template_id);
             localStorage.setItem("pyxis_active_template_name", meta.name);
             localStorage.setItem("pyxis_last_used_template_id", meta.template_id);
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === "function") {
-                window.pywebview.api.save_user_config({
+            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
+                window.PyxisApiClient.config.saveUserConfig({
                     active_template_id: meta.template_id,
                     active_template_name: meta.name
                 });
@@ -854,7 +854,7 @@
             row.querySelector(".pyxis-template-star").onclick = async function (e) {
                 e.stopPropagation();
                 try {
-                    var new_state = await window.pywebview.api.toggle_favorite(item.template_id);
+                    var new_state = await window.PyxisApiClient.templates.toggleFavorite(item.template_id);
                     item.is_favorite = new_state;
                     render_templates(container, templates, search_text, sort_by);
                 } catch (err) {
@@ -931,7 +931,7 @@
         
         var refresh = async function () {
             try {
-                templates = await window.pywebview.api.list_templates();
+                templates = await window.PyxisApiClient.templates.list();
                 render_templates(modal, templates, search.value, sort_select.value);
                 var del_btn = modal.querySelector("#pyxis-template-delete");
                 var dup_btn = modal.querySelector("#pyxis-template-duplicate");
@@ -952,7 +952,7 @@
         
         modal.querySelector("#pyxis-template-import").onclick = async function () {
             try {
-                var imported = await window.pywebview.api.import_template();
+                var imported = await window.PyxisApiClient.templates.import();
                 if (imported) {
                     selected_template_id = imported.template_id;
                     await refresh();
@@ -966,7 +966,7 @@
         modal.querySelector("#pyxis-template-export").onclick = async function () {
             if (!selected_template_id) return;
             try {
-                var ok = await window.pywebview.api.export_template(selected_template_id);
+                var ok = await window.PyxisApiClient.templates.export(selected_template_id);
                 if (ok) {
                     show_message(modal, window.t ? window.t("library.export_success") : "Template exported successfully.", "success");
                 } else {
@@ -987,8 +987,8 @@
                 window.t ? window.t("library.duplicate_confirm_msg", { name: item.name }) : `An independent copy of template "${item.name}" will be created.`,
                 async function () {
                     try {
-                        var doc = await window.pywebview.api.load_template(selected_template_id);
-                        var copy_meta = await window.pywebview.api.save_template(
+                        var doc = await window.PyxisApiClient.templates.load(selected_template_id);
+                        var copy_meta = await window.PyxisApiClient.templates.save(
                             item.name + " (Copia)",
                             item.comment || "",
                             doc.graph
@@ -1016,7 +1016,7 @@
                 async function () {
                     try {
                         var deletedId = selected_template_id;
-                        await window.pywebview.api.delete_template(deletedId);
+                        await window.PyxisApiClient.templates.delete(deletedId);
                         if (window.__pyxis_active_template_id === deletedId) {
                             window.__pyxis_active_template_id = null;
                             window.__pyxis_active_template_name = null;
@@ -1047,7 +1047,7 @@
 
             async function proceed_with_load() {
                 try {
-                    var result = await window.pywebview.api.load_template(selected_template_id);
+                    var result = await window.PyxisApiClient.templates.load(selected_template_id);
                     var check = check_unknown_nodes(result.graph);
                     if (!check.valid) {
                         throw new Error(check.message);
@@ -1136,8 +1136,8 @@
                     localStorage.setItem("pyxis_active_template_id", window.__pyxis_active_template_id);
                     localStorage.setItem("pyxis_active_template_name", window.__pyxis_active_template_name);
                     localStorage.setItem("pyxis_last_used_template_id", window.__pyxis_active_template_id);
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === "function") {
-                        window.pywebview.api.save_user_config({
+                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
+                        window.PyxisApiClient.config.saveUserConfig({
                             active_template_id: window.__pyxis_active_template_id,
                             active_template_name: window.__pyxis_active_template_name
                         });
@@ -1209,7 +1209,7 @@
             return false;
         }
         if (!api_ready()) {
-            alert(window.t ? window.t("library.api_not_ready") : "The pywebview API is not available at this moment.");
+            alert(window.t ? window.t("library.api_not_ready") : "The backend API is not available at this moment.");
             return false;
         }
         sync_graph_widgets();
@@ -1236,7 +1236,7 @@
 
         var default_name = window.__pyxis_active_template_name || "template";
         try {
-            var meta = await window.pywebview.api.save_template_as(serialized, default_name);
+            var meta = await window.PyxisApiClient.templates.saveAs(serialized, default_name);
             if (meta) {
                 window.__pyxis_active_template_id = meta.template_id;
                 window.__pyxis_active_template_name = meta.name;
@@ -1277,8 +1277,8 @@
             window.__pyxis_active_template_id = tplId;
             window.__pyxis_active_template_name = tplName;
             try {
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.load_template === "function") {
-                    var doc = await window.pywebview.api.load_template(tplId);
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("load_template")) {
+                    var doc = await window.PyxisApiClient.templates.load(tplId);
                     if (doc && doc.graph) {
                         window.__pyxis_template_checkpoint = get_graph_content_signature(doc.graph);
                         window.__pyxis_active_template_name = (doc.metadata && doc.metadata.name) || tplName;
@@ -1305,7 +1305,7 @@
     }
 
     /**
-     * Polls initialization state of the PyWebView bridge and LiteGraph canvas, then registers global hooks.
+     * Polls initialization state of the backend IPC bridge and LiteGraph canvas, then registers global hooks.
      */
     async function wait_ready() {
         window.open_template_library_modal = open_library;
@@ -1343,6 +1343,8 @@
         }
     });
 
-    window.addEventListener("pywebviewready", wait_ready);
+    if (window.PyxisApiClient) {
+        window.PyxisApiClient.ready(wait_ready);
+    }
     wait_ready();
 }());

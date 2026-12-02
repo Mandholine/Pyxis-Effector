@@ -1,4 +1,4 @@
-﻿# Shapes
+# Shapes
 
 La categoría **Shape** contiene los nodos de generación, ingestión, manipulación y segmentación geométrica de trazados vectoriales en formato ASSdraw (`m`, `l`, `b`, `s`, `p`, `c`) y máscaras de recorte (`\clip`, `\iclip`).
 

@@ -488,17 +488,16 @@ Extracción de coordenadas métricas del glifo y duración nativa para posiciona
 ### 2.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
 1. **`In` (`in_val`):** Entrada de paso (*pass-through*). Puede recibir cualquier tipo de dato (cadenas de tags ASS, geometrías vectoriales, números o cadenas de texto). Si no está conectado, emite el contenido declarado o una cadena vacía.
 2. **`Vars` (`variables`):** Bloque de texto multilínea con declaraciones de variables en formato `clave = expresión` (separadas por salto de línea o `;` fuera de comillas).
-   * **Tipificación Canónica:** **Tipo A Extendida (Expresión Evaluada Unificada / Ternarias ASS)**. Evaluado secuencialmente mediante el evaluador unificado `eval_pyxis_expr`, compartiendo exactamente la misma sintaxis que `Basics/String`.
-   * **Sintaxis de Declaración (Fórmulas, Cadenas y Ternarias ASS con o sin comillas):**
-     Las barras invertidas de los tags ASS dentro de comillas (`"\t(0, 500, \fry360)"`, `"\4a255"`) se preservan automáticamente de forma literal (sin necesidad de escribir `r"..."` ni doble barra `\\t`), y las expresiones ternarias aceptan ramas tanto con comillas como sin ellas:
+   * **Tipificación Canónica:** **Tipo A Extendida (Expresión Evaluada Python / Ternarias con Comillas)**. Evaluado secuencialmente mediante `eval_pyxis_expr`: toda cadena de texto o tag ASS asignada en `Define Vars` debe escribirse obligatoriamente entre comillas (`"..."` o `'...'`).
+   * **Sintaxis de Declaración (Fórmulas, Cadenas y Ternarias ASS Entrecomilladas):**
+     Las barras invertidas de los tags ASS dentro de comillas (`"\t(0, 500, \fry360)"`, `"\4a255"`) se preservan automáticamente de forma literal (sin necesidad de escribir `r"..."` ni doble barra `\\t`):
      ```python
      radio = 50 + (syl.i * 10)
      angulo = (j / maxj) * 360
      pos_x = syl.x + math.cos(math.radians(angulo)) * radio
      pos_y = syl.y + math.sin(math.radians(angulo)) * radio
      color_actual = "&H00FFFF&"
-     anim = (\t(0, 500, \fry360) if l.i == 2 else "")
-     anim_comillas = ("\t(0, 500, \fry360)" if l.i == 2 else "")
+     anim = ("\t(0, 500, \fry360)" if l.i == 2 else "")
      ```
 
 ---
@@ -749,7 +748,7 @@ Acumulador cinemático horizontal entre sílabas en una línea para recrear espa
 | Nodo | Modo Operativo | Ámbito de Vida (*Scope*) | Complejidad | Comportamiento ante Clave Ausente | Tipificación de Propiedades | Caso de Uso Primario |
 | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
 | **`Sys Var`** | Consulta de entorno | Solo lectura (Nativo ASS) | $\mathcal{O}(1)$ | Emite cadena vacía `""` | Tipo C (`var_name`) | Extracción de métricas de sílaba, línea, resolución y tiempos. |
-| **`Define Vars`** | Inyección local | Ciclo / Iteración actual | $\mathcal{O}(K)$ | Asigna `val_expr` literal si falla | Tipo A (`variables`) | Declaración de variables intermedias y expresiones matemáticas. |
+| **`Define Vars`** | Inyección local | Ciclo / Iteración actual | $\mathcal{O}(K)$ | Emite cadena vacía `""` si falla | Tipo A (`variables`) | Declaración de variables intermedias, cadenas entrecomilladas y expresiones matemáticas. |
 | **`Get Var`** | Lectura dinámica | Contexto activo | $\mathcal{O}(1)$ | Emite cadena vacía `""` | Tipo C (`var_name`) | Lectura rápida desacoplada de variables y contadores `j`. |
 | **`Memory`** | Escritura / Lectura | Persistente (Toda la sesión) | $\mathcal{O}(1)$ | Emite valor `default` configurado | Tipo C (`key`), Tipo A/C (`value`) | Acumuladores físicos, cinemática iterativa y conservación de estado. |
 

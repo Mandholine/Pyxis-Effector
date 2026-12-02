@@ -573,12 +573,25 @@ system_node(
 
 system_node(
     "Functions", "Move Text", node_kind="data", color="#8B5CF6",
-    inputs=["Text", "Delta X", "Delta Y", "Offset X", "Offset Y", "Shape (d)", "Points (x1,y1; x2,y2)", "Step (px)", "Start Time (t1)", "End Time (t2)", "Acceleration"],
+    inputs=["Text", "Initial Pos", "Move 1"],
     outputs=["Text"],
     properties={
-        "text": "", "tags": "", "dx": "0", "dy": "0", "ox": "0", "oy": "0",
-        "shape": "", "points": "", "trajectory": "", "anchor": "center",
-        "step_px": "7.5", "t1": "0", "t2": "fx.dur", "accel": "1.0"
+        "mode": "linear",
+        "text": "",
+        "initial_pos": "0, 0",
+        "timings": ["0, fx.dur, 1.0"],
+        "xs": ["0"],
+        "ys": ["0"],
+        "shape": "",
+        "step_px": "7.5",
+        "anchor": "center",
+        "dx": "10.0",
+        "dy": "10.0",
+        "dur": "50",
+        "seed": "0",
+        "t1": "0",
+        "t2": "fx.dur",
+        "accel": "1.0"
     },
     widgets=[]
 )

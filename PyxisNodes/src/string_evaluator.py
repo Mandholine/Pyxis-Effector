@@ -23,8 +23,15 @@ _AST_EXPR_CACHE: OrderedDict[str, Any] = OrderedDict()
 _MAX_AST_EXPR_CACHE = 2048
 
 def clear_string_eval_cache():
-    """Clears cached compiled string evaluation expressions."""
+    """Clears cached compiled string evaluation expressions and engine statement/part caches."""
     _AST_EXPR_CACHE.clear()
+    import sys as _sys
+    ne_mod = _sys.modules.get("node_engine")
+    if ne_mod is not None:
+        for cache_name in ("_DEFVARS_PARSED_CACHE", "_NUMBER_NODE_PARTS_CACHE"):
+            cache_obj = getattr(ne_mod, cache_name, None)
+            if isinstance(cache_obj, dict):
+                cache_obj.clear()
 _STATIC_STRING_GLOBALS: Optional[Dict[str, Any]] = None
 
 
@@ -375,6 +382,55 @@ _SUBLOOP_KEY_TUPLES = (
 )
 
 
+_DEFAULT_SUBLOOP_LOCALS: Dict[str, Any] = {"total_pixels": 1, "c_col": 1, "c_row": 1, "an_j": 1}
+for _si_k, _sn_k, _sm_k, _li_k, _ln_k, _lm_k, _ in _SUBLOOP_KEY_TUPLES:
+    _DEFAULT_SUBLOOP_LOCALS[_si_k] = 1
+    _DEFAULT_SUBLOOP_LOCALS[_li_k] = 1
+    _DEFAULT_SUBLOOP_LOCALS[_sn_k] = 1
+    _DEFAULT_SUBLOOP_LOCALS[_ln_k] = 1
+    _DEFAULT_SUBLOOP_LOCALS[_sm_k] = 1
+    _DEFAULT_SUBLOOP_LOCALS[_lm_k] = 1
+for _k_alias in ("order", "style", "actor", "effect", "layer"):
+    _DEFAULT_SUBLOOP_LOCALS[_k_alias] = _k_alias
+
+_CACHED_PROXY_TYPES: Optional[tuple] = None
+
+
+def _get_eval_proxy_types():
+    """Lazily resolves and caches proxy wrapper classes to avoid repeated imports in hot paths."""
+    global _CACHED_PROXY_TYPES
+    if _CACHED_PROXY_TYPES is not None:
+        return _CACHED_PROXY_TYPES
+
+    try:
+        from node_engine import AttrDict, FxContext
+    except ImportError:
+        class AttrDict(dict):
+            def __getattr__(self, name):
+                if name in self:
+                    val = self[name]
+                    return AttrDict(val) if isinstance(val, dict) else val
+                raise AttributeError(f"'dict' object has no attribute '{name}'")
+            def __setattr__(self, name, value):
+                self[name] = value
+        class FxContext:
+            def __init__(self, ctx): self._ctx = ctx
+            def __getattr__(self, name): return self._ctx.get(name, 0.0)
+
+    try:
+        from models import AdjacentUnitProxy
+    except Exception:
+        AdjacentUnitProxy = None
+
+    try:
+        from models import InkNamespace
+    except Exception:
+        InkNamespace = None
+
+    _CACHED_PROXY_TYPES = (AttrDict, FxContext, AdjacentUnitProxy, InkNamespace)
+    return _CACHED_PROXY_TYPES
+
+
 def _build_context_eval_helpers(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     eval_globals = _get_eval_globals()
     helpers: Dict[str, Any] = {}
@@ -507,6 +563,8 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: Fully initialised locals dictionary ready for AST evaluation.
     """
+    AttrDict, FxContext, AdjacentUnitProxy, InkNamespace = _get_eval_proxy_types()
+
     if isinstance(context, dict):
         ctx_id = id(context)
         helpers = context.get("_eval_helpers_cache")
@@ -522,29 +580,12 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
     eval_locals["context"] = eval_locals
 
-    try:
-        from node_engine import AttrDict, FxContext
-    except ImportError:
-        class AttrDict(dict):
-            def __getattr__(self, name):
-                if name in self:
-                    val = self[name]
-                    return AttrDict(val) if isinstance(val, dict) else val
-                raise AttributeError(f"'dict' object has no attribute '{name}'")
-            def __setattr__(self, name, value):
-                self[name] = value
-        class FxContext:
-            def __init__(self, ctx): self._ctx = ctx
-            def __getattr__(self, name): return self._ctx.get(name, 0.0)
-
-    for k, v in list(eval_locals.items()):
-        if str(k).startswith('_'):
-            continue
-        if isinstance(v, dict) and not isinstance(v, AttrDict):
+    for k, v in eval_locals.items():
+        if type(v) is dict and not str(k).startswith('_'):
             eval_locals[k] = AttrDict(v)
 
-    if "active_unit" in eval_locals and eval_locals["active_unit"]:
-        unit_obj = eval_locals["active_unit"]
+    unit_obj = eval_locals.get("active_unit")
+    if unit_obj:
         if "syl" not in eval_locals or eval_locals["syl"] is None or isinstance(eval_locals["syl"], int):
             syl_candidate = getattr(unit_obj, "_syl_obj", None)
             if syl_candidate is not None and not isinstance(syl_candidate, int):
@@ -559,83 +600,116 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             eval_locals["line"] = unit_obj.line
 
     if "line" in eval_locals and eval_locals["line"] is not None:
-        eval_locals.setdefault("l", eval_locals["line"])
+        if "l" not in eval_locals:
+            eval_locals["l"] = eval_locals["line"]
     elif "l" in eval_locals and eval_locals["l"] is not None:
-        eval_locals.setdefault("line", eval_locals["l"])
+        if "line" not in eval_locals:
+            eval_locals["line"] = eval_locals["l"]
 
     val_max_j = eval_locals.get("maxj", eval_locals.get("fx_n", 1))
     eval_locals["maxj"] = val_max_j
     if "maxloop" not in eval_locals:
         eval_locals["maxloop"] = val_max_j
-    if "j" not in eval_locals and "fx_i" in eval_locals:
-        eval_locals["j"] = eval_locals["fx_i"]
-    eval_locals.setdefault("j", 1)
+    if "j" not in eval_locals:
+        eval_locals["j"] = eval_locals["fx_i"] if "fx_i" in eval_locals else 1
 
-    _fx_i_def = eval_locals.get("fx_i", 1)
-    _fx_n_def = eval_locals.get("fx_n", eval_locals.get("maxloop", 1))
-    for si_k, sn_k, sm_k, li_k, ln_k, lm_k, has_fx in _SUBLOOP_KEY_TUPLES:
-        i_val_p = eval_locals.get(si_k, eval_locals.get(li_k, _fx_i_def if has_fx and "fx_i" in eval_locals else 1))
-        n_val_p = eval_locals.get(sn_k, eval_locals.get(ln_k, _fx_n_def if has_fx and "fx_n" in eval_locals else 1))
-        m_val_p = eval_locals.get(sm_k, eval_locals.get(lm_k, n_val_p))
-        eval_locals.setdefault(si_k, i_val_p)
-        eval_locals.setdefault(li_k, i_val_p)
-        eval_locals.setdefault(sn_k, n_val_p)
-        eval_locals.setdefault(ln_k, n_val_p)
-        eval_locals.setdefault(sm_k, m_val_p)
-        eval_locals.setdefault(lm_k, m_val_p)
-    eval_locals.setdefault("total_pixels", eval_locals.get("ip_n", 1))
-    eval_locals.setdefault("c_col", 1)
-    eval_locals.setdefault("c_row", 1)
-    eval_locals.setdefault("an_j", eval_locals.get("an_i", 1))
+    if "fx_i" in eval_locals or "fx_n" in eval_locals:
+        _fx_i_def = eval_locals.get("fx_i", 1)
+        _fx_n_def = eval_locals.get("fx_n", eval_locals.get("maxloop", 1))
+        for si_k, sn_k, sm_k, li_k, ln_k, lm_k, has_fx in _SUBLOOP_KEY_TUPLES:
+            i_val_p = eval_locals.get(si_k, eval_locals.get(li_k, _fx_i_def if has_fx and "fx_i" in eval_locals else 1))
+            n_val_p = eval_locals.get(sn_k, eval_locals.get(ln_k, _fx_n_def if has_fx and "fx_n" in eval_locals else 1))
+            m_val_p = eval_locals.get(sm_k, eval_locals.get(lm_k, n_val_p))
+            eval_locals.setdefault(si_k, i_val_p)
+            eval_locals.setdefault(li_k, i_val_p)
+            eval_locals.setdefault(sn_k, n_val_p)
+            eval_locals.setdefault(ln_k, n_val_p)
+            eval_locals.setdefault(sm_k, m_val_p)
+            eval_locals.setdefault(lm_k, m_val_p)
+        eval_locals.setdefault("total_pixels", eval_locals.get("ip_n", 1))
+        eval_locals.setdefault("c_col", 1)
+        eval_locals.setdefault("c_row", 1)
+        eval_locals.setdefault("an_j", eval_locals.get("an_i", 1))
+        for k_alias in ("order", "style", "actor", "effect", "layer"):
+            eval_locals.setdefault(k_alias, k_alias)
+    else:
+        for k_def, v_def in _DEFAULT_SUBLOOP_LOCALS.items():
+            if k_def not in eval_locals:
+                eval_locals[k_def] = v_def
+        if "an_i" in eval_locals:
+            eval_locals["an_j"] = eval_locals["an_i"]
+        if "ip_n" in eval_locals:
+            eval_locals["total_pixels"] = eval_locals["ip_n"]
 
-    active_unit = eval_locals.get("active_unit") or eval_locals.get("syl") or eval_locals.get("char") or eval_locals.get("word")
-    raw_prev = getattr(active_unit, "prev", None) if active_unit and hasattr(active_unit, "prev") else eval_locals.get("prev")
-    raw_next = getattr(active_unit, "next", None) if active_unit and hasattr(active_unit, "next") else eval_locals.get("next")
-    try:
-        from models import AdjacentUnitProxy
-        prev_proxy = AdjacentUnitProxy("prev", raw_prev)
-        next_proxy = AdjacentUnitProxy("next", raw_next)
-        prev_exists = bool(prev_proxy)
-        next_exists = bool(next_proxy)
+    active_unit = unit_obj or eval_locals.get("syl") or eval_locals.get("char") or eval_locals.get("word")
+    raw_prev = getattr(active_unit, "prev", None) if active_unit is not None and hasattr(active_unit, "prev") else eval_locals.get("prev")
+    raw_next = getattr(active_unit, "next", None) if active_unit is not None and hasattr(active_unit, "next") else eval_locals.get("next")
+    i_val = int(eval_locals.get("i", getattr(active_unit, "i", 1) if active_unit is not None else 1))
+    n_val = int(eval_locals.get("n", getattr(active_unit, "n", 1) if active_unit is not None else 1))
+
+    if AdjacentUnitProxy is not None:
+        adj_key = (raw_prev, raw_next, i_val, n_val)
+        cached_adj = helpers.get("_adj_cache") if isinstance(helpers, dict) else None
+        if cached_adj is not None and cached_adj[0][0] is raw_prev and cached_adj[0][1] is raw_next and cached_adj[0][2] == i_val and cached_adj[0][3] == n_val:
+            prev_proxy, next_proxy, prev_exists, next_exists, is_first_v, is_last_v = cached_adj[1]
+        else:
+            prev_proxy = AdjacentUnitProxy("prev", raw_prev)
+            next_proxy = AdjacentUnitProxy("next", raw_next)
+            prev_exists = bool(prev_proxy)
+            next_exists = bool(next_proxy)
+            is_first_v = (i_val == 1) or (not prev_exists)
+            is_last_v = (i_val == n_val) or (not next_exists)
+            if isinstance(helpers, dict):
+                helpers["_adj_cache"] = (adj_key, (prev_proxy, next_proxy, prev_exists, next_exists, is_first_v, is_last_v))
         eval_locals["prev"] = prev_proxy
         eval_locals["next"] = next_proxy
-    except Exception:
+        eval_locals["is_first"] = is_first_v
+        eval_locals["is_last"] = is_last_v
+        eval_locals["has_prev"] = prev_exists
+        eval_locals["has_next"] = next_exists
+    else:
         prev_exists = (raw_prev is not None)
         next_exists = (raw_next is not None)
         eval_locals["prev"] = raw_prev
         eval_locals["next"] = raw_next
+        eval_locals["is_first"] = (i_val == 1) or (not prev_exists)
+        eval_locals["is_last"] = (i_val == n_val) or (not next_exists)
+        eval_locals["has_prev"] = prev_exists
+        eval_locals["has_next"] = next_exists
 
-    i_val = int(eval_locals.get("i", getattr(active_unit, "i", 1) if active_unit else 1))
-    n_val = int(eval_locals.get("n", getattr(active_unit, "n", 1) if active_unit else 1))
-    eval_locals["is_first"] = (i_val == 1) or (not prev_exists)
-    eval_locals["is_last"] = (i_val == n_val) or (not next_exists)
-    eval_locals["has_prev"] = prev_exists
-    eval_locals["has_next"] = next_exists
-
-    try:
-        from models import InkNamespace
+    if InkNamespace is not None:
         eval_locals["ink"] = InkNamespace(eval_locals)
-    except Exception:
-        pass
 
-    if "fx" not in eval_locals or eval_locals["fx"] is None or not isinstance(eval_locals["fx"], FxContext):
+    fx_existing = eval_locals.get("fx")
+    if fx_existing is None or not isinstance(fx_existing, FxContext):
         eval_locals["fx"] = FxContext(eval_locals)
 
-    for k_alias in ("order", "style", "actor", "effect", "layer"):
-        eval_locals.setdefault(k_alias, k_alias)
     line_item = eval_locals.get("line") or eval_locals.get("l")
     if line_item is not None:
-        for f_name in ("actor", "effect", "style_name", "style"):
-            f_val = getattr(line_item, f_name, None)
-            if isinstance(f_val, str) and f_val:
-                f_clean = f_val.strip()
-                if f_clean.isidentifier():
-                    eval_locals.setdefault(f_clean, f_clean)
+        cached_line_vars = helpers.get("_line_vars_cache") if isinstance(helpers, dict) else None
+        if cached_line_vars is not None and cached_line_vars[0] is line_item:
+            for f_clean in cached_line_vars[1]:
+                if f_clean not in eval_locals:
+                    eval_locals[f_clean] = f_clean
+        else:
+            line_idents = []
+            for f_name in ("actor", "effect", "style_name", "style"):
+                f_val = getattr(line_item, f_name, None)
+                if isinstance(f_val, str) and f_val:
+                    f_clean = f_val.strip()
+                    if f_clean.isidentifier():
+                        line_idents.append(f_clean)
+                        if f_clean not in eval_locals:
+                            eval_locals[f_clean] = f_clean
+            if isinstance(helpers, dict):
+                helpers["_line_vars_cache"] = (line_item, tuple(line_idents))
+
     sub_vars = context.get("_subtitle_line_vars") if isinstance(context, dict) else None
     if isinstance(sub_vars, (set, list, dict)):
         for s_var in sub_vars:
             if isinstance(s_var, str) and s_var.isidentifier():
-                eval_locals.setdefault(s_var, s_var)
+                if s_var not in eval_locals:
+                    eval_locals[s_var] = s_var
 
     return eval_locals
 
@@ -1064,6 +1138,51 @@ def strip_inline_comments_outside_quotes(expr_str: str) -> str:
 
 
 _AST_EXPR_SENTINEL = object()
+_FAST_ATTR_MISSING = object()
+_RE_FAST_ONE_HOP = re.compile(r'^([a-zA-Z_][a-zA-Z0-9_]*)\.([a-zA-Z_][a-zA-Z0-9_]*)$')
+_FAST_ONE_HOP_SKIP_BASES = frozenset(("sync", "ink", "by", "shape", "time", "meta", "math"))
+
+
+def _fast_resolve_one_hop_attr(expr_clean: str, context: Dict[str, Any]) -> Any:
+    """Resolves simple 1-hop dotted attribute/dict lookups matching _prepare_eval_locals priority."""
+    m = _RE_FAST_ONE_HOP.match(expr_clean)
+    if not m:
+        return _FAST_ATTR_MISSING
+    base, attr = m.group(1), m.group(2)
+    if base in _FAST_ONE_HOP_SKIP_BASES:
+        return _FAST_ATTR_MISSING
+
+    base_obj: Any = _FAST_ATTR_MISSING
+    if base == "syl":
+        syl_cand = context.get("syl")
+        if syl_cand is not None and not isinstance(syl_cand, int):
+            base_obj = syl_cand
+        else:
+            u = context.get("active_unit")
+            if u:
+                sub_syl = getattr(u, "_syl_obj", None)
+                base_obj = sub_syl if (sub_syl is not None and not isinstance(sub_syl, int)) else u
+    elif base in context:
+        base_obj = context[base]
+    elif base == "l" and "line" in context:
+        base_obj = context["line"]
+    elif base == "line" and "l" in context:
+        base_obj = context["l"]
+    elif base in ("char", "word") and context.get("active_unit"):
+        base_obj = getattr(context["active_unit"], base, _FAST_ATTR_MISSING)
+
+    if base_obj is _FAST_ATTR_MISSING or base_obj is None:
+        return _FAST_ATTR_MISSING
+
+    if isinstance(base_obj, dict):
+        val = base_obj.get(attr, _FAST_ATTR_MISSING)
+    else:
+        val = getattr(base_obj, attr, _FAST_ATTR_MISSING)
+
+    if val is not _FAST_ATTR_MISSING and isinstance(val, (int, float, str, bool)):
+        return val
+    return _FAST_ATTR_MISSING
+
 
 _RE_HEX_LITERAL = re.compile(r'&[hH]([0-9a-fA-F]+)&?')
 _RE_FRAME_DUR = re.compile(r'(?<![a-zA-Z0-9_#&.%])([+-]?\d+(?:\.\d+)?)\s*f\b')
@@ -1110,12 +1229,16 @@ def eval_python_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, de
     except ValueError:
         pass
 
-    # Fast-path 2: Direct context/unit variable lookup
+    # Fast-path 2: Direct context/unit variable or 1-hop dotted attribute lookup
     if isinstance(context, dict):
         if expr_clean in context:
             val = context[expr_clean]
             if isinstance(val, (int, float, str, bool)):
                 return val
+        elif "." in expr_clean:
+            fast_val = _fast_resolve_one_hop_attr(expr_clean, context)
+            if fast_val is not _FAST_ATTR_MISSING:
+                return fast_val
         u = context.get("active_unit")
         if u is not None and hasattr(u, expr_clean):
             val = getattr(u, expr_clean)
@@ -1493,6 +1616,10 @@ def _resolve_ternary_branch(
         if formatted is not None:
             return formatted
 
+    # Unquoted ASS tag branches are allowed only in inline string templates (as_string=True)
+    if not as_string:
+        return ""
+
     # Unwrap redundant outer parens around unquoted ASS tags (e.g. '(\t(...))')
     work_b = b_unwrapped if (b_unwrapped != b and _looks_like_ass_tag_expr(b_unwrapped)) else b
 
@@ -1507,14 +1634,14 @@ def _resolve_ternary_branch(
 
 def eval_pyxis_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, default: Any = "") -> Any:
     """
-    Canonical Pyxis expression evaluator unifying Variables/Define Vars and string-node syntax.
+    Canonical Pyxis expression evaluator for Variables/Define Vars and Python expressions.
 
-    Supports identically:
+    Supports:
     1. Python and Lua ternary conditionals (parenthesized or bare, single or chained) with quoted
-       or unquoted ASS tag branches (e.g. '(\\t(...) if cond else "")' or '("\\t(...)" if cond else "")').
+       string branches (e.g. '("\\t(...)" if cond else "")').
     2. Standard Python expressions, math formulas, tuples, function calls, f-strings, and string
        concatenations with protected ASS backslashes inside quoted literals.
-    3. Direct unquoted ASS tag sequences (e.g. '\\t(0, 500, \\fry360)').
+    3. ASS hexadecimal colour literals ('&HBBGGRR&').
 
     Args:
         expr_str: Source expression string.
@@ -1522,13 +1649,16 @@ def eval_pyxis_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, def
         default: Fallback sentinel or value returned if evaluation fails.
 
     Returns:
-        Any: Evaluated Python value, raw ASS tag string, or fallback default.
+        Any: Evaluated Python value or fallback default.
     """
     if not expr_str:
         return default
     expr_clean = expr_str.strip()
     if not expr_clean:
         return default
+
+    if re.match(r'^&[hH][0-9a-fA-F]+&?$', expr_clean):
+        return expr_clean
 
     c_tern = _strip_outer_parens(expr_clean)
     parsed = _split_top_level_ternary(c_tern)
@@ -1540,9 +1670,6 @@ def eval_pyxis_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, def
     py_res = eval_python_expr(expr_clean, context, default=_AST_EXPR_SENTINEL)
     if py_res is not _AST_EXPR_SENTINEL:
         return py_res
-
-    if _looks_like_ass_tag_expr(c_tern):
-        return c_tern
 
     return default
 
@@ -1727,7 +1854,7 @@ def _get_context_origin(context: Optional[Dict[str, Any]]) -> tuple[str, str]:
 
 
 def _get_context_style_props(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Safely extracts normalized metric and style properties from the active context."""
+    """Safely extracts normalized metric and style properties from the active context (cached per context/line)."""
     if not isinstance(context, dict):
         context = {}
     active_unit = context.get("active_unit") or context.get("syl") or context.get("char") or context.get("word")
@@ -1738,6 +1865,12 @@ def _get_context_style_props(context: Optional[Dict[str, Any]]) -> Dict[str, Any
         active_line = active_unit
 
     styleref = getattr(active_line, "styleref", None) if active_line else None
+
+    helpers = context.get("_eval_helpers_cache")
+    if isinstance(helpers, dict) and context.get("_eval_helpers_cache_ctx_id") == id(context):
+        st_cache = helpers.get("_style_props_cache")
+        if st_cache is not None and st_cache[0] is styleref and st_cache[1] is active_line:
+            return st_cache[2]
 
     def _get_prop(prop: str, default: Any = "") -> Any:
         if styleref and hasattr(styleref, prop):
@@ -1781,7 +1914,7 @@ def _get_context_style_props(context: Optional[Dict[str, Any]]) -> Dict[str, Any
             return "1" if v else "0"
         return "1" if str(v).strip() in ("1", "-1", "true", "True") else "0"
 
-    return {
+    res_props = {
         "scale_x": scale_x,
         "scale_y": scale_y,
         "fontsize": fontsize,
@@ -1807,6 +1940,14 @@ def _get_context_style_props(context: Optional[Dict[str, Any]]) -> Dict[str, Any
         "underline": _to_flag_str(underline_val),
         "strikeout": _to_flag_str(strikeout_val),
     }
+    res_props["color1_clean"] = _clean_ass_color(res_props["color1"])
+    res_props["color2_clean"] = _clean_ass_color(res_props["color2"])
+    res_props["color3_clean"] = _clean_ass_color(res_props["color3"])
+    res_props["color4_clean"] = _clean_ass_color(res_props["color4"])
+
+    if isinstance(helpers, dict) and context.get("_eval_helpers_cache_ctx_id") == id(context):
+        helpers["_style_props_cache"] = (styleref, active_line, res_props)
+    return res_props
 
 
 _RE_STOCHASTIC_TAG = re.compile(r'\\([a-zA-Z0-9]+)R\(')
@@ -1840,6 +1981,11 @@ _DARK_COLOR_VAL_RE = re.compile(r'\\([1-4]{2,})c(#[0-9a-fA-F]{3,8}|&[hH]?[0-9a-f
 _ALPHA_VAL_RE = re.compile(r'\\([1-4]+)a(&[hH]?[0-9a-fA-F]+&?|[0-9a-fA-F]{2}|\d+)(?=[\\\}\s]|$)')
 _STANDALONE_ALPHA_RE = re.compile(r'\\(alpha|[1-4]a)(\d{1,3})(?=[\\\}\s]|$)')
 _RE_TAG_PARENS = re.compile(r'\\([a-zA-Z0-9]+)\(')
+_RE_TIME_TRANSFORM_TAG = re.compile(r'\\(te|ts|tc|tw)\(')
+_RE_T_TAG = re.compile(r'\\(t)\(')
+_RE_CLIP_TAG = re.compile(r'\\(i?clip)\(')
+_RE_MULTI_ARG_TAG = re.compile(r'\\(pos|move|org|fad|fade)\(')
+_RE_SINGLE_PAREN_TAG = re.compile(r'\\(?!(?:pos|move|org|fad|fade|clip|iclip|t|te|ts|tc|tw)\b)([a-zA-Z0-9]+)\(')
 _RE_WHITESPACE_SPACES = re.compile(r'[ \t]+')
 _RE_COMMA_SPACES = re.compile(r'\s*,\s*')
 _RE_SLASH_SPACES = re.compile(r'\s*\\\s*')
@@ -1993,44 +2139,58 @@ def expand_custom_dark_tags(text: str, context: Optional[Dict[str, Any]] = None)
     if not text or "\\" not in text:
         return text
 
+    if (
+        "~" not in text
+        and "R(" not in text
+        and "!line." not in text
+        and "\\f" not in text
+        and "\\xy" not in text
+        and "\\bs" not in text
+        and "\\alpha" not in text
+        and not (("c" in text or "a" in text) and ("1" in text or "2" in text or "3" in text or "4" in text))
+    ):
+        return text
+
     if not isinstance(context, dict):
         context = {}
 
-    style_props = _get_context_style_props(context)
-    ox, oy = _get_context_origin(context)
-
-    style_color1 = style_props["color1"]
-    style_color2 = style_props["color2"]
-    style_color3 = style_props["color3"]
-    style_color4 = style_props["color4"]
-    style_alpha1 = style_props["alpha1"]
-    style_alpha2 = style_props["alpha2"]
-    style_alpha3 = style_props["alpha3"]
-    style_alpha4 = style_props["alpha4"]
-    style_scale_x = style_props["scale_x_str"]
-    style_scale_y = style_props["scale_y_str"]
-    style_fontsize = style_props["fontsize_str"]
-    style_spacing = style_props["spacing"]
-    style_outline = style_props["outline"]
-    style_shadow = style_props["shadow"]
-    style_angle = style_props["angle"]
-    style_fontname = style_props["fontname"]
-    style_align = style_props["align"]
-    style_bold = style_props["bold"]
-    style_italic = style_props["italic"]
-    style_underline = style_props["underline"]
-    style_strikeout = style_props["strikeout"]
-
-    style_scale_x_num = style_props["scale_x"]
-    style_scale_y_num = style_props["scale_y"]
-    style_fontsize_num = style_props["fontsize"]
-
-    style_color1_clean = _clean_ass_color(style_color1)
-    style_color2_clean = _clean_ass_color(style_color2)
-    style_color3_clean = _clean_ass_color(style_color3)
-    style_color4_clean = _clean_ass_color(style_color4)
-
     s = text
+    need_style_props = (
+        "~" in s
+        or "R(" in s
+        or "!line." in s
+        or ("r" in s and "\\f" in s)
+    )
+    need_origin = ("o" in s and "\\fr" in s) or "R(" in s
+
+    style_props = _get_context_style_props(context) if need_style_props else None
+    ox, oy = _get_context_origin(context) if need_origin else ("0", "0")
+
+    if style_props is not None:
+        style_color1_clean = style_props["color1_clean"]
+        style_color2_clean = style_props["color2_clean"]
+        style_color3_clean = style_props["color3_clean"]
+        style_color4_clean = style_props["color4_clean"]
+        style_alpha1 = style_props["alpha1"]
+        style_alpha2 = style_props["alpha2"]
+        style_alpha3 = style_props["alpha3"]
+        style_alpha4 = style_props["alpha4"]
+        style_scale_x = style_props["scale_x_str"]
+        style_scale_y = style_props["scale_y_str"]
+        style_fontsize = style_props["fontsize_str"]
+        style_spacing = style_props["spacing"]
+        style_outline = style_props["outline"]
+        style_shadow = style_props["shadow"]
+        style_angle = style_props["angle"]
+        style_fontname = style_props["fontname"]
+        style_align = style_props["align"]
+        style_bold = style_props["bold"]
+        style_italic = style_props["italic"]
+        style_underline = style_props["underline"]
+        style_strikeout = style_props["strikeout"]
+        style_scale_x_num = style_props["scale_x"]
+        style_scale_y_num = style_props["scale_y"]
+        style_fontsize_num = style_props["fontsize"]
 
     def _replace_stochastic_tag(tag_name: str, body: str) -> str:
         args_str = body.strip()
@@ -2197,14 +2357,14 @@ def expand_custom_dark_tags(text: str, context: Optional[Dict[str, Any]] = None)
         s = _RE_MULTI_A_TILDE.sub(lambda m: "".join(f"\\{d}a{style_alphas.get(d, '&H00&')}" for d in m.group(1)), s)
 
     # Style ratio tags (direct numeric value)
-    if "r" in s:
+    if "r" in s and "\\f" in s:
         s = _RE_FSCXYR.sub(lambda m: f"\\fscx{_fmt_num(style_scale_x_num * float(m.group(1)))}\\fscy{_fmt_num(style_scale_y_num * float(m.group(1)))}", s)
         s = _RE_FSCXR.sub(lambda m: f"\\fscx{_fmt_num(style_scale_x_num * float(m.group(1)))}", s)
         s = _RE_FSCYR.sub(lambda m: f"\\fscy{_fmt_num(style_scale_y_num * float(m.group(1)))}", s)
         s = _RE_FSR.sub(lambda m: f"\\fs{_fmt_num(style_fontsize_num * float(m.group(1)))}", s)
 
     # Auto-origin rotations (direct numeric value)
-    if "o" in s:
+    if "o" in s and "\\fr" in s:
         s = _RE_FRXYZO.sub(lambda m: f"\\org({ox},{oy})\\frx{m.group(1)}\\fry{m.group(1)}\\frz{m.group(1)}", s)
         s = _RE_FRXYO.sub(lambda m: f"\\org({ox},{oy})\\frx{m.group(1)}\\fry{m.group(1)}", s)
         s = _RE_FRXZO.sub(lambda m: f"\\org({ox},{oy})\\frx{m.group(1)}\\frz{m.group(1)}", s)
@@ -2215,22 +2375,23 @@ def expand_custom_dark_tags(text: str, context: Optional[Dict[str, Any]] = None)
         s = _RE_FRO.sub(lambda m: f"\\org({ox},{oy})\\frz{m.group(1)}", s)
 
     # Standard composite tags
-    if any(k in s for k in ("fscxy", "faxy", "frxyz", "frxy", "frxz", "fryz", "xybord", "xyshad", "bs")):
-        s = _RE_FSCXY.sub(lambda m: f"\\fscx{m.group(1)}\\fscy{m.group(1)}", s)
-        s = _RE_FAXY.sub(lambda m: f"\\fax{m.group(1)}\\fay{m.group(1)}", s)
-        s = _RE_FRXYZ.sub(lambda m: f"\\frx{m.group(1)}\\fry{m.group(1)}\\frz{m.group(1)}", s)
-        s = _RE_FRXY.sub(lambda m: f"\\frx{m.group(1)}\\fry{m.group(1)}", s)
-        s = _RE_FRXZ.sub(lambda m: f"\\frx{m.group(1)}\\frz{m.group(1)}", s)
-        s = _RE_FRYZ.sub(lambda m: f"\\fry{m.group(1)}\\frz{m.group(1)}", s)
-        s = _RE_XYBORD.sub(lambda m: f"\\xbord{m.group(1)}\\ybord{m.group(1)}", s)
-        s = _RE_XYSHAD.sub(lambda m: f"\\xshad{m.group(1)}\\yshad{m.group(1)}", s)
-        s = _RE_BS.sub(lambda m: f"\\bord{m.group(1)}\\shad{m.group(1)}", s)
+    if "\\f" in s or "\\xy" in s or "\\bs" in s:
+        if any(k in s for k in ("fscxy", "faxy", "frxyz", "frxy", "frxz", "fryz", "xybord", "xyshad", "bs")):
+            s = _RE_FSCXY.sub(lambda m: f"\\fscx{m.group(1)}\\fscy{m.group(1)}", s)
+            s = _RE_FAXY.sub(lambda m: f"\\fax{m.group(1)}\\fay{m.group(1)}", s)
+            s = _RE_FRXYZ.sub(lambda m: f"\\frx{m.group(1)}\\fry{m.group(1)}\\frz{m.group(1)}", s)
+            s = _RE_FRXY.sub(lambda m: f"\\frx{m.group(1)}\\fry{m.group(1)}", s)
+            s = _RE_FRXZ.sub(lambda m: f"\\frx{m.group(1)}\\frz{m.group(1)}", s)
+            s = _RE_FRYZ.sub(lambda m: f"\\fry{m.group(1)}\\frz{m.group(1)}", s)
+            s = _RE_XYBORD.sub(lambda m: f"\\xbord{m.group(1)}\\ybord{m.group(1)}", s)
+            s = _RE_XYSHAD.sub(lambda m: f"\\xshad{m.group(1)}\\yshad{m.group(1)}", s)
+            s = _RE_BS.sub(lambda m: f"\\bord{m.group(1)}\\shad{m.group(1)}", s)
 
-    if "c" in s:
+    if "c" in s and ("1" in s or "2" in s or "3" in s or "4" in s):
         s = _COLOR_VAL_RE.sub(lambda m: f"\\{m.group(1)}c{_clean_ass_color(m.group(2))}", s)
         s = _DARK_COLOR_VAL_RE.sub(lambda m: "".join(f"\\{d}c{_clean_ass_color(m.group(2))}" for d in m.group(1)), s)
 
-    if "a" in s:
+    if "\\alpha" in s or ("a" in s and ("1" in s or "2" in s or "3" in s or "4" in s)):
         s = _ALPHA_VAL_RE.sub(lambda m: "".join(f"\\{d}a{_format_ass_alpha(m.group(2))}" for d in m.group(1)), s)
         s = _STANDALONE_ALPHA_RE.sub(lambda m: f"\\{m.group(1)}{_format_ass_alpha(m.group(2))}", s)
 
@@ -2274,11 +2435,20 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
     if not isinstance(context, dict):
         context = {}
 
-    style_props = _get_context_style_props(context)
-    ox, oy = _get_context_origin(context)
-    style_scale_x_num = style_props["scale_x"]
-    style_scale_y_num = style_props["scale_y"]
-    style_fontsize_num = style_props["fontsize"]
+    style_props_cache: Optional[Dict[str, Any]] = None
+    origin_cache: Optional[tuple[str, str]] = None
+
+    def _lazy_style_props() -> Dict[str, Any]:
+        nonlocal style_props_cache
+        if style_props_cache is None:
+            style_props_cache = _get_context_style_props(context)
+        return style_props_cache
+
+    def _lazy_origin() -> tuple[str, str]:
+        nonlocal origin_cache
+        if origin_cache is None:
+            origin_cache = _get_context_origin(context)
+        return origin_cache
 
     active_unit = context.get("active_unit") or context.get("syl") or context.get("char") or context.get("word")
     unit_dur = getattr(active_unit, "dur", getattr(active_unit, "duration", context.get("dur", context.get("duration", 0.0)))) if active_unit else context.get("dur", context.get("duration", 0.0))
@@ -2340,7 +2510,8 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
             eval_args = [_fmt_num(eval_python_expr(a, context, default=a)) for a in args]
             return f"\\t({', '.join(eval_args)})"
 
-    s = _replace_balanced_parens_tags(s, re.compile(r'\\(te|ts|tc|tw)\('), _eval_context_time_transform)
+    if "\\te(" in s or "\\ts(" in s or "\\tc(" in s or "\\tw(" in s:
+        s = _replace_balanced_parens_tags(s, _RE_TIME_TRANSFORM_TAG, _eval_context_time_transform)
 
     def _eval_t_tag(tag_name: str, body: str) -> str:
         body_clean = body.strip()
@@ -2370,7 +2541,8 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
                 eval_args.append(_fmt_num(res))
             return f"\\t({', '.join(eval_args)})"
 
-    s = _replace_balanced_parens_tags(s, re.compile(r'\\(t)\('), _eval_t_tag)
+    if "\\t(" in s:
+        s = _replace_balanced_parens_tags(s, _RE_T_TAG, _eval_t_tag)
 
     def _eval_clip_tag(tag_name: str, body: str) -> str:
         args_str = body.strip()
@@ -2407,7 +2579,8 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
 
         return f"\\{tag_name}({args_str})"
 
-    s = _replace_balanced_parens_tags(s, re.compile(r'\\(i?clip)\('), _eval_clip_tag)
+    if "clip(" in s:
+        s = _replace_balanced_parens_tags(s, _RE_CLIP_TAG, _eval_clip_tag)
 
     def _eval_multi_arg_tag(tag_name: str, body: str) -> str:
         args_str = body.strip()
@@ -2427,7 +2600,8 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
             eval_args.append(_fmt_num(evaluated))
         return f"\\{tag_name}({sep.join(eval_args)})"
 
-    s = _replace_balanced_parens_tags(s, re.compile(r'\\(pos|move|org|fad|fade)\('), _eval_multi_arg_tag)
+    if "\\pos(" in s or "\\move(" in s or "\\org(" in s or "\\fad(" in s or "\\fade(" in s:
+        s = _replace_balanced_parens_tags(s, _RE_MULTI_ARG_TAG, _eval_multi_arg_tag)
 
     def _eval_single_tag(tag_name: str, body: str) -> str:
         expr = body.strip()
@@ -2449,15 +2623,16 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
             if tag_name == "frxz": return f"\\frx{v0}\\frz{v1}"
             if tag_name == "fryz": return f"\\fry{v0}\\frz{v1}"
             if tag_name == "frxyz": return f"\\frx{v0}\\fry{v1}\\frz{v2}"
-            if tag_name == "frxyo": return f"\\org({ox},{oy})\\frx{v0}\\fry{v1}"
-            if tag_name == "frxzo": return f"\\org({ox},{oy})\\frx{v0}\\frz{v1}"
-            if tag_name == "fryzo": return f"\\org({ox},{oy})\\fry{v0}\\frz{v1}"
-            if tag_name == "frxyzo": return f"\\org({ox},{oy})\\frx{v0}\\fry{v1}\\frz{v2}"
+            if tag_name == "frxyo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{v0}\\fry{v1}"
+            if tag_name == "frxzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{v0}\\frz{v1}"
+            if tag_name == "fryzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\fry{v0}\\frz{v1}"
+            if tag_name == "frxyzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{v0}\\fry{v1}\\frz{v2}"
             if tag_name == "fscxyr":
                 try:
+                    sp = _lazy_style_props()
                     rx = float(eval_vals[0])
                     ry = float(eval_vals[1])
-                    return f"\\fscx{_fmt_num(style_scale_x_num * rx)}\\fscy{_fmt_num(style_scale_y_num * ry)}"
+                    return f"\\fscx{_fmt_num(sp['scale_x'] * rx)}\\fscy{_fmt_num(sp['scale_y'] * ry)}"
                 except (ValueError, TypeError):
                     pass
 
@@ -2480,23 +2655,25 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
         fmt_res = _fmt_num(res) if isinstance(res, (int, float)) else str(res)
 
         # Auto-origin rotations (evaluated)
-        if tag_name in ("fro", "frzo"): return f"\\org({ox},{oy})\\frz{fmt_res}"
-        if tag_name == "frxo": return f"\\org({ox},{oy})\\frx{fmt_res}"
-        if tag_name == "fryo": return f"\\org({ox},{oy})\\fry{fmt_res}"
-        if tag_name == "frxyo": return f"\\org({ox},{oy})\\frx{fmt_res}\\fry{fmt_res}"
-        if tag_name == "frxzo": return f"\\org({ox},{oy})\\frx{fmt_res}\\frz{fmt_res}"
-        if tag_name == "fryzo": return f"\\org({ox},{oy})\\fry{fmt_res}\\frz{fmt_res}"
-        if tag_name == "frxyzo": return f"\\org({ox},{oy})\\frx{fmt_res}\\fry{fmt_res}\\frz{fmt_res}"
+        if tag_name in ("fro", "frzo"): ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frz{fmt_res}"
+        if tag_name == "frxo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{fmt_res}"
+        if tag_name == "fryo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\fry{fmt_res}"
+        if tag_name == "frxyo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{fmt_res}\\fry{fmt_res}"
+        if tag_name == "frxzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{fmt_res}\\frz{fmt_res}"
+        if tag_name == "fryzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\fry{fmt_res}\\frz{fmt_res}"
+        if tag_name == "frxyzo": ox, oy = _lazy_origin(); return f"\\org({ox},{oy})\\frx{fmt_res}\\fry{fmt_res}\\frz{fmt_res}"
 
         # Style ratio tags (evaluated)
-        try:
-            f_ratio = float(res)
-            if tag_name == "fscxyr": return f"\\fscx{_fmt_num(style_scale_x_num * f_ratio)}\\fscy{_fmt_num(style_scale_y_num * f_ratio)}"
-            if tag_name == "fscxr": return f"\\fscx{_fmt_num(style_scale_x_num * f_ratio)}"
-            if tag_name == "fscyr": return f"\\fscy{_fmt_num(style_scale_y_num * f_ratio)}"
-            if tag_name == "fsr": return f"\\fs{_fmt_num(style_fontsize_num * f_ratio)}"
-        except (ValueError, TypeError):
-            pass
+        if tag_name in ("fscxyr", "fscxr", "fscyr", "fsr"):
+            try:
+                sp = _lazy_style_props()
+                f_ratio = float(res)
+                if tag_name == "fscxyr": return f"\\fscx{_fmt_num(sp['scale_x'] * f_ratio)}\\fscy{_fmt_num(sp['scale_y'] * f_ratio)}"
+                if tag_name == "fscxr": return f"\\fscx{_fmt_num(sp['scale_x'] * f_ratio)}"
+                if tag_name == "fscyr": return f"\\fscy{_fmt_num(sp['scale_y'] * f_ratio)}"
+                if tag_name == "fsr": return f"\\fs{_fmt_num(sp['fontsize'] * f_ratio)}"
+            except (ValueError, TypeError):
+                pass
 
         # Standard composite tags
         if tag_name == "fscxy": return f"\\fscx{fmt_res}\\fscy{fmt_res}"
@@ -2511,8 +2688,8 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
 
         return f"\\{tag_name}{fmt_res}"
 
-    single_tag_re = re.compile(r'\\(?!(?:pos|move|org|fad|fade|clip|iclip|t|te|ts|tc|tw)\b)([a-zA-Z0-9]+)\(')
-    s = _replace_balanced_parens_tags(s, single_tag_re, _eval_single_tag)
+    if "(" in s and "\\" in s:
+        s = _replace_balanced_parens_tags(s, _RE_SINGLE_PAREN_TAG, _eval_single_tag)
 
     return s
 
@@ -2582,7 +2759,8 @@ def clean_tag_block_whitespace(block_str: str) -> str:
         args_clean = _transform_outside_quotes(args_clean, lambda txt: _RE_COMMA_SPACES.sub(',', _RE_SLASH_SPACES.sub(r'\\', txt)))
         return f"\\{tag_name}({args_clean})"
 
-    inner = _replace_balanced_parens_tags(inner, _RE_TAG_PARENS, _clean_parens)
+    if "(" in inner:
+        inner = _replace_balanced_parens_tags(inner, _RE_TAG_PARENS, _clean_parens)
     inner = _transform_outside_quotes(inner, lambda txt: _RE_SLASH_SPACES.sub(r'\\', txt))
     inner = inner.strip()
 

@@ -1,4 +1,4 @@
-﻿# Functions
+# Functions
 
 The **Functions** category contains 16 specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
 
