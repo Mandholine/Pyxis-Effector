@@ -6,9 +6,9 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from paths import TEMPLATES_DIR, get_user_data_dir
+from infrastructure.paths import TEMPLATES_DIR, get_user_data_dir
 from services.io_utils import atomic_write
-from template_store import TemplateStore
+from infrastructure.template_store import TemplateStore
 from version import PYXIS_VERSION
 
 

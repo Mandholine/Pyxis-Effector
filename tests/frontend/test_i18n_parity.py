@@ -1,11 +1,11 @@
-"""Strict 1:1 translation key and placeholder parity tests for PyxisNodes/web/i18n.js."""
+"""Strict 1:1 translation key and placeholder parity tests for PyxisNodes/ui/i18n.js."""
 
 import json
 import re
 import unittest
 from typing import Dict, List, Set, Tuple
 
-from tests.helpers import WEB_DIR
+from tests.helpers import UI_DIR
 
 
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
@@ -13,11 +13,11 @@ _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
 def _extract_translations() -> Tuple[Dict[str, Dict[str, str]], Dict[str, List[str]]]:
     """Parse the TRANSLATIONS object literal from i18n.js into dictionaries and key lists."""
-    source = (WEB_DIR / "i18n.js").read_text(encoding="utf-8")
+    source = (UI_DIR / "i18n.js").read_text(encoding="utf-8")
     marker = "const TRANSLATIONS = "
     start_idx = source.find(marker)
     if start_idx == -1:
-        raise AssertionError("Could not find 'const TRANSLATIONS =' in web/i18n.js")
+        raise AssertionError("Could not find 'const TRANSLATIONS =' in ui/i18n.js")
 
     brace_start = source.find("{", start_idx)
     if brace_start == -1:

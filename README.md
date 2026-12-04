@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="PyxisNodes/web/icon.png" alt="Pyxis Effector Logo" width="128" height="128">
+  <img src="PyxisNodes/ui/icon.png" alt="Pyxis Effector Logo" width="128" height="128">
 </p>
 
 <h1 align="center">Pyxis Effector</h1>

@@ -8,8 +8,8 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from nodes.tag_nodes import move_tag_node, _parse_points_input
-from node_engine import GraphEngine
+from domain.nodes.tag_nodes import move_tag_node, _parse_points_input
+from domain.node_engine import GraphEngine
 
 
 class TestMoveTagShadtrick(unittest.TestCase):

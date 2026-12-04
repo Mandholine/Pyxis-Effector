@@ -22,16 +22,16 @@ def apply_app_user_model_id(app_id: str) -> bool:
 
 def _resolve_icon_paths(script_dir: Optional[str] = None) -> tuple[str, str]:
     try:
-        from paths import get_web_path
+        from infrastructure.paths import get_ui_path
 
-        return get_web_path("icon.ico"), get_web_path("icon.png")
+        return get_ui_path("icon.ico"), get_ui_path("icon.png")
     except Exception:
         base_dir = script_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        ico_path = os.path.join(base_dir, "..", "web", "icon.ico")
-        png_path = os.path.join(base_dir, "..", "web", "icon.png")
+        ico_path = os.path.join(base_dir, "..", "ui", "icon.ico")
+        png_path = os.path.join(base_dir, "..", "ui", "icon.png")
         if not os.path.exists(ico_path):
-            ico_path = os.path.join(base_dir, "web", "icon.ico")
-            png_path = os.path.join(base_dir, "web", "icon.png")
+            ico_path = os.path.join(base_dir, "ui", "icon.ico")
+            png_path = os.path.join(base_dir, "ui", "icon.png")
         return ico_path, png_path
 
 

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 MIGRATION_ROOT = Path(__file__).resolve().parent.parent
 PYXIS_ROOT = MIGRATION_ROOT / "PyxisNodes"
 SRC_DIR = PYXIS_ROOT / "src"
-WEB_DIR = PYXIS_ROOT / "web"
+UI_DIR = PYXIS_ROOT / "ui"
 TESTS_DIR = MIGRATION_ROOT / "tests"
 
 

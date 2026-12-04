@@ -6,10 +6,10 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from models import PyxisLine, StyleRef
-from string_evaluator import eval_string_template
-from nodes.code_nodes import execute_lua_script
-from node_validator import GraphValidator
+from domain.models import PyxisLine, StyleRef
+from domain.string_evaluator import eval_string_template
+from domain.nodes.code_nodes import execute_lua_script
+from domain.node_validator import GraphValidator
 
 
 def _make_line(raw_text: str, style_overrides: dict | None = None) -> PyxisLine:

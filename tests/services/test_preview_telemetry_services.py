@@ -122,7 +122,7 @@ class PreviewAssServiceTests(unittest.TestCase):
             self.assertTrue(res["success"])
             self.assertIn("Dialogue: 0,0:00:00.00,0:00:01.50", res["content"])
 
-            with mock.patch("node_engine.abort_global_multiprocessing") as abort_mock:
+            with mock.patch("domain.node_engine.abort_global_multiprocessing") as abort_mock:
                 cancel_res = svc.cancel_preview_ass()
             self.assertEqual(cancel_res, {"success": True, "cancelled": True})
             self.assertTrue(svc._preview_cancelled)

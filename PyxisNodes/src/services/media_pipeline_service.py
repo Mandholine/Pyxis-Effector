@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from paths import get_bin_path, get_user_data_dir
+from infrastructure.paths import get_bin_path, get_user_data_dir
 from services.font_preview_service import FontPreviewService
 from services.interfaces import IEventSink, NullEventSink
 
@@ -664,7 +664,7 @@ class MediaPipelineService:
                 except Exception:
                     pass
             try:
-                from ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
+                from infrastructure.ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
 
                 GLOBAL_TELEMETRY_MANAGER.clear_last_result()
             except Exception:
@@ -746,7 +746,7 @@ class MediaPipelineService:
 
                 parsed_cached = self._cached_aegisub_parsed
                 if force_reload or not parsed_cached or cached_hash != current_hash or cached_path != current_path:
-                    from ass_parser import ASSParser
+                    from domain.ass_parser import ASSParser
 
                     parsed = ASSParser.read_file(current_path)
                     if not parsed or not parsed.dialogues:
@@ -807,7 +807,7 @@ class MediaPipelineService:
                 primary_font_size = 65
                 target_style_name = None
                 if dialogues:
-                    from node_engine import resolve_first_style_in_order
+                    from domain.node_engine import resolve_first_style_in_order
 
                     resolved_styles = resolve_first_style_in_order(dialogues, allow_fallback=True)
                     if resolved_styles:

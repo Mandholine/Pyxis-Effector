@@ -11,9 +11,9 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from nodes.audio_nodes import audio_waveform_master, _apply_ema_smoothing
-from node_engine import GraphEngine
-from node_validator import GraphValidator
+from domain.nodes.audio_nodes import audio_waveform_master, _apply_ema_smoothing
+from domain.node_engine import GraphEngine
+from domain.node_validator import GraphValidator
 
 
 class TestAudioWaveformAnchor(unittest.TestCase):

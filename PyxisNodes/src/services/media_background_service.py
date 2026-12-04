@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from paths import PYXIS_ROOT_DIR, SRC_DIR, WEB_DIR, get_bin_path, get_user_data_dir
+from infrastructure.paths import PYXIS_ROOT_DIR, SRC_DIR, UI_DIR, get_bin_path, get_user_data_dir
 
 try:
     from version import PYXIS_CLIENT_AUTH
@@ -77,8 +77,8 @@ class MediaBackgroundService:
         """Locate the default bundled background image across candidate paths."""
         pyxis_config_dir = self._user_data_dir_provider()
         candidates = [
-            os.path.join(WEB_DIR, "default_back.webp"),
-            os.path.join(SRC_DIR, "web", "default_back.webp"),
+            os.path.join(UI_DIR, "default_back.webp"),
+            os.path.join(SRC_DIR, "ui", "default_back.webp"),
             os.path.join(PYXIS_ROOT_DIR, "default_back.webp"),
             os.path.join(SRC_DIR, "default_back.webp"),
             os.path.join(pyxis_config_dir, "default_back.webp"),

@@ -1,6 +1,7 @@
 # API_CONTRACT_REGISTRY — Registro Canónico de Contratos Locales de Pyxis Effector
 
-> **Ámbito:** Contratos internos entre el cliente frontend (`PyxisNodes/web/api_client.js`), el puente Aegisub (`Pyxis_engine.lua`), la capa de servicios (`PyxisNodes/src/services/`), la capa shell (`PyxisNodes/src/shell/`) y el servidor IPC/HTTP local (`PyxisNodes/src/pyxis_daemon.py` / `PyxisNodes/src/api/contracts.py`).
+> **Ámbito:** Contratos internos entre el cliente de interfaz local (`PyxisNodes/ui/api_client.js`), el puente Aegisub (`Pyxis_engine.lua`), la capa de servicios (`PyxisNodes/src/services/`), la capa shell (`PyxisNodes/src/shell/`) y el servidor IPC/HTTP local (`PyxisNodes/src/api/ipc_server.py` / `PyxisNodes/src/api/contracts.py`).
+> **Mapa de Arquitectura:** Consultar [`ARCHITECTURE.md`](./ARCHITECTURE.md) para el diagrama de capas Clean Architecture, la Regla de Dependencia y el mapa de directorios.
 > **Estado:** Catálogo consolidado y verificado por suite automatizada contra `PyxisNodes/src/api/contracts.py`.
 
 ---
@@ -164,17 +165,17 @@ Definidos en [`PyxisNodes/src/services/interfaces.py`](./PyxisNodes/src/services
 * **Puertos implementados en `PyxisNodes/src/shell/`:** `CompositeDialogProvider` / `PyWebViewDialogProvider` / `TkinterDialogProvider` (`dialog_provider.py`), `DesktopOsShell` (`os_shell.py`), `PyWebViewEventSink` (`event_sink.py`), `Win32ZoomGuard` y hooks Win32 (`win32_hooks.py`), y `WindowManager` (`window_manager.py`).
 * **Fachada de compatibilidad:** `PyxisAPI` reside en [`PyxisNodes/src/api/facade.py`](./PyxisNodes/src/api/facade.py) preservando los 78 métodos públicos y delegando los 8 flujos con selector de archivo a `IDialogProvider` (`export_theme_dialog`, `import_theme_dialog`, `select_bg_media`, `select_image_dialog`, `save_template_as`, `export_template`, `import_template`, `_select_save_video_path`) y acciones de ventana/URL a `IOsShell`. [`PyxisNodes/src/main.py`](./PyxisNodes/src/main.py) actúa exclusivamente como bootstrapper mínimo.
 
-### 3.5. Adaptador Frontend `PyxisApiClient`
-* **Archivo:** [`PyxisNodes/web/api_client.js`](./PyxisNodes/web/api_client.js), cargado en [`PyxisNodes/web/index.html`](./PyxisNodes/web/index.html) inmediatamente después de `version.js` con query strings `?v=1.1.8` sincronizadas con `PyxisNodes/src/version.py`.
+### 3.5. Adaptador de Interfaz Local `PyxisApiClient`
+* **Archivo:** [`PyxisNodes/ui/api_client.js`](./PyxisNodes/ui/api_client.js), cargado en [`PyxisNodes/ui/index.html`](./PyxisNodes/ui/index.html) inmediatamente después de `version.js` con query strings `?v=1.1.8` sincronizadas con `PyxisNodes/src/version.py`.
 * **Ciclo de vida y bus de eventos:** `PyxisApiClient.ready(fn)`, `isAvailable()`, `hasMethod(name)`, `call(methodName, ...args)`, `on(eventName, handler)`, `off(eventName, handler)`, `emit(eventName, payload)`. Suscripciones reactivas soportadas: `generation.progress`, `preview.progress`, `preview.loading`, `ui.zoom`, `session.suspended`, `session.reopened`.
 * **Módulos de dominio (12 espacios de nombres):** `system`, `config`, `session`, `graph`, `templates`, `themes`, `preview`, `telemetry`, `docs`, `assets`, `diagnostics`, `shell`.
-* **Migración completa de consumidores frontend:**
+* **Migración completa de consumidores UI:**
   * **Nodos y núcleo de lienzo:** `nodes/nodes_common.js`, `nodes/basics_nodes.js`, `nodes/shape_nodes.js`, `nodes/functions_nodes.js`, `canvas_controller.js`, `session_persistence.js`.
-  * **Módulos de interfaz, preview, librerías y diagnóstico:** `preview_manager.js`, `template_library.js`, `theme_manager.js`, `code_editor.js`, `help_viewer.js`, `debug_console.js`, `bug_report.js`, `ui_modal_pickers.js`, `i18n.js` (0 referencias directas a `pywebview` fuera de `api_client.js` y `libs/`).
+  * **Módulos de interfaz, preview, librerías y diagnóstico:** `preview_manager.js`, `template_library.js`, `theme_manager.js`, `code_editor.js`, `help_viewer.js`, `debug_console.js`, `bug_report.js`, `ui_modal_pickers.js`, `i18n.js` (0 referencias directas a `pywebview` fuera de `ui/api_client.js` y `ui/libs/`).
 
 ---
 
-## 4. Endpoints del Daemon IPC (`pyxis_daemon.py` `:28723`) y Puente Aegisub (`Pyxis_engine.lua`)
+## 4. Endpoints del Daemon IPC (`src/api/ipc_server.py` `:28723`) y Puente Aegisub (`Pyxis_engine.lua`)
 
 ### 4.1. Rutas HTTP del Daemon Local (`127.0.0.1:28723`)
 
@@ -209,7 +210,7 @@ sequenceDiagram
     participant DAE as PyxisDaemonServer (:28723)
     participant SINK as IEventSink (EventSink)
     participant API as PyxisAPI / Services
-    participant FE as PyxisApiClient (web/)
+    participant FE as PyxisApiClient (ui/)
 
     LUA->>LUA: Exporta temp_ass, crea lock_file y escribe session_file
     LUA->>DAE: POST /reopen (X-Pyxis-Client-Auth + payload JSON)
@@ -221,7 +222,7 @@ sequenceDiagram
         DAE-->>LUA: 200 {"status": "reopened"}
     else Daemon inactivo
         LUA->>API: Lanza Python main.py argv[1..6]
-        API->>FE: Carga web/index.html -> PyxisApiClient.ready()
+        API->>FE: Carga ui/index.html -> PyxisApiClient.ready()
     end
 ```
 
@@ -251,7 +252,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant FE as UI Web (theme_manager / template_library / preview_manager)
+    participant FE as Interfaz Local UI (theme_manager / template_library / preview_manager)
     participant SH as Shell Desktop (IDialogProvider)
     participant SVC as Capa 2 Services
 
@@ -277,16 +278,16 @@ sequenceDiagram
    * Mantener los 8 flujos marcados con `requires_shell_dialog=True` en `contracts.DIALOG_CONTRACTS` ejecutando `IDialogProvider` en el contenedor Shell antes de llamar al método puro de servicio, o recibiendo rutas explícitas desde el selector nativo del contenedor.
 4. **Reconexión del Canal Push (`IEventSink`):**
    * Sustituir o complementar `PyWebViewEventSink` con un `WebSocketEventSink` que implemente exactamente `IEventSink.emit(event_name, payload)` enviando los 7 canales de `contracts.PUSH_EVENT_CONTRACTS` hacia el bus interno de frontend.
-5. **Conmutación en un Único Archivo Frontend (`PyxisNodes/web/api_client.js`):**
-   * Reemplazar la función interna `call(methodName, ...args)` y `ready(fn)` en `web/api_client.js` para apuntar a `fetch("http://127.0.0.1:<port>/api/v1/...", { headers: { "X-Pyxis-Client-Auth": token } })` y suscribirse al WebSocket de eventos reenviando cada mensaje a `PyxisApiClient.emit(eventName, payload)`. Ninguno de los 15 módulos consumidores en `web/` requiere modificaciones adicionales.
+5. **Conmutación en un Único Archivo de Interfaz (`PyxisNodes/ui/api_client.js`):**
+   * Reemplazar la función interna `call(methodName, ...args)` y `ready(fn)` en `ui/api_client.js` para apuntar a `fetch("http://127.0.0.1:<port>/api/v1/...", { headers: { "X-Pyxis-Client-Auth": token } })` y suscribirse al WebSocket de eventos reenviando cada mensaje a `PyxisApiClient.emit(eventName, payload)`. Ninguno de los 15 módulos consumidores en `ui/` requiere modificaciones adicionales.
 
-### 5.5. Arquitectura Modular del Motor de Grafo (Capa 1: `PyxisNodes/src/engine/`)
+### 5.5. Arquitectura Modular del Motor de Grafo (Capa 1: `PyxisNodes/src/domain/engine/`)
 
-Los contratos de grafo expuestos por `GraphService` (`POST /api/v1/graph/process`, `POST /api/v1/graph/validate`, `POST /api/v1/graph/estimate`) delegan la evaluación DAG en `GraphEngine` (`PyxisNodes/src/node_engine.py`), organizado en Capa 1 como Pure Python (sin imports de `webview` ni `tkinter`) mediante el paquete `PyxisNodes/src/engine/`:
+Los contratos de grafo expuestos por `GraphService` (`POST /api/v1/graph/process`, `POST /api/v1/graph/validate`, `POST /api/v1/graph/estimate`) delegan la evaluación DAG en `GraphEngine` (`PyxisNodes/src/domain/node_engine.py`), organizado en Capa 1 como Pure Python (sin imports de `webview` ni `tkinter`) mediante el paquete `PyxisNodes/src/domain/engine/`:
 
 | Módulo | Responsabilidad en Capa 1 | Contratos Relacionados |
 | :--- | :--- | :--- |
-| `src/engine/registry.py` | `NodeHandlerRegistry` con despacho $O(1)$ estricto por clave canónica `<Category>/<Node Name>` (sin aliases heredados ni fallbacks de nombre corto/sufijo) y `collect_node_kwargs()` para recolección uniforme de entradas/propiedades. | `GET /api/v1/nodes/manifest`, `POST /api/v1/graph/process` |
-| `src/engine/ass_tags.py` | Utilidades puras de filtrado de diálogos ASS (`normalize_apply_to`, `is_vetoed_dialogue_item`, `resolve_target_dialogue_indices`), mezcla de tags (`merge_ass_tags`) y formateo de items. | `POST /api/v1/preview/info`, `POST /api/v1/preview/ass`, `POST /api/v1/graph/process` |
-| `src/engine/context.py` | Contexto reactivo (`FxContext`, `AttrDict`, `ShapePresetsNamespace`), resolución de variables (`_eval_sys_var`), evaluación numérica AST con caché (`_eval_num_expr`) y protección de variables reservadas en `Define Vars`. | `POST /api/v1/graph/process`, `POST /api/v1/graph/validate` |
-| `src/engine/handlers/*.py` | Manejadores desacoplados por categoría canónica (`basics_handlers.py`, `shape_handlers.py`, `time_audio_handlers.py`, `function_handlers.py`, `variable_loop_handlers.py`, `system_handlers.py`) + fallback `evaluate_registered_custom_node` para `NODE_REGISTRY`. | `POST /api/v1/graph/process` |
+| `src/domain/engine/registry.py` | `NodeHandlerRegistry` con despacho $O(1)$ estricto por clave canónica `<Category>/<Node Name>` (sin aliases heredados ni fallbacks de nombre corto/sufijo) y `collect_node_kwargs()` para recolección uniforme de entradas/propiedades. | `GET /api/v1/nodes/manifest`, `POST /api/v1/graph/process` |
+| `src/domain/engine/ass_tags.py` | Utilidades puras de filtrado de diálogos ASS (`normalize_apply_to`, `is_vetoed_dialogue_item`, `resolve_target_dialogue_indices`), mezcla de tags (`merge_ass_tags`) y formateo de items. | `POST /api/v1/preview/info`, `POST /api/v1/preview/ass`, `POST /api/v1/graph/process` |
+| `src/domain/engine/context.py` | Contexto reactivo (`FxContext`, `AttrDict`, `ShapePresetsNamespace`), resolución de variables (`_eval_sys_var`), evaluación numérica AST con caché (`_eval_num_expr`) y protección de variables reservadas en `Define Vars`. | `POST /api/v1/graph/process`, `POST /api/v1/graph/validate` |
+| `src/domain/engine/handlers/*.py` | Manejadores desacoplados por categoría canónica (`basics_handlers.py`, `shape_handlers.py`, `time_audio_handlers.py`, `function_handlers.py`, `variable_loop_handlers.py`, `system_handlers.py`) + fallback `evaluate_registered_custom_node` para `NODE_REGISTRY`. | `POST /api/v1/graph/process` |

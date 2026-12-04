@@ -11,9 +11,9 @@ _SRC_DIR = os.path.join(_PYXIS_ROOT, "src")
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
-import node_engine
-from node_engine import GraphEngine, _apply_set_vars_to_context_helper, _eval_num_expr
-from string_evaluator import (
+from domain import node_engine
+from domain.node_engine import GraphEngine, _apply_set_vars_to_context_helper, _eval_num_expr
+from domain.string_evaluator import (
     _AST_EXPR_CACHE,
     clear_string_eval_cache,
     eval_python_expr,

@@ -4,7 +4,7 @@ import os
 import sys
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 
 try:
     from version import PYXIS_CLIENT_AUTH
@@ -183,7 +183,7 @@ class FontPreviewService:
                             return p
 
         try:
-            from font_resolver import resolve_font_file
+            from infrastructure.font_resolver import resolve_font_file
 
             resolved = resolve_font_file(font_name)
             if resolved and os.path.isfile(resolved):

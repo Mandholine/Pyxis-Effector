@@ -26,7 +26,7 @@ class TelemetryService:
     def _get_manager(self) -> Any:
         if self._telemetry_manager is not None:
             return self._telemetry_manager
-        from ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
+        from infrastructure.ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
 
         return GLOBAL_TELEMETRY_MANAGER
 

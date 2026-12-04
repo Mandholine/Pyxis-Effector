@@ -5,7 +5,7 @@ import unittest
 
 from api import contracts
 from tests.api.test_facade_parity import EXPECTED_78_PUBLIC_METHODS
-from tests.helpers import MIGRATION_ROOT, WEB_DIR
+from tests.helpers import MIGRATION_ROOT, UI_DIR
 
 
 _CLIENT_METHOD_DEF_RE = re.compile(
@@ -16,7 +16,7 @@ _MEMBER_FN_RE = re.compile(r"""^\s*([a-zA-Z0-9_]+)\s*:\s*function\b""", re.MULTI
 
 
 class ContractRegistryTests(unittest.TestCase):
-    """Verify 100% alignment across PyxisAPI, web/api_client.js, contracts.py, and API_CONTRACT_REGISTRY.md."""
+    """Verify 100% alignment across PyxisAPI, ui/api_client.js, contracts.py, and API_CONTRACT_REGISTRY.md."""
 
     def test_100_percent_facade_method_coverage(self):
         coverage = contracts.validate_contract_coverage(EXPECTED_78_PUBLIC_METHODS)
@@ -27,7 +27,7 @@ class ContractRegistryTests(unittest.TestCase):
         )
 
     def test_100_percent_api_client_domain_method_coverage(self):
-        api_client_source = (WEB_DIR / "api_client.js").read_text(encoding="utf-8")
+        api_client_source = (UI_DIR / "api_client.js").read_text(encoding="utf-8")
         client_methods = []
         for ns_match in _CLIENT_METHOD_DEF_RE.finditer(api_client_source):
             namespace = ns_match.group(1)

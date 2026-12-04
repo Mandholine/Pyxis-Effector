@@ -79,7 +79,7 @@ class DiagnosticsService:
 
         gpu_info = "Unknown"
         try:
-            import gpu_engine
+            from infrastructure import gpu_engine
             gpu_info = gpu_engine.get_gpu_manager().backend
         except Exception:
             pass

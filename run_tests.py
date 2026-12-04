@@ -22,7 +22,7 @@ def get_paths():
         "migration_root": migration_root,
         "pyxis_root": pyxis_root,
         "src_dir": pyxis_root / "src",
-        "web_dir": pyxis_root / "web",
+        "ui_dir": pyxis_root / "ui",
         "tests_dir": migration_root / "tests",
     }
 

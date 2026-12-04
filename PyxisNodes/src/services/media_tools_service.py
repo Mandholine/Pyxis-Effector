@@ -14,7 +14,7 @@ class MediaToolsService:
         """Return the injected or imported ffmpeg_downloader module."""
         if self._downloader is not None:
             return self._downloader
-        import ffmpeg_downloader
+        from infrastructure import ffmpeg_downloader
         return ffmpeg_downloader
 
     def check_ffmpeg_status(self) -> Dict[str, Any]:

@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Any, Optional
 
-from paths import TEMPLATES_DIR, get_user_data_dir
+from infrastructure.paths import TEMPLATES_DIR, get_user_data_dir
 from services.asset_preview_service import AssetPreviewService
 from services.code_template_service import CodeTemplateService
 from services.config_service import (

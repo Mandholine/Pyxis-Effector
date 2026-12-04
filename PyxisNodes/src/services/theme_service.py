@@ -5,7 +5,7 @@ import os
 import time
 from typing import Any, Callable, Dict, Optional
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 from services.io_utils import atomic_write
 
 

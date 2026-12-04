@@ -30,12 +30,12 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-import font_resolver
-import gpu_engine
-import node_engine
-from font_engine import FontEngine
-from font_vector_engine import FontVectorEngine
-from karaskel_engine import KaraskelEngine, KaraskelLine, KaraskelMeta
+from infrastructure import font_resolver
+from infrastructure import gpu_engine
+from domain import node_engine
+from infrastructure.font_engine import FontEngine
+from infrastructure.font_vector_engine import FontVectorEngine
+from domain.karaskel_engine import KaraskelEngine, KaraskelLine, KaraskelMeta
 from services.font_preview_service import FontPreviewService
 from services.media_pipeline_service import MediaPipelineService
 from version import PYXIS_CLIENT_AUTH
@@ -79,8 +79,8 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
         expected = eng_seq.process(dialogues, styles, use_multiprocessing=False)
 
         with mock.patch.object(sys, "platform", "darwin"), \
-             mock.patch("node_engine._is_spawn_platform", return_value=True), \
-             mock.patch("node_engine._get_or_create_persistent_pool") as mock_pool:
+             mock.patch("domain.node_engine._is_spawn_platform", return_value=True), \
+             mock.patch("domain.node_engine._get_or_create_persistent_pool") as mock_pool:
             eng_mp = node_engine.GraphEngine(graph, 1280, 720, 41.708)
             actual = eng_mp.process(dialogues, styles, use_multiprocessing=True)
             mock_pool.assert_not_called()
@@ -116,8 +116,8 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
                 fh.write(b"\x00\x01\x00\x00")
 
             font_resolver.seed_resolve_cache({("testfont", False, False): dummy_font})
-            with mock.patch("font_resolver._fc_match") as mock_fc, \
-                 mock.patch("font_resolver._build_family_index") as mock_idx:
+            with mock.patch("infrastructure.font_resolver._fc_match") as mock_fc, \
+                 mock.patch("infrastructure.font_resolver._build_family_index") as mock_idx:
                 resolved = font_resolver.resolve_font_file("TestFont")
                 self.assertEqual(resolved, dummy_font)
                 mock_fc.assert_not_called()
@@ -132,7 +132,7 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
             with open(dummy_font2, "wb") as fh:
                 fh.write(b"\x00\x01\x00\x00")
 
-            with mock.patch("font_resolver.get_user_data_dir", return_value=user_dir):
+            with mock.patch("infrastructure.font_resolver.get_user_data_dir", return_value=user_dir):
                 font_resolver._FAMILY_INDEX["mycustomfont"] = {(False, False): dummy_font2}
                 font_resolver._save_disk_index_cache([fonts_dir])
                 font_resolver._FAMILY_INDEX.clear()
@@ -203,13 +203,13 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
             }
             raw_text = r"{\k40}Hel{\k30}lo {\k50}Wor{\k40}ld"
             k_linear = KaraskelLine(raw_text=raw_text, start_time=0, end_time=1600, style="Default")
-            with mock.patch("karaskel_engine.platform.system", return_value="Darwin"), \
+            with mock.patch("domain.karaskel_engine.platform.system", return_value="Darwin"), \
                  mock.patch.object(FontEngine, "get_char_widths", side_effect=_fake_char_widths), \
                  mock.patch.object(FontEngine, "get_text_extents", side_effect=_fake_extents):
                 KaraskelEngine.preproc_line(meta, styles, k_linear)
 
             k_prefix = KaraskelLine(raw_text=raw_text, start_time=0, end_time=1600, style="Default")
-            with mock.patch("karaskel_engine.platform.system", return_value="Windows"), \
+            with mock.patch("domain.karaskel_engine.platform.system", return_value="Windows"), \
                  mock.patch.object(FontEngine, "get_shaped_char_advances", return_value=([], False)), \
                  mock.patch.object(FontEngine, "get_text_extents", side_effect=_fake_extents):
                 KaraskelEngine.preproc_line(meta, styles, k_prefix)
@@ -271,7 +271,7 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
     def test_preview_fonts_map_no_base64_and_daemon_mime_headers(self):
         """get_preview_fonts_map must emit HTTP URLs without Base64 data, and daemon must set font MIME & Cache-Control."""
         from api.facade import PyxisAPI
-        from pyxis_daemon import PyxisDaemonServer
+        from api.ipc_server import PyxisDaemonServer
 
         self.assertFalse(hasattr(PyxisAPI, "get_preview_font_data_url"))
         self.assertFalse(hasattr(FontPreviewService, "get_preview_font_data_url"))
@@ -282,7 +282,7 @@ class TestMacosPerformanceOptimisations(unittest.TestCase):
                 fh.write(b"ttcf\x00\x01\x00\x00")
 
             daemon = PyxisDaemonServer()
-            with mock.patch("pyxis_daemon.PyxisDaemonServer._monitor_aegisub_pid"):
+            with mock.patch("api.ipc_server.PyxisDaemonServer._monitor_aegisub_pid"):
                 daemon.start(port=0)
             try:
                 fake_info = {

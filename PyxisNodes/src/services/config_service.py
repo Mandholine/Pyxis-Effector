@@ -5,7 +5,7 @@ import math
 import os
 from typing import Any, Callable, Dict, Optional
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 from services.interfaces import IEventSink, NullEventSink
 from services.io_utils import atomic_write
 

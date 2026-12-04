@@ -43,8 +43,8 @@ class AssetPreviewService:
     def trace_image_api(self, node_props: Any) -> Dict[str, Any]:
         """Execute Potrace vectorization on a raster image via img_tracer_engine."""
         try:
-            from img_tracer_engine import trace_image
-            from utils import to_pyxis_num
+            from infrastructure.img_tracer_engine import trace_image
+            from domain.utils import to_pyxis_num
 
             if not isinstance(node_props, dict):
                 node_props = {}
@@ -139,7 +139,7 @@ class AssetPreviewService:
             except Exception:
                 alpha_th = 128
 
-            from img_tracer_engine import _get_or_extract_gif_frames, _is_animated_gif
+            from infrastructure.img_tracer_engine import _get_or_extract_gif_frames, _is_animated_gif
 
             total_frames = 1
             target_frame_idx = 1
@@ -227,8 +227,8 @@ class AssetPreviewService:
             if isinstance(upstream_img, dict) and str(upstream_img.get("image_path", "")).strip():
                 img_path = str(upstream_img.get("image_path", "")).strip()
                 if os.path.exists(img_path):
-                    from img_tracer_engine import _get_or_extract_gif_frames, _is_animated_gif, trace_image
-                    from utils import to_pyxis_num
+                    from infrastructure.img_tracer_engine import _get_or_extract_gif_frames, _is_animated_gif, trace_image
+                    from domain.utils import to_pyxis_num
 
                     mode = str(upstream_img.get("mode", "potrace")).strip()
                     threshold = int(float(to_pyxis_num(upstream_img.get("threshold", "128"), default=128)))
@@ -324,7 +324,7 @@ class AssetPreviewService:
             if cache_key in self._ANIMATION_PREVIEW_CACHE:
                 return self._ANIMATION_PREVIEW_CACHE[cache_key]
 
-            from nodes.tag_nodes import normalize_animation_frames, resolve_animation_frames_list
+            from domain.nodes.tag_nodes import normalize_animation_frames, resolve_animation_frames_list
 
             ctx: Dict[str, Any] = {
                 "style": {

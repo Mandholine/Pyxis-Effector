@@ -10,8 +10,8 @@ import urllib.parse
 import urllib.request
 from unittest import mock
 
-import pyxis_daemon
-from pyxis_daemon import (
+from api import ipc_server as pyxis_daemon
+from api.ipc_server import (
     PyxisDaemonServer,
     check_daemon_running,
     notify_daemon_reopen,
@@ -88,7 +88,7 @@ class DaemonIpcTests(unittest.TestCase):
             event_sink=self.sink,
             auth_token=PYXIS_CLIENT_AUTH,
         )
-        with mock.patch("pyxis_daemon.PyxisDaemonServer._monitor_aegisub_pid"):
+        with mock.patch("api.ipc_server.PyxisDaemonServer._monitor_aegisub_pid"):
             self.daemon.start(port=0)
         self.port = self.daemon.actual_port
         self.base_url = f"http://127.0.0.1:{self.port}"

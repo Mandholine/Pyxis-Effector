@@ -5,7 +5,7 @@ import os
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-from paths import PREVIEW_BASE_ASS, get_user_data_dir
+from infrastructure.paths import PREVIEW_BASE_ASS, get_user_data_dir
 from services.interfaces import IEventSink, NullEventSink
 from services.session_service import SessionService
 
@@ -39,8 +39,8 @@ class GraphService:
 
     def get_manifest(self) -> str:
         """Return the registered node manifest JSON string for the frontend palette."""
-        from decorators import get_manifest
-        import nodes_library  # noqa: F401
+        from domain.decorators import get_manifest
+        from domain import nodes_library  # noqa: F401
         return get_manifest()
 
     def validate_graph(
@@ -52,7 +52,7 @@ class GraphService:
         """Validate graph topology, node connections, and property syntax."""
         try:
             graph_data = self._normalize_graph(payload)
-            from node_validator import GraphValidator
+            from domain.node_validator import GraphValidator
 
             validator = GraphValidator(
                 graph_data,
@@ -86,8 +86,8 @@ class GraphService:
     ) -> Dict[str, Any]:
         """Calculate instantaneous workload metrics and complexity estimation."""
         try:
-            from ass_parser import ASSParser
-            from node_engine import GraphEngine
+            from domain.ass_parser import ASSParser
+            from domain.node_engine import GraphEngine
 
             graph_data = self._normalize_graph(graph_payload)
             parsed_ass = None
@@ -119,7 +119,7 @@ class GraphService:
                 )
                 est = engine.estimate_workload(dialogues, styles, allow_fallback_select_all=True)
                 try:
-                    from ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
+                    from infrastructure.ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
 
                     last_tel = GLOBAL_TELEMETRY_MANAGER.get_last_result()
                     if (
@@ -187,10 +187,10 @@ class GraphService:
                 except Exception:
                     pass
 
-            from ass_parser import ASSParser
-            from audio_engine import AudioEngine
-            from audio_preprocessor import AudioPreprocessor
-            from node_engine import GraphEngine
+            from domain.ass_parser import ASSParser
+            from infrastructure.audio_engine import AudioEngine
+            from infrastructure.audio_preprocessor import AudioPreprocessor
+            from domain.node_engine import GraphEngine
 
             parsed_ass = ASSParser.read_file(temp_ass)
             styles, dialogues, res_x, res_y, frame_duration = parsed_ass
@@ -292,6 +292,6 @@ class GraphService:
                     shared_flag.value = True
                 except Exception:
                     pass
-        from node_engine import abort_global_multiprocessing
+        from domain.node_engine import abort_global_multiprocessing
         abort_global_multiprocessing()
         return {"success": True, "cancelled": True}

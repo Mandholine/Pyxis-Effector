@@ -2,9 +2,9 @@
 
 import unittest
 
-from engine.handlers import default_node_registry
-from engine.registry import NodeHandlerRegistry, collect_node_kwargs
-from node_engine import GraphEngine
+from domain.engine.handlers import default_node_registry
+from domain.engine.registry import NodeHandlerRegistry, collect_node_kwargs
+from domain.node_engine import GraphEngine
 
 
 CANONICAL_REGISTERED_TYPES = (

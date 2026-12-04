@@ -27,7 +27,7 @@ if "webview" not in sys.modules:
         sys.modules["webview"] = types.ModuleType("webview")
 
 from api.facade import PyxisAPI
-from pyxis_daemon import PyxisDaemonServer
+from api.ipc_server import PyxisDaemonServer
 from services.config_service import _compute_next_ui_zoom, _normalize_ui_zoom
 
 

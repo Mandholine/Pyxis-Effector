@@ -5,7 +5,7 @@ import os
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from paths import DOCS_DIR, SRC_DIR
+from infrastructure.paths import DOCS_DIR, SRC_DIR
 
 
 class DocsService:

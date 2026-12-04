@@ -8,8 +8,8 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from node_engine import GraphEngine
-from string_evaluator import eval_pyxis_expr
+from domain.node_engine import GraphEngine
+from domain.string_evaluator import eval_pyxis_expr
 
 
 class TestScopedRandomIsolation(unittest.TestCase):

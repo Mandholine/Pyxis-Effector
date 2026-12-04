@@ -8,7 +8,7 @@ import time
 import traceback
 from typing import Any, Callable, Dict, Optional
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 from services.interfaces import IEventSink
 from services.io_utils import atomic_write
 from shell.event_sink import PyWebViewEventSink
@@ -36,15 +36,15 @@ class WindowManager:
         self._daemon_hide_delay = daemon_hide_delay
 
     def resolve_html_path(self) -> str:
-        """Resolve web/index.html path with cache-busting modification timestamp query parameter."""
+        """Resolve ui/index.html path with cache-busting modification timestamp query parameter."""
         try:
-            from paths import get_web_path
+            from infrastructure.paths import get_ui_path
 
-            html_path = get_web_path("index.html")
+            html_path = get_ui_path("index.html")
         except Exception:
-            html_path = os.path.join(self._script_dir, "..", "web", "index.html")
+            html_path = os.path.join(self._script_dir, "..", "ui", "index.html")
             if not os.path.exists(html_path):
-                html_path = os.path.join(self._script_dir, "web", "index.html")
+                html_path = os.path.join(self._script_dir, "ui", "index.html")
         if os.path.exists(html_path):
             return html_path + f"?v={int(os.path.getmtime(html_path))}"
         return html_path
@@ -208,7 +208,7 @@ class WindowManager:
                     api.shutdown_daemon()
                 except Exception:
                     pass
-                from node_engine import abort_global_multiprocessing
+                from domain.node_engine import abort_global_multiprocessing
 
                 abort_global_multiprocessing()
                 api._is_handling_closing = False
@@ -267,7 +267,7 @@ class WindowManager:
             self.apply_uncached_bottle_headers()
 
             if deps_checker is None:
-                from dependency_checker import ensure_dependencies as deps_checker
+                from infrastructure.dependency_checker import ensure_dependencies as deps_checker
             if not deps_checker(api._get_config_path()):
                 if hasattr(api, "release_lock"):
                     api.release_lock()
@@ -298,7 +298,7 @@ class WindowManager:
             self.attach_window_events(api, window, saved_win_state=saved_win_state)
 
             if daemon_factory is None:
-                from pyxis_daemon import PyxisDaemonServer as daemon_factory
+                from api.ipc_server import PyxisDaemonServer as daemon_factory
             daemon_server = daemon_factory(main_api=api, window=window)
             daemon_server.aegisub_pid = aegisub_pid
             daemon_server.start()

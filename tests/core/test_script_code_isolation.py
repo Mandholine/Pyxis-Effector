@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../PyxisNodes/src")))
 
-from node_engine import GraphEngine
+from domain.node_engine import GraphEngine
 
 
 class TestScriptCodeIsolation(unittest.TestCase):
@@ -291,7 +291,7 @@ class TestScriptCodeIsolation(unittest.TestCase):
 
     def test_dynamic_fx_timing_in_python_script(self):
         """Verifies fx.start_time, fx.end_time, and fx.dur update dynamically in Python Script Code."""
-        from nodes.code_nodes import code_script_master
+        from domain.nodes.code_nodes import code_script_master
 
         ctx = {
             "fx_start_time": 1000.0,
@@ -324,7 +324,7 @@ class TestScriptCodeIsolation(unittest.TestCase):
         except ImportError:
             self.skipTest("lupa is not installed")
 
-        from nodes.code_nodes import code_script_master
+        from domain.nodes.code_nodes import code_script_master
 
         ctx = {
             "fx_start_time": 1000.0,

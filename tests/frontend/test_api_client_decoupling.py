@@ -1,10 +1,10 @@
-"""Decoupling and contract verification tests for PyxisApiClient and web/index.html."""
+"""Decoupling and contract verification tests for PyxisApiClient and ui/index.html."""
 
 import re
 import unittest
 
 from api.facade import PyxisAPI
-from tests.helpers import PYXIS_ROOT, WEB_DIR
+from tests.helpers import PYXIS_ROOT, UI_DIR
 from version import PYXIS_VERSION
 
 
@@ -14,18 +14,18 @@ _QUERY_VER_RE = re.compile(r"""\?v=([0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9._-]*)?)"
 
 
 class TestApiClientDecoupling(unittest.TestCase):
-    """Ensure web frontend consumes backend solely via PyxisApiClient with synced assets."""
+    """Ensure local desktop UI consumes backend solely via PyxisApiClient with synced assets."""
 
     def test_zero_pywebview_references_outside_api_client_and_libs(self):
-        """Scan web JS/HTML/CSS files and reject any direct pywebview mention outside api_client.js."""
+        """Scan UI JS/HTML/CSS files and reject any direct pywebview mention outside api_client.js."""
         offenders = []
         allowed_files = {"api_client.js"}
         extensions = {".js", ".html", ".css"}
 
-        for path in sorted(WEB_DIR.rglob("*")):
+        for path in sorted(UI_DIR.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in extensions:
                 continue
-            rel = path.relative_to(WEB_DIR)
+            rel = path.relative_to(UI_DIR)
             if rel.parts and rel.parts[0] == "libs":
                 continue
             if rel.as_posix() in allowed_files:
@@ -44,7 +44,7 @@ class TestApiClientDecoupling(unittest.TestCase):
 
     def test_api_client_loaded_after_version_js_before_consumers(self):
         """Verify index.html loads api_client.js immediately after version.js and before UI modules."""
-        index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        index_html = (UI_DIR / "index.html").read_text(encoding="utf-8")
         scripts = [src.split("?")[0] for src in _SCRIPT_SRC_RE.findall(index_html)]
 
         self.assertIn("version.js", scripts)
@@ -80,7 +80,7 @@ class TestApiClientDecoupling(unittest.TestCase):
 
     def test_index_html_query_versions_match_backend_version(self):
         """Ensure every ?v= query string in web/index.html matches src/version.py PYXIS_VERSION."""
-        index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        index_html = (UI_DIR / "index.html").read_text(encoding="utf-8")
         matches = _QUERY_VER_RE.findall(index_html)
         self.assertGreater(len(matches), 0, "No ?v= cache-busting query strings found in index.html")
         mismatched = [ver for ver in matches if ver != PYXIS_VERSION]
@@ -92,7 +92,7 @@ class TestApiClientDecoupling(unittest.TestCase):
 
     def test_api_client_backend_methods_exist_on_pyxis_api_facade(self):
         """Verify every RPC method invoked by api_client.js resolves to a method on PyxisAPI."""
-        api_client_js = (WEB_DIR / "api_client.js").read_text(encoding="utf-8")
+        api_client_js = (UI_DIR / "api_client.js").read_text(encoding="utf-8")
         invoked_methods = sorted(set(_CALL_METHOD_RE.findall(api_client_js)))
         self.assertGreaterEqual(len(invoked_methods), 50)
 

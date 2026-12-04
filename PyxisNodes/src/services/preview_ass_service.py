@@ -9,7 +9,7 @@ import subprocess
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 from services.config_service import _to_int_or_default
 from services.graph_service import GraphService
 from services.interfaces import IEventSink, NullEventSink
@@ -259,7 +259,7 @@ class PreviewAssService:
         target_output_id: Any = None,
     ) -> Tuple[Tuple[str, ...], Tuple[Tuple[str, str, str], ...]]:
         """Return a stable signature capturing targeted Output apply_to modes for cache validation."""
-        from node_engine import normalize_apply_to
+        from domain.node_engine import normalize_apply_to
 
         window_outputs, target_ids, _all_out, _gdata = self.resolve_window_outputs(
             payload=payload, target_output_id=target_output_id
@@ -284,7 +284,7 @@ class PreviewAssService:
         if not dialogues:
             return 0, 15000, 0.0, 15.0, 15.0, 0
 
-        from node_engine import normalize_apply_to, resolve_target_dialogue_indices
+        from domain.node_engine import normalize_apply_to, resolve_target_dialogue_indices
 
         window_outputs, _tids, _all_out, _gdata = self.resolve_window_outputs(
             payload=payload, target_output_id=target_output_id
@@ -348,7 +348,7 @@ class PreviewAssService:
         self._last_preview_ass_content = None
         self._last_preview_ass_info = None
         try:
-            from ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
+            from infrastructure.ass_telemetry_engine import GLOBAL_TELEMETRY_MANAGER
 
             GLOBAL_TELEMETRY_MANAGER.clear_last_result()
         except Exception:
@@ -364,7 +364,7 @@ class PreviewAssService:
             master_path = self._master_preview_ass_path
             if not master_path:
                 try:
-                    from paths import PREVIEW_BASE_ASS
+                    from infrastructure.paths import PREVIEW_BASE_ASS
 
                     master_path = PREVIEW_BASE_ASS
                 except Exception:
@@ -406,7 +406,7 @@ class PreviewAssService:
 
             self._preview_base_hash = current_hash
             self._preview_base_stat = current_stat
-            from ass_parser import ASSParser
+            from domain.ass_parser import ASSParser
 
             parsed = ASSParser.read_file(abs_base_path)
             if not parsed:
@@ -444,7 +444,7 @@ class PreviewAssService:
             clip_duration_sec = 15.0
             clip_start_ms = 0
             if dialogues:
-                from node_engine import is_vetoed_dialogue_item
+                from domain.node_engine import is_vetoed_dialogue_item
 
                 starts: List[int] = []
                 ends: List[int] = []
@@ -652,7 +652,7 @@ class PreviewAssService:
                     shared_flag.value = True
                 except Exception:
                     pass
-        from node_engine import abort_global_multiprocessing
+        from domain.node_engine import abort_global_multiprocessing
 
         abort_global_multiprocessing()
         return {"success": True, "cancelled": True}
@@ -690,7 +690,7 @@ class PreviewAssService:
                 f"generate_preview_ass source={source} called with target_output_id: {target_output_id}, res: {res_x}x{res_y}, shift_ms: {shift_amount}"
             )
             graph_data = self._normalize_graph_fn(payload)
-            from node_engine import GraphEngine, is_comment_dialogue_item, normalize_apply_to, resolve_target_dialogue_indices
+            from domain.node_engine import GraphEngine, is_comment_dialogue_item, normalize_apply_to, resolve_target_dialogue_indices
 
             output_id_list: List[str] = []
             if isinstance(target_output_id, list):

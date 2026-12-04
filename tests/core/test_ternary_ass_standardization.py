@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../PyxisNodes/src")))
 
-from node_engine import GraphEngine, _apply_set_vars_to_context_helper
-from node_validator import GraphValidator
-from string_evaluator import (
+from domain.node_engine import GraphEngine, _apply_set_vars_to_context_helper
+from domain.node_validator import GraphValidator
+from domain.string_evaluator import (
     eval_python_expr,
     eval_pyxis_expr,
     eval_string_template,

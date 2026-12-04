@@ -16,7 +16,7 @@ from tests.helpers import (
     PYXIS_ROOT,
     SRC_DIR,
     TESTS_DIR,
-    WEB_DIR,
+    UI_DIR,
     make_minimal_ass,
     make_minimal_graph,
 )
@@ -39,7 +39,7 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         self.assertTrue(MIGRATION_ROOT.is_dir())
         self.assertTrue(PYXIS_ROOT.is_dir())
         self.assertTrue(SRC_DIR.is_dir())
-        self.assertTrue(WEB_DIR.is_dir())
+        self.assertTrue(UI_DIR.is_dir())
         self.assertTrue(TESTS_DIR.is_dir())
         self.assertTrue((MIGRATION_ROOT / "tools" / "build_release.py").is_file())
 
@@ -47,12 +47,14 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         """Ensure runner, tests, new architecture packages, api_client.js, and tools have no hardcoded local paths."""
         files_to_scan = [
             MIGRATION_ROOT / "run_tests.py",
-            WEB_DIR / "api_client.js",
-            SRC_DIR / "pyxis_daemon.py",
+            UI_DIR / "api_client.js",
+            SRC_DIR / "main.py",
+            SRC_DIR / "version.py",
         ]
         for subdir in (
             TESTS_DIR,
-            SRC_DIR / "engine",
+            SRC_DIR / "domain",
+            SRC_DIR / "infrastructure",
             SRC_DIR / "services",
             SRC_DIR / "shell",
             SRC_DIR / "api",
@@ -84,23 +86,19 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         )
 
     def test_zero_webview_or_tkinter_imports_in_services_and_domain(self):
-        """Ensure pure service, domain/engine, and contracts modules never import webview or tkinter."""
+        """Ensure pure domain, infrastructure, service, and API transport modules never import webview or tkinter."""
         forbidden_roots = {"webview", "tkinter", "_tkinter"}
         candidate_files = []
-        for folder in (SRC_DIR / "engine", SRC_DIR / "services", SRC_DIR / "nodes"):
+        for folder in (SRC_DIR / "domain", SRC_DIR / "infrastructure", SRC_DIR / "services"):
             if folder.is_dir():
                 candidate_files.extend(sorted(folder.rglob("*.py")))
-        for module_name in (
-            "node_engine.py",
-            "string_evaluator.py",
-            "node_validator.py",
-            "nodes_library.py",
-            "paths.py",
-            "version.py",
-            "pyxis_daemon.py",
-        ):
-            candidate_files.append(SRC_DIR / module_name)
-        candidate_files.append(SRC_DIR / "api" / "contracts.py")
+        candidate_files.extend(
+            [
+                SRC_DIR / "version.py",
+                SRC_DIR / "api" / "contracts.py",
+                SRC_DIR / "api" / "ipc_server.py",
+            ]
+        )
 
         offenders = []
         for file_path in candidate_files:
@@ -123,20 +121,64 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         self.assertEqual(
             offenders,
             [],
-            msg="Forbidden UI imports detected in domain/service layer:\n" + "\n".join(offenders),
+            msg="Forbidden UI imports detected in domain/infrastructure/service layer:\n" + "\n".join(offenders),
         )
 
-        daemon_text = (SRC_DIR / "pyxis_daemon.py").read_text(encoding="utf-8")
+        daemon_text = (SRC_DIR / "api" / "ipc_server.py").read_text(encoding="utf-8")
         self.assertNotIn(".evaluate_js(", daemon_text)
         self.assertNotIn("Access-Control-Allow-Origin\", \"*\"", daemon_text)
 
-    def test_zero_pywebview_mentions_outside_api_client_and_libs(self):
-        """Verify frontend decoupling: zero direct pywebview references outside web/api_client.js and web/libs/."""
+    def test_clean_architecture_dependency_rule(self):
+        """Enforce inward-only layer dependencies across domain, services, and infrastructure."""
+        layer_forbidden_imports = {
+            "domain": {"services", "api", "shell"},
+            "services": {"api", "shell"},
+            "infrastructure": {"services", "api", "shell"},
+        }
         offenders = []
-        for path in sorted(WEB_DIR.rglob("*")):
+        for layer_name, forbidden in layer_forbidden_imports.items():
+            layer_dir = SRC_DIR / layer_name
+            self.assertTrue(layer_dir.is_dir(), f"Missing architecture layer directory: src/{layer_name}")
+            for file_path in sorted(layer_dir.rglob("*.py")):
+                if "__pycache__" in file_path.parts:
+                    continue
+                tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            root_pkg = alias.name.split(".", 1)[0]
+                            if root_pkg in forbidden:
+                                rel = file_path.relative_to(MIGRATION_ROOT)
+                                offenders.append(f"{rel.as_posix()}:{node.lineno} imports forbidden '{alias.name}'")
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        root_pkg = node.module.split(".", 1)[0]
+                        if root_pkg in forbidden:
+                            rel = file_path.relative_to(MIGRATION_ROOT)
+                            offenders.append(f"{rel.as_posix()}:{node.lineno} imports forbidden '{node.module}'")
+
+        self.assertEqual(
+            offenders,
+            [],
+            msg="Clean Architecture Dependency Rule violations:\n" + "\n".join(offenders),
+        )
+
+    def test_src_root_stays_minimal(self):
+        """Ensure PyxisNodes/src root holds only the Composition Root, SSOT version, and explicit layer packages."""
+        allowed_entries = {"__init__.py", "main.py", "version.py", "domain", "services", "api", "infrastructure", "shell"}
+        actual_entries = {p.name for p in SRC_DIR.iterdir() if p.name != "__pycache__"}
+        self.assertEqual(
+            actual_entries,
+            allowed_entries,
+            msg=f"Unexpected entries in src/ root: {sorted(actual_entries - allowed_entries)}",
+        )
+
+    def test_zero_pywebview_mentions_outside_api_client_and_libs(self):
+        """Verify frontend decoupling: zero direct pywebview references outside ui/api_client.js and ui/libs/."""
+        offenders = []
+        for path in sorted(UI_DIR.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in {".js", ".html", ".css"}:
                 continue
-            rel = path.relative_to(WEB_DIR)
+            rel = path.relative_to(UI_DIR)
             if rel.parts and rel.parts[0] == "libs":
                 continue
             if rel.as_posix() == "api_client.js":
@@ -149,8 +191,8 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         self.assertEqual(offenders, [], msg="Residual pywebview references:\n" + "\n".join(offenders))
 
     def test_full_contract_reconnection_coverage(self):
-        """Ensure 100% contract coverage across PyxisAPI, web/api_client.js, contracts.py, and registry docs."""
-        api_client_source = (WEB_DIR / "api_client.js").read_text(encoding="utf-8")
+        """Ensure 100% contract coverage across PyxisAPI, ui/api_client.js, contracts.py, and registry docs."""
+        api_client_source = (UI_DIR / "api_client.js").read_text(encoding="utf-8")
         client_methods = []
         for ns_match in _CLIENT_METHOD_DEF_RE.finditer(api_client_source):
             namespace = ns_match.group(1)
@@ -178,14 +220,18 @@ class TestLayerBoundariesAndPortability(unittest.TestCase):
         import build_release  # noqa: PLC0415
 
         expected = {
-            "src/engine/__init__.py",
-            "src/engine/registry.py",
+            "src/domain/__init__.py",
+            "src/domain/engine/__init__.py",
+            "src/domain/engine/registry.py",
+            "src/infrastructure/__init__.py",
+            "src/infrastructure/paths.py",
             "src/services/__init__.py",
             "src/shell/__init__.py",
             "src/api/__init__.py",
             "src/api/contracts.py",
             "src/api/facade.py",
-            "web/api_client.js",
+            "src/api/ipc_server.py",
+            "ui/api_client.js",
         }
         declared = {p.as_posix() for p in build_release.REQUIRED_STAGE_ARTIFACTS}
         self.assertEqual(expected, declared)

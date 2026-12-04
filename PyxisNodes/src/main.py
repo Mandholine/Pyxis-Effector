@@ -31,7 +31,7 @@ from api.facade import (
     PYXIS_VERSION_STRING,
     PyxisAPI,
 )
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 from services.config_service import (
     _compute_next_ui_zoom,
     _normalize_ui_zoom,
@@ -74,7 +74,7 @@ _GLOBAL_JOB_OBJECT = _setup_windows_job_object()
 def _cleanup_at_exit():
     """At-exit handler ensuring all global multiprocessing worker pools are aborted."""
     try:
-        from node_engine import abort_global_multiprocessing
+        from domain.node_engine import abort_global_multiprocessing
 
         abort_global_multiprocessing()
     except Exception:
@@ -87,7 +87,7 @@ atexit.register(_cleanup_at_exit)
 def main():
     """Main application bootstrap entry point for Pyxis Effector."""
     try:
-        from process_utils import start_parent_watchdog
+        from infrastructure.process_utils import start_parent_watchdog
 
         start_parent_watchdog()
     except Exception:
@@ -104,7 +104,7 @@ def main():
     aegisub_version = sys.argv[5] if len(sys.argv) > 5 else "unknown"
     aegisub_pid = int(sys.argv[6]) if (len(sys.argv) > 6 and sys.argv[6].isdigit()) else None
 
-    from pyxis_daemon import check_daemon_running, notify_daemon_reopen
+    from api.ipc_server import check_daemon_running, notify_daemon_reopen
 
     daemon_info = check_daemon_running()
     if daemon_info:

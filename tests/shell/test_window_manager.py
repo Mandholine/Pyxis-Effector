@@ -101,7 +101,7 @@ class WindowManagerTests(unittest.TestCase):
             with open(cfg_path, "w", encoding="utf-8") as f:
                 json.dump({"daemon_mode": False}, f)
             with mock.patch("shell.window_manager.get_win32_window_state", return_value=None), mock.patch(
-                "node_engine.abort_global_multiprocessing"
+                "domain.node_engine.abort_global_multiprocessing"
             ) as abort_mock:
                 allow_close = handlers["closing"]()
             self.assertTrue(allow_close)

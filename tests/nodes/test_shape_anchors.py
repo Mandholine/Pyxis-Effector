@@ -8,7 +8,7 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from nodes.shape_nodes import resolve_piece_anchor
+from domain.nodes.shape_nodes import resolve_piece_anchor
 
 
 class TestPieceAnchorModes(unittest.TestCase):

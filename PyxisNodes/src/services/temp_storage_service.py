@@ -4,7 +4,7 @@ import os
 import time
 from typing import Any, Callable, Dict
 
-from paths import get_user_data_dir
+from infrastructure.paths import get_user_data_dir
 
 
 class TempStorageService:

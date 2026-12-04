@@ -11,8 +11,8 @@ SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "P
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from nodes.math_nodes import eval_math_node, KeMatrix
-from nodes.code_nodes import (
+from domain.nodes.math_nodes import eval_math_node, KeMatrix
+from domain.nodes.code_nodes import (
     _pyxis_ease_in,
     _pyxis_ease_out,
     _pyxis_ease_in_out,
@@ -26,7 +26,7 @@ from nodes.code_nodes import (
     _pyxis_triangle_wave,
     _pyxis_sawtooth_wave,
 )
-from node_engine import GraphEngine
+from domain.node_engine import GraphEngine
 
 
 class TestBasicsMathKeMath(unittest.TestCase):

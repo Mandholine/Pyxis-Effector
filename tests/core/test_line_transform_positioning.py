@@ -4,10 +4,10 @@ import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../PyxisNodes/src')))
 
-from karaskel_engine import KaraskelEngine, KaraskelLine, KaraskelMeta
-from ass_parser import KaraokeProcessor
-from models import PyxisLine, PyxisUnit
-from node_engine import GraphEngine
+from domain.karaskel_engine import KaraskelEngine, KaraskelLine, KaraskelMeta
+from domain.ass_parser import KaraokeProcessor
+from domain.models import PyxisLine, PyxisUnit
+from domain.node_engine import GraphEngine
 
 
 class TestLineTransformPositioning(unittest.TestCase):
@@ -289,7 +289,7 @@ class TestLineTransformPositioning(unittest.TestCase):
 
     def test_preserved_line_pos_does_not_override_graph_move(self):
         """Verifies that preserve_tags does not inject original line \\pos alongside a graph \\move."""
-        from node_engine import merge_ass_tags
+        from domain.node_engine import merge_ass_tags
 
         raw_dialogue = r"Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\pos(960,540)\blur1\k50}ka{\k50}ra"
         parsed = self.processor.process_line(raw_dialogue, self.styles["Default"])

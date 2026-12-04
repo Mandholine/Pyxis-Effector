@@ -235,14 +235,18 @@ def build_native_tools(bin_src: Path, bin_dst: Path, plat: str, work: Path) -> N
 
 
 REQUIRED_STAGE_ARTIFACTS = (
-    Path("src") / "engine" / "__init__.py",
-    Path("src") / "engine" / "registry.py",
+    Path("src") / "domain" / "__init__.py",
+    Path("src") / "domain" / "engine" / "__init__.py",
+    Path("src") / "domain" / "engine" / "registry.py",
+    Path("src") / "infrastructure" / "__init__.py",
+    Path("src") / "infrastructure" / "paths.py",
     Path("src") / "services" / "__init__.py",
     Path("src") / "shell" / "__init__.py",
     Path("src") / "api" / "__init__.py",
     Path("src") / "api" / "contracts.py",
     Path("src") / "api" / "facade.py",
-    Path("web") / "api_client.js",
+    Path("src") / "api" / "ipc_server.py",
+    Path("ui") / "api_client.js",
 )
 
 
