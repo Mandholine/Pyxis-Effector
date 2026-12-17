@@ -1266,8 +1266,8 @@
             } catch (e) {
                 console.warn("Pyxis: error saving to localStorage", e);
             }
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.save_code_templates) {
-                window.pywebview.api.save_code_templates(templates).catch(err => {
+            if (window.PyxisApiClient && window.PyxisApiClient.save_code_templates) {
+                window.PyxisApiClient.save_code_templates(templates).catch(err => {
                     console.warn("Pyxis: error persisting user_code_templates to disk", err);
                 });
             }
@@ -1741,8 +1741,8 @@
             window.__active_code_script_property = targetProp;
 
             refreshCodeTemplatesDropdown();
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.get_code_templates) {
-                window.pywebview.api.get_code_templates().then(saved => {
+            if (window.PyxisApiClient && window.PyxisApiClient.get_code_templates) {
+                window.PyxisApiClient.get_code_templates().then(saved => {
                     if (saved && typeof saved === "object" && Object.keys(saved).length > 0) {
                         const local = loadStoredUserTemplates();
                         __cached_user_code_templates = Object.assign({}, local, saved);
@@ -1863,8 +1863,8 @@
                 node.has_syntax_error = !check.valid;
                 node.syntax_error_msg = check.error;
 
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.validate_script_syntax === "function") {
-                    window.pywebview.api.validate_script_syntax(code, lang).then(res => {
+                if (window.PyxisApiClient && typeof window.PyxisApiClient.validate_script_syntax === "function") {
+                    window.PyxisApiClient.validate_script_syntax(code, lang).then(res => {
                         if (res && res.valid === false) {
                             node.has_syntax_error = true;
                             node.syntax_error_msg = res.error;

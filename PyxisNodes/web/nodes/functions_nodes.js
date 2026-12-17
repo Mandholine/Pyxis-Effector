@@ -699,7 +699,7 @@
             setupDynamicInlineNode(node);
 
             const scheduleSampling = (nObj, targetFrame) => {
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.sample_pixels_api !== 'function') return;
+                if (!window.PyxisApiClient || typeof window.PyxisApiClient.sample_pixels_api !== 'function') return;
                 const imgPath = String(nObj.properties ? (nObj.properties.image_path || "") : "").trim();
                 if (!imgPath) return;
                 
@@ -719,7 +719,7 @@
                 nObj._sampledPathKey = imgPath;
                 const propsCopy = Object.assign({}, nObj.properties, { preview_frame: curF });
 
-                window.pywebview.api.sample_pixels_api(propsCopy).then(res => {
+                window.PyxisApiClient.sample_pixels_api(propsCopy).then(res => {
                     nObj._isTracing = false;
                     nObj._lastSampledFrame = curF;
                     if (res) {
@@ -993,8 +993,8 @@
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     };
 
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.select_image_dialog) {
-                        window.pywebview.api.select_image_dialog().then(filePath => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.select_image_dialog) {
+                        window.PyxisApiClient.select_image_dialog().then(filePath => {
                             updateImagePath(filePath);
                         });
                         return true;
@@ -1257,8 +1257,8 @@
                             if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
                         }
                     };
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_image_file_data_url === 'function') {
-                        window.pywebview.api.get_image_file_data_url(imagePath).then(uri => {
+                    if (window.PyxisApiClient && typeof window.PyxisApiClient.get_image_file_data_url === 'function') {
+                        window.PyxisApiClient.get_image_file_data_url(imagePath).then(uri => {
                             if (uri && !this._imgLoadedPath) img.src = uri;
                         }).catch(() => {});
                     } else {
@@ -2451,7 +2451,7 @@
                     }
                 }
 
-                if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.preview_animation_api !== "function") {
+                if (!window.PyxisApiClient || typeof window.PyxisApiClient.preview_animation_api !== "function") {
                     if (!hasPlayableAnimation(selfNode)) {
                         stopPlaybackLoop(selfNode);
                     }
@@ -2469,7 +2469,7 @@
                 selfNode._pendingFrame = null;
                 selfNode._pendingRetrace = false;
 
-                window.pywebview.api.preview_animation_api(payload).then(res => {
+                window.PyxisApiClient.preview_animation_api(payload).then(res => {
                     selfNode._isTracing = false;
                     if (res) {
                         if (Array.isArray(res.frames)) {

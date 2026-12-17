@@ -3713,12 +3713,12 @@
             window.graph.setDirtyCanvas(true, true);
         }
 
-        if (persist && window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_user_config === "function") {
+        if (persist && window.PyxisApiClient && typeof window.PyxisApiClient.get_user_config === "function") {
             try {
-                const config = await window.pywebview.api.get_user_config();
+                const config = await window.PyxisApiClient.get_user_config();
                 config.language = lang;
-                if (typeof window.pywebview.api.save_user_config === "function") {
-                    await window.pywebview.api.save_user_config(config);
+                if (typeof window.PyxisApiClient.save_user_config === "function") {
+                    await window.PyxisApiClient.save_user_config(config);
                 }
             } catch (e) {
                 console.warn("Pyxis i18n: error persisting language in user_config", e);

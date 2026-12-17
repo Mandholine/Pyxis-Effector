@@ -28,11 +28,11 @@
 
     /**
      * Verifies whether the PyWebView Python API bridge is ready to receive save requests.
-     * @returns {boolean} True if window.pywebview.api.save_session is callable.
+     * @returns {boolean} True if window.PyxisApiClient.save_session is callable.
      */
     function api_ready() {
-        return window.pywebview && window.pywebview.api &&
-            typeof window.pywebview.api.save_session === "function";
+        return window.PyxisApiClient &&
+            typeof window.PyxisApiClient.save_session === "function";
     }
 
     /**
@@ -193,7 +193,7 @@
         }
 
         save_in_flight = true;
-        window.pywebview.api.save_session(current_json).then(function (saved) {
+        window.PyxisApiClient.save_session(current_json).then(function (saved) {
             if (saved === true) last_saved_json = current_json;
         }).catch(function (error) {
             console.error("Pyxis: error saving session", error);
@@ -348,6 +348,6 @@
     window.__pyxis_save_session_now = save_now;
     window.__pyxis_schedule_save = schedule_save;
 
-    window.addEventListener("pywebviewready", wait_until_ready);
+    window.addEventListener("pyxisapiready", wait_until_ready);
     wait_until_ready();
 }());

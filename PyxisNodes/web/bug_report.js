@@ -245,8 +245,8 @@
 
                 try {
                     let res = null;
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.send_bug_report === "function") {
-                        res = await window.pywebview.api.send_bug_report(payload);
+                    if (window.PyxisApiClient && typeof window.PyxisApiClient.send_bug_report === "function") {
+                        res = await window.PyxisApiClient.send_bug_report(payload);
                     } else {
                         res = { success: false, error: "Backend API not available in standalone browser" };
                     }
@@ -355,8 +355,8 @@
             }
 
             function openUrl(url) {
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.open_external_url === "function") {
-                    window.pywebview.api.open_external_url(url);
+                if (window.PyxisApiClient && typeof window.PyxisApiClient.open_external_url === "function") {
+                    window.PyxisApiClient.open_external_url(url);
                 } else {
                     window.open(url, "_blank", "noopener,noreferrer");
                 }

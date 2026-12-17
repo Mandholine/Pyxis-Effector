@@ -44,8 +44,8 @@
         window.onerror = function (msg, url, lineNo, columnNo, error) {
             const errStr = `${msg} at ${lineNo}:${columnNo}`;
             console.error("[Pyxis JS ERROR]", errStr, error);
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.log_js_error === "function") {
-                window.pywebview.api.log_js_error(errStr);
+            if (window.PyxisApiClient && typeof window.PyxisApiClient.log_js_error === "function") {
+                window.PyxisApiClient.log_js_error(errStr);
             }
             return false;
         };
@@ -54,8 +54,8 @@
             const reason = event.reason;
             const errStr = `Unhandled Promise Rejection: ${reason && reason.stack ? reason.stack : reason}`;
             console.error("[Pyxis JS PROMISE REJECTION]", errStr);
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.log_js_error === "function") {
-                window.pywebview.api.log_js_error(errStr);
+            if (window.PyxisApiClient && typeof window.PyxisApiClient.log_js_error === "function") {
+                window.PyxisApiClient.log_js_error(errStr);
             }
         });
 
@@ -228,16 +228,16 @@
             }
 
             try {
-                if (window.pywebview && window.pywebview.api && window.pywebview.api.save_template) {
-                    const meta = await window.pywebview.api.save_template(activeName, "", serialized, activeId);
+                if (window.PyxisApiClient && window.PyxisApiClient.save_template) {
+                    const meta = await window.PyxisApiClient.save_template(activeName, "", serialized, activeId);
                     window.__pyxis_active_template_id = meta.template_id;
                     window.__pyxis_active_template_name = meta.name;
                     if (meta.template_id) {
                         localStorage.setItem("pyxis_active_template_id", meta.template_id);
                         localStorage.setItem("pyxis_active_template_name", meta.name);
                         localStorage.setItem("pyxis_last_used_template_id", meta.template_id);
-                        if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_user_config === "function") {
-                            window.pywebview.api.save_user_config({
+                        if (window.PyxisApiClient && typeof window.PyxisApiClient.save_user_config === "function") {
+                            window.PyxisApiClient.save_user_config({
                                 active_template_id: meta.template_id,
                                 active_template_name: meta.name
                             });
@@ -275,7 +275,7 @@
             __pyxis_save_timer = setTimeout(async () => {
                 __pyxis_save_timer = null;
                 try {
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_session === "function") {
+                    if (window.PyxisApiClient && typeof window.PyxisApiClient.save_session === "function") {
                         if (typeof window.syncWidgetsToProperties === "function") {
                             window.syncWidgetsToProperties();
                         }
@@ -288,7 +288,7 @@
                                 serialized.extra.canvas_zoom = activeCanvas.ds.scale;
                                 serialized.extra.canvas_offset = [activeCanvas.ds.offset[0], activeCanvas.ds.offset[1]];
                             }
-                            await window.pywebview.api.save_session(serialized);
+                            await window.PyxisApiClient.save_session(serialized);
                         }
                     }
                 } catch (e) {
@@ -1826,8 +1826,8 @@
             });
 
             syncWidgetsToProperties();
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.estimate_workload_api === 'function') {
-                window.pywebview.api.estimate_workload_api(graph.serialize()).then(data => {
+            if (window.PyxisApiClient && typeof window.PyxisApiClient.estimate_workload_api === 'function') {
+                window.PyxisApiClient.estimate_workload_api(graph.serialize()).then(data => {
                     if (!data) return;
                     _lastEstimationData = data;
                     updateEstimationUI(data);
@@ -2279,16 +2279,16 @@
                 cancelRequested = true;
                 const label = document.getElementById("btn-generate-label");
                 if (label) label.innerText = window.t ? window.t("topbar.stopping") : "Stopping...";
-                if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_generation === "function") {
-                    window.pywebview.api.cancel_generation();
+                if (window.PyxisApiClient && typeof window.PyxisApiClient.cancel_generation === "function") {
+                    window.PyxisApiClient.cancel_generation();
                 }
                 return;
             }
 
             syncWidgetsToProperties();
 
-            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.validate_graph === "function") {
-                window.pywebview.api.validate_graph(graph.serialize()).then(valRes => {
+            if (window.PyxisApiClient && typeof window.PyxisApiClient.validate_graph === "function") {
+                window.PyxisApiClient.validate_graph(graph.serialize()).then(valRes => {
                     if (valRes && valRes.success && valRes.issues && valRes.issues.length > 0) {
                         showDiagnosticsModal(valRes.issues);
                     } else {
@@ -2383,8 +2383,8 @@
                 }
             }, 25);
 
-            if (window.pywebview && window.pywebview.api) {
-                window.pywebview.api.process_graph(graph.serialize()).then((res) => {
+            if (window.PyxisApiClient) {
+                window.PyxisApiClient.process_graph(graph.serialize()).then((res) => {
                     const elapsed = (performance.now() - startTime) / 1000.0;
                     if (res && res.cancelled) {
                         clearInterval(renderInterval);
@@ -2475,8 +2475,8 @@
                 }, 1500);
             } else {
                 setTimeout(() => {
-                    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.complete_and_hide === "function") {
-                        window.pywebview.api.complete_and_hide();
+                    if (window.PyxisApiClient && typeof window.PyxisApiClient.complete_and_hide === "function") {
+                        window.PyxisApiClient.complete_and_hide();
                     }
 
                     isGenerating = false;

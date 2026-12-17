@@ -255,14 +255,16 @@ class PyxisDaemonServer:
     and handles native Win32 window restoration and foreground activation.
     """
 
-    def __init__(self, main_api=None, window=None):
-        """Initialise the daemon server with references to the PyWebView API bridge and window.
+    def __init__(self, main_api=None, window=None, api_client=None):
+        """Initialise the daemon server with references to the API service, HTTP client, and window.
 
         Args:
-            main_api: PyxisMainApi instance exposing JavaScript-Python bridge endpoints.
+            main_api: PyxisAPI service instance holding session state.
             window: PyWebView Window instance hosting the LiteGraph frontend canvas.
+            api_client: Optional PyxisAPIClient instance for invoking API endpoints over HTTP.
         """
         self.main_api = main_api
+        self.api_client = api_client
         self.window = window
         self.server = None
         self.server_thread = None
@@ -411,18 +413,25 @@ class PyxisDaemonServer:
 
             if self.main_api:
                 if getattr(self.main_api, "lock_file", None) and self.main_api.lock_file != lock_file:
-                    if hasattr(self.main_api, "release_lock"):
-                        try:
+                    try:
+                        if self.api_client is not None:
+                            self.api_client.release_lock()
+                        elif hasattr(self.main_api, "release_lock"):
                             self.main_api.release_lock()
-                        except Exception:
-                            pass
+                    except Exception:
+                        pass
 
                 self.main_api.temp_ass = temp_ass or self.main_api.temp_ass
                 self.main_api.result_file = result_file or self.main_api.result_file
                 self.main_api.lock_file = lock_file or getattr(self.main_api, "lock_file", None)
                 self.main_api.session_file = session_file or self.main_api.session_file
                 self.main_api.aegisub_version = aegisub_version or self.main_api.aegisub_version
-                if hasattr(self.main_api, "invalidate_aegisub_cache"):
+                if self.api_client is not None:
+                    try:
+                        self.api_client.invalidate_aegisub_cache()
+                    except Exception:
+                        self.main_api._cached_aegisub_info = None
+                elif hasattr(self.main_api, "invalidate_aegisub_cache"):
                     self.main_api.invalidate_aegisub_cache()
                 else:
                     self.main_api._cached_aegisub_info = None
@@ -433,17 +442,26 @@ class PyxisDaemonServer:
                         ensure_dependencies(self.main_api._get_config_path(), interactive=False)
                 except Exception:
                     pass
-                if hasattr(self.main_api, "invalidate_preview_base_cache"):
+                if self.api_client is not None:
+                    try:
+                        self.api_client.invalidate_preview_base_cache()
+                    except Exception:
+                        self.main_api._cached_preview_base_info = None
+                elif hasattr(self.main_api, "invalidate_preview_base_cache"):
                     self.main_api.invalidate_preview_base_cache()
                 else:
                     self.main_api._cached_preview_base_info = None
 
             try:
                 saved_state = getattr(self.main_api, "_saved_window_state", None)
-                if not saved_state and hasattr(self.main_api, "get_user_config"):
+                if not saved_state:
                     try:
-                        cfg = self.main_api.get_user_config()
-                        saved_state = cfg.get("window_state")
+                        if self.api_client is not None:
+                            cfg = self.api_client.get_user_config()
+                            saved_state = cfg.get("window_state")
+                        elif hasattr(self.main_api, "get_user_config"):
+                            cfg = self.main_api.get_user_config()
+                            saved_state = cfg.get("window_state")
                     except Exception:
                         pass
 
@@ -670,7 +688,12 @@ class PyxisDaemonServer:
         self._is_shutting_down = True
         self.running = False
 
-        if self.main_api and hasattr(self.main_api, "release_lock"):
+        if self.api_client is not None:
+            try:
+                self.api_client.release_lock()
+            except Exception:
+                pass
+        elif self.main_api and hasattr(self.main_api, "release_lock"):
             try:
                 self.main_api.release_lock()
             except Exception:

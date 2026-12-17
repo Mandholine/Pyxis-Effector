@@ -868,9 +868,9 @@ function setupDynamicInlineNode(node) {
                                     if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("invert-cycle");
                                     if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
 
-                                    if (!this._isTracing && window.pywebview && window.pywebview.api && typeof window.pywebview.api.trace_image_api === 'function') {
+                                    if (!this._isTracing && window.PyxisApiClient && typeof window.PyxisApiClient.trace_image_api === 'function') {
                                         this._isTracing = true;
-                                        window.pywebview.api.trace_image_api(this.properties).then(res => {
+                                        window.PyxisApiClient.trace_image_api(this.properties).then(res => {
                                             this._isTracing = false;
                                             if (res && res.shape) {
                                                 this._lastTracedShape = res.shape;
@@ -1102,8 +1102,8 @@ function setupDynamicInlineNode(node) {
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     };
 
-                    if (window.pywebview && window.pywebview.api && window.pywebview.api.select_image_dialog) {
-                        window.pywebview.api.select_image_dialog().then(filePath => {
+                    if (window.PyxisApiClient && window.PyxisApiClient.select_image_dialog) {
+                        window.PyxisApiClient.select_image_dialog().then(filePath => {
                             updateImagePath(filePath);
                         });
                         return true;

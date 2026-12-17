@@ -5,6 +5,7 @@ import json
 import os
 import traceback
 import webview
+from paths import get_user_data_dir
 from infrastructure.filesystem import atomic_write as _atomic_write, to_int_or_default as _to_int_or_default
 
 

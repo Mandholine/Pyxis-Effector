@@ -54,18 +54,22 @@ class TestCleanArchitecture(unittest.TestCase):
             self.assertTrue(hasattr(domain, symbol), f"domain missing {symbol}")
 
     def test_pyxis_api_exposes_all_frontend_bridge_methods(self):
-        """Every window.pywebview.api.<method> referenced in web/*.js must exist on PyxisAPI."""
+        """Every PyxisApiClient.<method> referenced in web/*.js must exist on PyxisAPI and PyxisAPIClient."""
+        from api_client import PyxisAPIClient
+
         self.assertIs(pyxis_main.PyxisAPI, PyxisAPI)
         api_calls = set()
         for js_file in pathlib.Path(WEB_DIR).rglob("*.js"):
-            if "libs" in js_file.parts:
+            if "libs" in js_file.parts or js_file.name == "api_client.js":
                 continue
             text = js_file.read_text(encoding="utf-8", errors="ignore")
-            api_calls.update(re.findall(r"pywebview\.api\.([a-zA-Z0-9_]+)", text))
+            api_calls.update(re.findall(r"PyxisApiClient\.([a-zA-Z0-9_]+)", text))
 
         self.assertGreaterEqual(len(api_calls), 50)
-        missing = sorted(m for m in api_calls if not hasattr(PyxisAPI, m))
-        self.assertEqual(missing, [], f"PyxisAPI missing frontend bridge methods: {missing}")
+        missing_service = sorted(m for m in api_calls if not hasattr(PyxisAPI, m))
+        missing_client = sorted(m for m in api_calls if not hasattr(PyxisAPIClient, m))
+        self.assertEqual(missing_service, [], f"PyxisAPI missing frontend API methods: {missing_service}")
+        self.assertEqual(missing_client, [], f"PyxisAPIClient missing frontend API methods: {missing_client}")
 
     def test_node_handler_registry_dispatch_and_extensibility(self):
         """NodeHandlerRegistry resolves exact types, short names, suffixes, and custom handlers."""

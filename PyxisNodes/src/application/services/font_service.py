@@ -4,6 +4,7 @@
 import os
 import sys
 import traceback
+from paths import get_user_data_dir
 
 
 class FontServiceMixin:

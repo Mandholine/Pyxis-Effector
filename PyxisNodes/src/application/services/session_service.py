@@ -15,6 +15,7 @@ from infrastructure.logging_buffer import LogBufferStream as _LogBufferStream
 try:
     from version import (
         PYXIS_VERSION as PYXIS_ENGINE_VERSION,
+        PYXIS_APP_ID,
         PYXIS_CLIENT_AUTH,
         PYXIS_STAGE,
         PYXIS_FULL_VERSION,
@@ -22,6 +23,7 @@ try:
     )
 except ImportError:
     PYXIS_ENGINE_VERSION = "1.1.4"
+    PYXIS_APP_ID = "Mandholine.Pyxis.NodeEngine.1.1.4"
     PYXIS_CLIENT_AUTH = "pyxis-beta-1.1.4-client"
     PYXIS_STAGE = "Beta"
     PYXIS_FULL_VERSION = "Beta v1.1.4"

@@ -183,33 +183,32 @@ def main():
             sys.exit(0)
 
     try:
+        from urllib.parse import urlparse
+        from api import DEFAULT_API_HOST, DEFAULT_API_PORT, start_api_server
+        from api_client import PyxisAPIClient
+
         api = PyxisAPI(temp_ass, result_file, session_file, aegisub_version, lock_file=lock_file)
+
+        env_api_url = os.environ.get("PYXIS_API_URL", "").strip()
+        parsed_api = urlparse(env_api_url) if env_api_url else None
+        api_host = os.environ.get("PYXIS_API_HOST") or (parsed_api.hostname if parsed_api and parsed_api.hostname else DEFAULT_API_HOST)
+        api_port_env = os.environ.get("PYXIS_API_PORT")
+        api_port = int(api_port_env) if (api_port_env and api_port_env.isdigit()) else (parsed_api.port if parsed_api and parsed_api.port else DEFAULT_API_PORT)
+
+        flask_server = start_api_server(api, host=api_host, port=api_port, serve_web=True)
+        api_client = PyxisAPIClient(base_url=flask_server.base_url)
+        os.environ["PYXIS_API_URL"] = flask_server.base_url
 
         if sys.platform == "win32":
             os.environ["PYWEBVIEW_GUI"] = "edgechromium"
 
-        try:
-            import bottle
-
-            _orig_bottle_static_file = bottle.static_file
-
-            def _pyxis_uncached_static_file(*args, **kwargs):
-                res = _orig_bottle_static_file(*args, **kwargs)
-                if hasattr(res, "headers"):
-                    res.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-                    res.headers["Pragma"] = "no-cache"
-                    res.headers["Expires"] = "0"
-                return res
-
-            bottle.static_file = _pyxis_uncached_static_file
-        except Exception:
-            pass
-
         from dependency_checker import ensure_dependencies
 
         if not ensure_dependencies(api._get_config_path()):
-            if hasattr(api, "release_lock"):
-                api.release_lock()
+            try:
+                api_client.release_lock()
+            except Exception:
+                pass
             sys.exit(1)
 
         try:
@@ -221,8 +220,9 @@ def main():
             if not os.path.exists(html_path):
                 html_path = os.path.join(script_dir, "web", "index.html")
 
-        html_url = html_path + f"?v={int(os.path.getmtime(html_path))}" if os.path.exists(html_path) else html_path
-        initial_config = api.get_user_config()
+        cache_bust = int(os.path.getmtime(html_path)) if os.path.exists(html_path) else 0
+        html_url = f"{flask_server.base_url}/index.html?v={cache_bust}"
+        initial_config = api_client.get_user_config()
         saved_win_state = initial_config.get("window_state", {})
         init_width, init_height = 1280, 720
         if isinstance(saved_win_state, dict):
@@ -244,7 +244,6 @@ def main():
         window = webview.create_window(
             title=f"Pyxis Node Engine {PYXIS_ENGINE_VERSION}",
             url=html_url,
-            js_api=api,
             width=init_width,
             height=init_height,
             min_size=(680, 420),
@@ -304,7 +303,7 @@ def main():
         window.events.restored += on_window_restored
         window.events.resized += on_window_resized
 
-        daemon_server = PyxisDaemonServer(main_api=api, window=window)
+        daemon_server = PyxisDaemonServer(main_api=api, window=window, api_client=api_client)
         daemon_server.aegisub_pid = aegisub_pid
         daemon_server.start()
         api._daemon_server = daemon_server
@@ -316,11 +315,11 @@ def main():
 
             try:
                 try:
-                    api.cancel_generation()
+                    api_client.cancel_generation()
                 except Exception:
                     pass
                 try:
-                    api.release_lock()
+                    api_client.release_lock()
                 except Exception:
                     pass
 
@@ -363,7 +362,7 @@ def main():
                     except Exception as e:
                         print(f"[Pyxis Window State Save Error POSIX] {e}", flush=True)
 
-                config = api.get_user_config()
+                config = api_client.get_user_config()
                 if config.get("daemon_mode", True):
                     target_hwnd = found_hwnd
 
@@ -395,7 +394,7 @@ def main():
                     return False
 
                 try:
-                    api.shutdown_daemon()
+                    api_client.shutdown_daemon()
                 except Exception:
                     pass
                 from node_engine import abort_global_multiprocessing
@@ -416,7 +415,7 @@ def main():
 
         start_kwargs = {
             "debug": True,
-            "http_server": True,
+            "http_server": False,
             "storage_path": storage_path,
             "private_mode": False,
         }
@@ -434,12 +433,20 @@ def main():
             pass
     finally:
         try:
-            if "api" in locals() and hasattr(api, "release_lock"):
+            if "api_client" in locals():
+                try:
+                    api_client.release_lock()
+                except Exception:
+                    pass
+                api_client.close()
+            elif "api" in locals() and hasattr(api, "release_lock"):
                 api.release_lock()
             elif lock_file and os.path.exists(lock_file):
                 os.remove(lock_file)
         except OSError:
             pass
+        if "flask_server" in locals():
+            flask_server.stop()
 
 
 if __name__ == "__main__":

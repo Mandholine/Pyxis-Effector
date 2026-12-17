@@ -1,5 +1,8 @@
 # Pyxis Effector - Core Python Dependencies (POSIX & Windows)
 pywebview>=6.0
+flask>=3.0
+flask-cors>=4.0
+requests>=2.31
 bottle>=0.13
 numpy>=1.26
 Pillow>=10.0
