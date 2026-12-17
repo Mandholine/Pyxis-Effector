@@ -20,6 +20,9 @@ The **Loops** category contains nodes that govern the decomposition domain of di
 2. **Whitespace Handling (`blank_mode` / `noblank`):** Switchable via the adjacent header badge:
    * `no_blank` (*NO BLANK / Ignore Spaces*): Automatically skips whitespace characters, tabs, and line breaks. Iteration counters reflect visible elements only ($ci$ and $cn$).
    * `with_blanks` (*WITH BLANK / All*): Processes all characters, assigning indices and timing intervals to whitespace elements ($i$ and $n$).
+3. **Preserve and Remap Tags (`preserve_tags`):** Switchable via the interactive pill switch (*KEEP TAGS*) on the canvas body or in node properties (`true` / `false`, default: `true`):
+   * `true`: Automatically parses and preserves original `{...}` override blocks from the source dialogue line or unit, remapping static tags (colours, borders, shadows, clips, fonts) and kinetic tags (`\move`, `\t`, `\fad`, `\fade`) according to the temporal intersection between the source line timeline and the active effect duration. Any tag explicitly defined in the graph overrides the corresponding preserved tag.
+   * `false`: Disables global preservation of source tags at the `Main Loop` output.
 
 ### 1.2. Output Ports (*Outputs*)
 1. **`[1.1] Loop`:** Emits the primary execution flow signal that drives and synchronises downstream nodes for each elemental unit of the active domain.
@@ -35,7 +38,7 @@ Upon evaluating each Aegisub dialogue line, the node constructs contextual metri
   Calculates and exposes the unit's pixel Cartesian coordinates:
   `center`, `middle`, `left`, `right`, `top`, `bottom`, `width`, `height`, `x`, `y`.
 * **Timing intervals:**
-  Establishes boundaries $[t_{\text{start}}, t_{\text{end}}]$ and duration $t_{\text{dur}} = t_{\text{end}} - t_{\text{start}}$ for the active unit.
+  Establishes boundaries $[t_{\text{start}}, t_{\text{end}}]$ and duration $t_{\text{dur}} = t_{\text{end}} - t_{\text{start}}$ for the active unit. For sub-line units (`syl`, `char`, `word`), intrinsic properties (`syl.start_time`, `char.start_time`, etc.) represent immutable relative karaoke metrics (*ground truth*). When the signal reaches `System/Output`, these timestamps are projected onto the global video timeline by adding the appropriate offset ($\text{line.start\_time}$ for syllables and words; $\text{line.start\_time} + \text{syl.start\_time}$ for characters). If the user overrides `st` or `et` (via `Define Vars` or wiring into `Output`), the emitted event adopts those values sovereignly without destructively mutating the unit's relative metrics.
 * **Injected global variables:**
   `i`, `n`, `fx_i`, `fx_n`, alongside the active unit object (`syl`, `char`, `word`, or `line`).
 
@@ -51,7 +54,7 @@ Upon evaluating each Aegisub dialogue line, the node constructs contextual metri
   
   In a tag node connected to `Output (Tags)`:
   ```
-  {\pos(syl.center, syl.middle - 20)\k(syl.dur / 10)}
+  {\pos(syl.center, syl.middle - 25 * math.sin(math.pi * (syl.i - 1) / max(1, syl.n - 1)))\k(syl.dur / 10)}
   ```
   
   For a line with $N = 5$ syllables, the third syllable ($i = 3$) achieves peak displacement:
@@ -166,7 +169,7 @@ For $i = 1 \dots N$ where $N > 1$:
 
 ### 3.5. Practical Production Examples
 * **Easing Curve Scale Modulation:**
-  Routing `Data` into a quadratic deceleration formula or the `Basics/Math (Category: easing)` node to map character sequence order to non-linear typographic scaling:
+  Routing `Data` into the `t` port of `Basics/Math (sequence / ipol)` or `Functions/Interpolator` to map character sequence order to non-linear typographic scaling:
   
   ```
   [Main Loop: char] ──► Iterator (i) ──► [Module] ──► Data ──► [Tags]

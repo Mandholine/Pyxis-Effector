@@ -195,6 +195,8 @@ Representa la línea de diálogo activa y su estilo tipográfico asociado defini
 | `line.fax`, `line.fay` | `float` | Factores de deformación tipográfica por cizallamiento (*shear*) horizontal y vertical. |
 | `line.pos_x`, `line.pos_y` | `float` | Posición horizontal y vertical absoluta o sobreescrita de la línea (`\pos`). |
 | `line.org_x`, `line.org_y` | `float` | Coordenadas del punto de pivote o anclaje de rotación de la línea (`\org`). |
+| line.tags / l.tags | string | Cadena canónica resuelta de etiquetas de sobreescritura ASS preservadas de la línea con transformaciones dinámicas \t interpoladas en el instante medio de la unidad activa. |
+| `line.<prop>_org` / `l.<prop>_org` | `mixed` | Juego canónico de propiedades iniciales de la línea y sus tags ASS de cabecera (con respaldo a `styleref`, excluyendo `\k` y `\t`): `color1_org`..`color4_org`, `alpha_org`, `alpha1_org`..`alpha4_org`, `fontname_org`, `fontsize_org`, `scale_x_org`, `scale_y_org`, `spacing_org`, `bold_org`, `italic_org`, `underline_org`, `strikeout_org`, `encoding_org`, `q_org`, `align_org`, `frz_org`, `frx_org`, `fry_org`, `fax_org`, `fay_org`, `pos_org`, `org_org`, `outline_org`, `xbord_org`, `ybord_org`, `shadow_org`, `xshad_org`, `yshad_org`, `blur_org`, `be_org`, `fad_org`, `clip_org`, `iclip_org`. |
 
 #### 1.4.2. Dominio de Sílaba (`syl.`), Carácter (`char.`) y Palabra (`word.`)
 Representan las unidades atómicas silábicas, de caracteres individuales o palabras desglosadas por `Main Loop`. Cada unidad hereda automáticamente las propiedades tipográficas del estilo base de la línea contenedora o sus sobreescrituras activas:
@@ -230,6 +232,7 @@ Representan las unidades atómicas silábicas, de caracteres individuales o pala
 | `syl.pos_x`, `syl.pos_y` | `float` | Coordenada de renderizado o anclaje calculada para la sílaba (`\pos`). |
 | `syl.org_x`, `syl.org_y` | `float` | Origen o centro de rotación calculado para la sílaba (`\org`). |
 | `syl.actor`, `syl.style`, `syl.layer`, `syl.effect` | `str`/`int` | Metadatos heredados de la línea contenedora. |
+| syl.tags / word.tags / char.tags | string | Cadena canónica resuelta de etiquetas de sobreescritura ASS preservadas del elemento activo con remapeo temporal y transformaciones dinámicas \t interpoladas. |
 | `char.dur` / `char.duration` | `int` | Duración calculada del carácter ($ms$). |
 | `char.start_time`, `char.end_time` | `int` | Tiempos de inicio y fin relativos a su **sílaba contenedora** ($ms$). |
 | `char.mid_time` | `float` | Instante medio del carácter relativo a su sílaba: $t_{\text{start}} + \frac{t_{\text{dur}}}{2}$. |
@@ -354,21 +357,20 @@ Permiten calcular retardos y fases de animación secuenciales directamente desde
 | `time.loop_2` | `int` | Temporización para bucles cíclicos continuos en la fase de salida. |
 
 #### 1.4.9. Presets de la Biblioteca de Formas Vectoriales (`shape.*`)
-El espacio de nombres `shape` contiene los trazados vectoriales estándar de Pyxis en formato ASSdraw (`m ... l ... b ...`), accesibles directamente para clips, transformaciones o expresiones en código:
+El espacio de nombres `shape` (`ShapePresetsNamespace`) expone los 80 trazados vectoriales canónicos de `Shape/Library` en formato ASSdraw (`m ... l ... b ...`). Todos los identificadores se escriben en **minúsculas y sin guiones bajos**, accesibles directamente en `Define Vars` y expresiones de cadena (`shape.<nombre>`), o mediante `fx.shape.<nombre>` y `resolve_shape("shape.<nombre>")` en `Script Code`:
 
-| Preset | Identificador Canónico | Geometría Emitida |
-| :--- | :--- | :--- |
-| **Círculo** | `shape.circle` | Círculo Bézier perfecto normalizado centrado en $(0, 0)$. |
-| **Cuadrado** | `shape.square` | Cuadrado equilátero centrado en $(0, 0)$. |
-| **Rectángulo** | `shape.rect` / `shape.rectangle` | Rectángulo paramétrico centrado en $(0, 0)$. |
-| **Triángulo** | `shape.triangle` | Triángulo equilátero con vértice superior en $(0, 0)$. |
-| **Rombo** | `shape.diamond` / `shape.rhombus` | Rombo geométrico en diamante centrado en $(0, 0)$. |
-| **Esquinas Redondeadas** | `shape.rounded_corners` | Rectángulo con fileteado y curvatura Bézier en las 4 esquinas. |
-| **Polígonos Regulares** | `shape.pentagon`, `shape.hexagon`, `shape.octagon` | Polígonos regulares equiláteros de 5, 6 y 8 lados. |
-| **Estrella** | `shape.star` | Estrella simétrica de 5 puntas. |
-| **Corazón** | `shape.heart` | Trazado vectorial de corazón bicúbico centrado. |
-| **Sakura** | `shape.sakura` | Pétalo estilizado de flor de cerezo japonés. |
-| **Símbolos y Clima** | `shape.cross`, `shape.cloud`, `shape.sun`, `shape.moon`, `shape.flower` | Iconografía vectorial clásica para efectos de partículas. |
+| Familia | Identificadores Canónicos (`shape.<nombre>`) | Cantidad |
+| :--- | :--- | :---: |
+| **Formas Básicas (`Shapes`)** | `shape.circle`, `shape.triangle`, `shape.rectangle`, `shape.circangle`, `shape.pixel`, `shape.pentagon`, `shape.hexagon`, `shape.octagon`, `shape.diamond` | 9 |
+| **Corazones (`Hearts`)** | `shape.heart`, `shape.heart2t`, `shape.heartb` | 3 |
+| **Destellos (`Shines`)** | `shape.shine1t`, `shape.shine2t`, `shape.shine3t`, `shape.shine4t` | 4 |
+| **Especiales (`Specials`)** | `shape.clover`, `shape.feather`, `shape.feather2`, `shape.gear`, `shape.bubble` | 5 |
+| **Notas Musicales (`Music`)** | `shape.note1t`, `shape.note2t`, `shape.note3t`, `shape.note4t` | 4 |
+| **Estrellas (`Stars`)** | `shape.star`, `shape.star1t` a `shape.star10t` | 11 |
+| **Sakura (`Sakura`)** | `shape.sakura`, `shape.sakura1t` a `shape.sakura7t` | 8 |
+| **Nieve (`Snow`)** | `shape.snowflake1t`, `shape.snowflake2t`, `shape.snowflake3t` | 3 |
+| **Flores (`Flowers`)** | `shape.flower1t` a `shape.flower29t` | 29 |
+| **Geometría (`Geometry`)** | `shape.crystal17`, `shape.geometric10`, `shape.diagonal13r`, `shape.diagonal13l` | 4 |
 
 #### 1.4.10. Metadatos del Proyecto (`meta.`) y Formas del Contexto
 | Variable | Tipo | Descripción |
@@ -460,11 +462,11 @@ Extracción de coordenadas métricas del glifo y duración nativa para posiciona
 
 * **Plantilla en `Dynamic Format`:**
   ```text
-  {\an5\pos(%s, %s)\t(0, %s, \fscx125\fscy125\1c&H00FFFF&)\t(%s, %s, \fscx100\fscy100\1c&HFFFFFF&)}
+  {\an5\pos(%s, %s)\t(0, %s, \fscx125\fscy125\1c&H00FFFF&)}
   ```
 * **Línea ASS compilada resultante:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an5\pos(412.5, 680.0)\t(0, 320, \fscx125\fscy125\1c&H00FFFF&)\t(320, 320, \fscx100\fscy100\1c&HFFFFFF&)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an5\pos(412.5, 680.0)\t(0, 320, \fscx125\fscy125\1c&H00FFFF&)}Ka
   ```
 
 ---
@@ -485,15 +487,17 @@ Extracción de coordenadas métricas del glifo y duración nativa para posiciona
 
 ### 2.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
 1. **`In` (`in_val`):** Entrada de paso (*pass-through*). Puede recibir cualquier tipo de dato (cadenas de tags ASS, geometrías vectoriales, números o cadenas de texto). Si no está conectado, emite el contenido declarado o una cadena vacía.
-2. **`Vars` (`variables`):** Bloque de texto multilínea con declaraciones de variables en formato `clave = expresión`.
-   * **Tipificación Canónica:** **Tipo A (Fórmula Matemática / Expresión Evaluada)**. Evaluado secuencialmente línea a línea en el entorno del evaluador de expresiones matemáticas.
-   * **Sintaxis de Declaración:**
+2. **`Vars` (`variables`):** Bloque de texto multilínea con declaraciones de variables en formato `clave = expresión` (separadas por salto de línea o `;` fuera de comillas).
+   * **Tipificación Canónica:** **Tipo A Extendida (Expresión Evaluada Python / Ternarias con Comillas)**. Evaluado secuencialmente mediante `eval_pyxis_expr`: toda cadena de texto o tag ASS asignada en `Define Vars` debe escribirse obligatoriamente entre comillas (`"..."` o `'...'`).
+   * **Sintaxis de Declaración (Fórmulas, Cadenas y Ternarias ASS Entrecomilladas):**
+     Las barras invertidas de los tags ASS dentro de comillas (`"\t(0, 500, \fry360)"`, `"\4a255"`) se preservan automáticamente de forma literal (sin necesidad de escribir `r"..."` ni doble barra `\\t`):
      ```python
      radio = 50 + (syl.i * 10)
      angulo = (j / maxj) * 360
      pos_x = syl.x + math.cos(math.radians(angulo)) * radio
      pos_y = syl.y + math.sin(math.radians(angulo)) * radio
      color_actual = "&H00FFFF&"
+     anim = ("\t(0, 500, \fry360)" if l.i == 2 else "")
      ```
 
 ---
@@ -506,6 +510,26 @@ Todas las variables asignadas en `Vars` quedan registradas inmediatamente en el 
 * Nodos `Variables/Get Var`.
 * Nodos `Basics/Dynamic Format` o `Basics/Math`.
 * Expresiones entre paréntesis `\tag(variable)` en cadenas de texto y plantillas de tags ASS.
+
+#### Sobrescritura de Variables del Sistema y Jerarquía de Precedencia (4 Niveles):
+Además de definir variables de usuario arbitrarias, `Variables/Define Vars` puede sobrescribir de forma controlada propiedades mutables del cuadro de efecto activo (`fx`), las cuales se sincronizan automáticamente entre todos sus alias:
+* **Tiempos y Duración:** `st`, `start_time`, `fx.st`, `fx.start_time`, `et`, `end_time`, `fx.et`, `fx.end_time` y `dur` (`duration`, `fx.dur`). Al modificar `st` y/o `et`, `dur` se recalcula automáticamente como $\max(0, \text{et} - \text{st})$; si se modifica `dur` sin alterar `et`, el motor deduce automáticamente $\text{et} = \text{st} + \text{dur}$.
+* **Alineación ASS:** `align`, `an`, `fx.align` (valores enteros del `1` al `9` según la disposición del teclado numérico). Nota: `origin_align` es una propiedad independiente de anclaje geométrico que se establece exclusivamente desde la cruceta del nodo `System/Output` y no puede sobrescribirse desde `Define Vars`.
+* **Capa de Subtítulo:** `layer`, `fx.layer` (entero de capa ASS).
+* **Posición y Punto de Origen:** `fx.pos_x` (`pos_x`, `fx.x`), `fx.pos_y` (`pos_y`, `fx.y`), `fx.org_x` (`org_x`) y `fx.org_y` (`org_y`).
+
+Para garantizar un comportamiento determinista al combinar múltiples fuentes de datos en el grafo, Pyxis aplica la siguiente **jerarquía de precedencia de 4 niveles** (de menor a mayor prioridad):
+
+$$\text{1. Línea / Unidad Original} \quad < \quad \text{2. Define Vars} \quad < \quad \text{3. Return (y puertos explícitos de Output)} \quad < \quad \text{4. Tags}$$
+
+1. **Nivel 1 (Línea / Unidad Original):** Valores base heredados del evento ASS o de la unidad activa (`syl`, `char`, `word`, `line`).
+2. **Nivel 2 (`Variables/Define Vars`):** Sobrescribe los valores base de la unidad original para tiempos (`st`, `et`, `dur`), alineación (`align`), capa (`layer`), posición (`fx.pos`) y origen (`fx.org`).
+3. **Nivel 3 (`Return` y puertos explícitos de `System/Output`):** Las propiedades devueltas por generadores o scripts conectados al puerto `Return` (como `Shape/Slicer`, `Functions/Particles`, `Code/Script`) y las conexiones directas a los puertos explícitos de `System/Output` (`Start`, `End`, `Layer`) tienen prioridad sobre `Define Vars`.
+4. **Nivel 4 (`Tags`):** Las etiquetas de sobrecarga ASS conectadas al puerto `Tags` o incrustadas manualmente en el texto final (`\pos`, `\move`, `\org`, `\an`) poseen la prioridad máxima absoluta en el evento renderizado.
+
+> [!IMPORTANT]
+> **Variables Reservadas del Sistema (Protegidas contra Sobrescritura):**
+> Los metadatos estructurales de la línea y del enrutador de colas están estrictamente protegidos. Los identificadores `effect`, `actor`, `margins` (`margin_l`, `margin_r`, `margin_v`), `queueid` (`queue_id`) y `queueorder` (`queue_order`) —tanto de forma directa como bajo los prefijos `line.*`, `l.*` o `fx.*`— son de **solo lectura** en `Define Vars`. Cualquier intento de asignación sobre ellos es bloqueado silenciosamente en tiempo de ejecución y señalado como advertencia por el validador pre-generación (Linter).
 
 > [!NOTE]
 > **Re-evaluación Automática con Iteradores de Retorno (*Return Iterators*):**
@@ -555,7 +579,7 @@ Definición de traslación orbital sinusoidal y rotación angular por pieza de `
   ```
 * **Línea ASS compilada resultante:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\pos(425.2, 672.8)\frz(45.0)\t(0, 320, \alpha&HFF&)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\pos(425.2, 672.8)\frz(22.5)\t(0, 320, \alpha&HFF&)}Ka
   ```
 
 ---
@@ -712,7 +736,9 @@ Acumulador cinemático horizontal entre sílabas en una línea para recrear espa
   ```
 * **Línea ASS compilada resultante:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(384.0, 680.0)\t(0, 180, \fscx115\fscy115\t(180, 320, \fscx100\fscy100))}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(384.0, 680.0)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(424.0, 680.0)}ra
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(462.5, 680.0)}o
   ```
 
 ---
@@ -722,7 +748,7 @@ Acumulador cinemático horizontal entre sílabas en una línea para recrear espa
 | Nodo | Modo Operativo | Ámbito de Vida (*Scope*) | Complejidad | Comportamiento ante Clave Ausente | Tipificación de Propiedades | Caso de Uso Primario |
 | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
 | **`Sys Var`** | Consulta de entorno | Solo lectura (Nativo ASS) | $\mathcal{O}(1)$ | Emite cadena vacía `""` | Tipo C (`var_name`) | Extracción de métricas de sílaba, línea, resolución y tiempos. |
-| **`Define Vars`** | Inyección local | Ciclo / Iteración actual | $\mathcal{O}(K)$ | Asigna `val_expr` literal si falla | Tipo A (`variables`) | Declaración de variables intermedias y expresiones matemáticas. |
+| **`Define Vars`** | Inyección local | Ciclo / Iteración actual | $\mathcal{O}(K)$ | Emite cadena vacía `""` si falla | Tipo A (`variables`) | Declaración de variables intermedias, cadenas entrecomilladas y expresiones matemáticas. |
 | **`Get Var`** | Lectura dinámica | Contexto activo | $\mathcal{O}(1)$ | Emite cadena vacía `""` | Tipo C (`var_name`) | Lectura rápida desacoplada de variables y contadores `j`. |
 | **`Memory`** | Escritura / Lectura | Persistente (Toda la sesión) | $\mathcal{O}(1)$ | Emite valor `default` configurado | Tipo C (`key`), Tipo A/C (`value`) | Acumuladores físicos, cinemática iterativa y conservación de estado. |
 
@@ -742,7 +768,7 @@ Toda propiedad de tipo cadena en Pyxis se clasifica estrictamente en una de tres
 * **Comportamiento en Linter:** Analizadas estáticamente mediante `ast.parse(mode="eval")`. El validador comprueba que los identificadores utilizados pertenezcan al conjunto de variables globales conocidas o hayan sido definidos previamente en el grafo, advirtiendo sobre variables no declaradas o sintaxis rota.
 * **Propiedades Representativas:**
   * `Variables/Define Vars`: propiedad `variables` (`Vars`).
-  * `Basics/Math`: entradas y campos numéricos `A`, `B`.
+  * `Basics/Math`: entradas y campos numéricos dinámicos (`decimal`, `min_val`, `max_val`, `step`, `angle`, `radius`, `accel`, etc.).
   * `Functions/Conditioner`: campo `condition`.
   * `Basics/Only`: campo `condition`.
   * `Shape/Filter`: campos `expr_x`, `expr_y`.
@@ -792,8 +818,8 @@ Cuando el grafo contiene múltiples nodos `System/Output`, cada cola de renderiz
 
 ### 7.3. Directrices para Prevenir Colisiones de Nombres
 
-1. **No sobreescribir identificadores reservados:** Evitar asignar nombres como `x`, `y`, `i`, `n`, `dur`, `st`, `et` en `Define Vars` a menos que se desee explícitamente mutar la cinemática del glifo mediante los propagadores nativos del motor (`_apply_fx_setting`).
-2. **Uso de prefijos contextuales:** En efectos complejos con múltiples cálculos intermedios, emplear prefijos claros (ej. `orb_rad`, `p_vel_x`, `wave_phase`) para evitar colisiones con variables globales y facilitar la depuración visual.
+1. **Distinguir entre propiedades mutables del efecto y variables reservadas del sistema:** Asignar a `st`, `et`, `start_time`, `end_time`, `dur`, `align` (`an`, `fx.align`), `layer` (`fx.layer`), `fx.pos_x`, `fx.pos_y`, `fx.org_x` o `fx.org_y` en `Define Vars` muta intencionadamente la ventana temporal, alineación, capa o cinemática de la unidad activa siguiendo la jerarquía `Línea Original < Define Vars < Return / Puertos de Output < Tags`. Por el contrario, `effect`, `actor`, `margins` (`margin_l`, `margin_r`, `margin_v`), `queueid` (`queue_id`) y `queueorder` (`queue_order`) son variables reservadas del sistema y no pueden sobrescribirse desde `Define Vars`.
+2. **Uso de prefijos contextuales:** En efectos complejos con múltiples cálculos intermedios, emplear prefijos claros (ej. `orb_rad`, `p_vel_x`, `wave_phase`) para evitar colisiones involuntarias con variables globales y facilitar la depuración visual.
 3. **Restauración de contadores al anidar generadores:** Al combinar un bucle `Loops/MaxLoop` (`j`) con un generador de retorno como `Shape/Slicer` (`s_i`), no redefinir `j` dentro de `Define Vars`. Leer `j` mediante `Variables/Get Var` o referenciarlo directamente en expresiones.
 
 ---

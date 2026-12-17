@@ -56,8 +56,8 @@ Pyxis Effector procesa las pistas sonoras mediante un pipeline de búferes conti
 1. **`rms` (`RMS` / `Volumen General`):** Evalúa la potencia energética cuadrática media global en toda la banda audible. Adecuado para pulsaciones de escala, resplandor y volumen general.
 2. **`peak` (`Peak` / `Amplitud Pico`):** Detecta la amplitud máxima absoluta instantánea. Indicado para transitorios secos de percusión, redoblantes y golpes de batería.
 3. **`bass` (`Bass` / `Graves 20-250 Hz`):** Filtra la energía en el rango de subgraves y bombos ($20\text{ Hz} \dots 250\text{ Hz}$).
-4. **`mids` (`Mids` / `Medios 250-4000 Hz`):** Aísla el espectro vocal principal, sintetizadores e instrumentos melódicos ($250\text{ Hz} \dots 4000\text{ Hz}$).
-5. **`highs` (`Highs` / `Agudos 4-16 kHz`):** Detecta platillos, sibilancias y transitorios de alta frecuencia ($4000\text{ Hz} \dots 16000\text{ Hz}$).
+4. **`mids` (`Mids` / `Medios 250-4000 Hz`):** Aísla el espectro vocal principal, metales, sintetizadores e instrumentos melódicos ($250\text{ Hz} \dots 4000\text{ Hz}$).
+5. **`highs` (`Highs` / `Agudos 4-16 kHz`):** Detecta platillos, charles (*hi-hats*), sibilancias y transitorios de alta frecuencia ($4000\text{ Hz} \dots 16000\text{ Hz}$).
 6. **`custom` (`Custom` / `Banda Personalizada`):** Habilita los controles de corte `Min Hz` y `Max Hz` para aislar frecuencias armónicas específicas.
 
 ---
@@ -190,8 +190,12 @@ Modulación simultánea de escala vertical `\fscy` con los graves (`bass`) y res
    * **Tipificación Canónica:** **Tipo A (Expresión evaluada)**.
 8. **`Min Hz` / `Max Hz` (`min_hz`, `max_hz`):** Rango de frecuencia para análisis FFT en modos `fftbars` y `radial` ($20\text{ Hz} \dots 16000\text{ Hz}$).
    * **Tipificación Canónica:** **Tipo A (Expresión evaluada)**.
-9. **`Start Time` / `End Time` (`start_time`, `end_time`):** Ventana temporal de extracción de muestras en milisegundos.
+9. **`Smoothing` (`smoothing`):** Factor de suavizado exponencial entre muestras adyacentes ($0.0 \dots 0.95$, Defecto: `0.2`), atenuando saltos bruscos de amplitud o espectro.
    * **Tipificación Canónica:** **Tipo A (Expresión evaluada)**.
+10. **`Start Time` / `End Time` (`start_time`, `end_time`):** Ventana temporal de extracción de muestras en milisegundos.
+   * **Tipificación Canónica:** **Tipo A (Expresión evaluada)**.
+11. **`Anchor` (`anchor`):** Punto de anclaje espacial aplicado a `Shape Out`, `X Array` e `Y Array` sobre la caja $(W, H)$: `"center"` (centrado en $(0, 0)$, defecto), `"origin"` (esquina superior izquierda en $(0, 0)$), `"relative"` (conserva coordenadas locales) y `"absolute"` (desplazado a la posición de la línea o sílaba en pantalla).
+   * **Tipificación Canónica:** **Tipo C (Enum de anclaje)**.
 
 ---
 

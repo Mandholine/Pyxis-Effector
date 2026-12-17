@@ -16,7 +16,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 # For any question you can visit: https://discord.gg/fsxRESeQZN
 
-"""Pyxis Effector Daemon — Lanzador Puente Raíz hacia src/pyxis_daemon.py."""
+"""Pyxis Effector Daemon — Root compatibility launcher forwarding to src/api/ipc_server.py."""
 
 import importlib.util
 import os
@@ -27,12 +27,12 @@ _SRC = os.path.join(_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-_src_daemon_path = os.path.join(_SRC, "pyxis_daemon.py")
+_src_daemon_path = os.path.join(_SRC, "api", "ipc_server.py")
 if os.path.exists(_src_daemon_path):
-    spec = importlib.util.spec_from_file_location("pyxis_src_daemon", _src_daemon_path)
+    spec = importlib.util.spec_from_file_location("api.ipc_server", _src_daemon_path)
     if spec and spec.loader:
         _mod = importlib.util.module_from_spec(spec)
-        sys.modules["pyxis_daemon"] = _mod
+        sys.modules["api.ipc_server"] = _mod
         spec.loader.exec_module(_mod)
         globals().update({k: v for k, v in _mod.__dict__.items() if not k.startswith("__")})
 

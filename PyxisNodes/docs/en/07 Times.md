@@ -86,7 +86,7 @@ $$\text{\textbackslash t}(T_{\text{local\_1}}, T_{\text{local\_2}}, [a,] \text{\
   Supplying `Tags` in `System/Output` with base style `{\an5\pos(syl.center, syl.middle)\fscx0\fscy0\alpha&HFF&}`:
   The node emits:
   ```
-  {\an5\pos(syl.center, syl.middle)\fscx0\fscy0\alpha&HFF&\t(0, syl.syl_start, 0.8, \fscx100\fscy100\alpha&H00&)}
+  {\an5\pos(320, 240)\fscx0\fscy0\alpha&HFF&\t(0, 180, 0.8, \fscx100\fscy100\alpha&H00&)}
   ```
   The syllable smoothly transitions over the lead-in window (*start2syl*) with a decelerating easing curve (*ease-out*, `accel=0.8`).
 
@@ -469,9 +469,8 @@ $$T_{\text{out}} = T_{\text{base}} + \text{offset}$$
   [Loops/MaxLoop X: cols=4] ──► j
        └──► [Loops/MaxLoop Y: rows=3] ──► J
                  │
-  [Time/Loop 1: leadin, delay=30] ──► Data ──► In 1 ──► [Basics/Math: add]
-  [Time/Loop 2: leadin, delay=60] ──► Data ──► In 2 ─────────┘   │
-                                                                 └──► Offset In (ms) ──► [Time/Retime: syl]
+  [Time/Loop 1: leadin, delay=30] ──► Data ──► Start Time ──► [Time/Retime: syl]
+  [Time/Loop 2: leadin, delay=60] ──► Data ──► Offset In (ms) ──┘
   ```
 
   Summing the delays produces a diagonal wavefront sweep ($30 \cdot (j-1) + 60 \cdot (J-1)$ ms), triggering each cell in 2D space sequentially.
@@ -500,16 +499,16 @@ $$T_{\text{ms}} = (3600 \cdot H + 60 \cdot M + S) \cdot 1000 + CS \cdot 10$$
 $$\text{"0:01:23.45"} \implies (0 + 60 + 23) \cdot 1000 + 45 \cdot 10 = 83000 + 450 = 83450\text{ ms}$$
 
 ### 9.4. Synergies and Practical Workflow Examples
-* **Direct Timecode Arithmetic:** Enables decoding raw dialogue header timestamps to perform calculations with `Basics/Math` or `Time/Offset` before re-encoding via `Time/Format ASS Time` or injecting into `System/Output`.
+* **Direct Timecode Arithmetic:** Enables decoding raw dialogue header timestamps to apply shifts with `Time/Offset` or numeric expressions before re-encoding via `Time/Format ASS Time` or injecting into `System/Output`.
 
 ### 9.5. Practical Production Example
 * **Timestamp Decoding and Algebraic Shift:**
   Parsing a static timecode to advance it algebraically by 500 ms:
 
   ```
-  [Time/Parse ASS Time: ass_time="0:01:15.50"] ──► Time (ms) ──► In 1 ──► [Basics/Math: add, in2=500]
-                                                                                └──► In 1 ──► [Time/Format ASS Time]
-                                                                                                    └──► ASS Time ──► "0:01:16.00"
+  [Time/Parse ASS Time: ass_time="0:01:15.50"] ──► Time (ms) ──► Base Time ──► [Time/Offset: offset=500]
+                                                                                     └──► Time (ms) ──► [Time/Format ASS Time]
+                                                                                                             └──► ASS Time ──► "0:01:16.00"
   ```
   The decoded value (75500 ms) increments to 76000 ms and is re-encoded into standard ASS format with zero precision loss.
 
@@ -722,12 +721,12 @@ t=0 ms                                                  t=D ms
   ```
   [Time/Ipol: dur_ms=600, points="0, 30, 100", accel=1.5] ──► Data
   ```
-  The node outputs sub-intervals: `[0.0, 98.6], [98.6, 600.0]`.
+  The node outputs sub-intervals: `[0.0, 212.1], [212.1, 600.0]`.
   In the ASS override block:
   ```
-  {\t(0, 99, \fscx140\fscy140)\t(99, 600, 0.8, \fscx100\fscy100)}
+  {\t(0, 212, \fscx140\fscy140)\t(212, 600, 0.8, \fscx100\fscy100)}
   ```
-  The glyph surges quickly to 140% over the first 99 ms (impact phase) and relaxes back to 100% across the remaining 501 ms with a smooth decelerating easing curve.
+  The glyph surges quickly to 140% over the first 212 ms (impact phase) and relaxes back to 100% across the remaining 388 ms with a smooth decelerating easing curve.
 
 ---
 

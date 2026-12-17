@@ -54,9 +54,9 @@ El procesamiento de un efecto en Pyxis sigue un flujo jerárquico de descomposic
 
 ### Fase 1: Selección y Análisis de Entrada
 El motor lee las líneas del archivo ASS cargadas en Aegisub según el ámbito configurado en `Output` (`apply_to`):
-* `Sel. Lines`: Exclusivamente las líneas seleccionadas en la grilla de Aegisub.
-* `Style Lines`: Todas las líneas que coincidan con el estilo de la selección.
-* `All Lines`: La totalidad de las líneas de diálogo del archivo.
+* `Sel. Lines`: Exclusivamente las líneas válidas seleccionadas en la grilla de Aegisub (o únicamente la primera línea de diálogo válida si no hay selección, excluyendo `Comment:`, `pyxis_fx` y líneas con `Text` ASS vacío o sin contenido visible fuera de `{...}`, preservando dibujos `\p1`).
+* `Style Lines`: Todas las líneas de diálogo válidas que coincidan únicamente con el primer estilo (en orden de aparición) presente en la selección válida.
+* `All Lines`: La totalidad de las líneas de diálogo válidas (no comentadas, sin `pyxis_fx` y con contenido visible o dibujo `\p1`) del archivo, ignorando la selección activa.
 
 Cada línea es analizada por el motor sintáctico y descompuesta en sus métricas espaciales tipográficas y marcas de tiempo de karaoke (`\k`, `\kf`, `\ko`).
 
@@ -68,6 +68,16 @@ El nodo `Main Loop` establece la unidad base de iteración (`iterator`):
 * **`line`:** Itera una única vez por cada línea de diálogo completa.
 
 La propiedad `blank_mode` (`no_blank` / `with_blanks`) controla si los espacios en blanco se omiten del ciclo o se procesan como elementos con ancho pero sin glifo visible.
+
+#### Resolución de Tiempos Absolutos por Defecto
+Cada iteración del dominio base calcula automáticamente las marcas temporales proyectadas en la línea de tiempo del vídeo. Cuando el nodo terminal `Output` no recibe conexiones en sus puertos `Start Time` y `End Time` (y no existe una sobreescritura explícita de `st` o `et`), la línea de diálogo ASS emitida asume las siguientes fronteras temporales por defecto:
+
+| Dominio (`iterator`) | Tiempo de Inicio del Evento ($t_{\text{start}}$) | Tiempo de Fin del Evento ($t_{\text{end}}$) | Duración Neta ($t_{\text{dur}}$) |
+| :--- | :--- | :--- | :--- |
+| **`line`** | $\text{line.start\_time}$ | $\text{line.end\_time}$ | $\text{line.dur}$ |
+| **`syl`** | $\text{line.start\_time} + \text{syl.start\_time}$ | $\text{line.start\_time} + \text{syl.end\_time}$ | $\text{syl.dur}$ |
+| **`char`** | $\text{line.start\_time} + \text{syl.start\_time} + \text{char.start\_time}$ | $\text{line.start\_time} + \text{syl.start\_time} + \text{char.end\_time}$ | $\text{char.dur}$ |
+| **`word`** | $\text{line.start\_time} + \text{word.start\_time}$ | $\text{line.start\_time} + \text{word.end\_time}$ | $\text{word.dur}$ |
 
 ### Fase 3: Multiplicación de Sub-bucles (`MaxLoop`) y Anidamiento Topológico de Generadores
 Para generar efectos volumétricos (estelas cinemáticas, enjambres de partículas, réplicas con retardo o animaciones fotograma a fotograma *FBF*), el flujo pasa por uno o varios nodos `MaxLoop`. Este nodo multiplica la unidad actual por $N$ sub-iteraciones, inyectando un contador local (por defecto `j` de $1 \dots N$) y subdividiendo los intervalos de tiempo.
@@ -81,6 +91,12 @@ Los nodos de datos conectados computan las posiciones `\pos`, deformaciones morf
 
 ### Fase 5: Ensamblado, Aislamiento y Emisión (`Output`)
 El nodo terminal `Output` recopila los flujos procesados, consolida los bloques de etiquetas del puerto `Tags` y los dibujos/textos del puerto `Return`, resuelve colisiones sintácticas entre tags, aplica las capas de renderizado (`Layer`) y emite las nuevas líneas de subtítulo generadas directamente hacia el documento de Aegisub.
+
+#### Principio de Sobrescritura Soberana Global e Invarianza de Métricas
+Cuando el usuario define explícitamente `st` o `et` mediante nodos de variables (`Define Vars`) o conecta los puertos de entrada `Start Time` / `End Time` en `Output`:
+1. **Soberanía Temporal:** Los valores sobreescritos dictan directamente la ventana de vida del evento ASS generado en la línea de tiempo global del vídeo ($t_{\text{start}}$ y $t_{\text{end}}$ de la línea).
+2. **Invarianza de Métricas Relativas (*Ground Truth*):** Las propiedades intrínsecas de las unidades activas (`syl.start_time`, `syl.dur`, `char.start_time`, `char.dur`, `word.start_time`, etc.) permanecen **100% inalteradas e invariantes**. No se suman ni se concatenan indebidamente a las marcas sobreescritas por el usuario.
+3. **Casos de Uso Avanzado:** Permite generar formas, partículas o trazados asociados a cada sílaba o carácter (`Main Loop: syl` o `Main Loop: char`) cuya permanencia en pantalla abarque la línea de diálogo completa (fijando `st = line.start_time` y `et = line.end_time`), sin que el tiempo de la sílaba o carácter desplace artificialmente el inicio de la línea generada.
 
 #### Arquitectura Multi-Output y Aislamiento de Contexto
 Al requerir múltiples capas o componentes visuales concurrentes (por ejemplo, sombra, cuerpo de glifo y partículas), se instancian múltiples nodos `System/Output` en el mismo lienzo:
@@ -273,11 +289,11 @@ Los bloques de etiquetas delimitados por llaves `{\...}` en cualquier nodo produ
 El lenguaje de plantillas integra 4 mecanismos universales de resolución:
 
 1. **Expresiones algebraicas y variables directas en paréntesis de tags ASS (`\tag(...)`):**
-   * Rotaciones y escalas: `\frz(angle2)`, `\frz(j * 15)`, `\fscxy(120 + i*5)`.
+   * Rotaciones y escalas: `\frz(rot)`, `\frz(j * 15)`, `\fscxy(120 + i*5)`.
    * Posiciones y pivotes: `\pos(syl.center + 10, syl.middle)`, `\org(fx.pos_x, fx.pos_y - 1000)`.
    * Alfas y colores: `\alpha(255)`, `\1a(128)`, `\1c(line.color1)`, `\1c(ass_color(255, 128, 0))`.
 2. **Transformaciones temporales `\t(...)` dinámicas:**
-   * Tiempos y tags evaluados: `\t(0, 150, \frz0)\t(fx.dur-150, fx.dur, \frz(angle2))`.
+   * Tiempos y tags evaluados: `\t(0, 150, \frz0)\t(fx.dur-150, fx.dur, \frz(rot))`.
 3. **Expresiones, variables y ternarios aislados entre paréntesis `(...)`:**
    * Evaluación de variables, atributos y cálculos fuera de tags: `(syl.text)`, `(syl.dur)`, `(fx.dur)`, `(j * 15)`, `(line.text)`.
    * Selección condicional de etiquetas o valores dentro del bloque: `(\blur3 if i == 1 else \blur0)`, `(Colores())`.
@@ -319,9 +335,9 @@ Atajos temporales paramétricos que se adaptan a la duración total del efecto o
 | Dark Tag | Sintaxis de Uso | Expansión ASS Resultante | Descripción Operativa |
 | :--- | :--- | :--- | :--- |
 | `\te` | `\te(t1, t2, \tags)`<br>`\te(t1, t2, accel, \tags)`<br>`\te(t, \tags)` | `\t(fx.dur - t2, fx.dur - t1, \tags)`<br>`\t(fx.dur - t2, fx.dur - t1, accel, \tags)`<br>`\t(fx.dur - t, fx.dur, \tags)` | Animación invertida respecto al fin de la línea (`fx.dur`). |
-| `\ts` | `\ts(t1, t2, \tags)`<br>`\ts(t1, t2, accel, \tags)`<br>`\ts(t, \tags)` | `\t(syl.start + t1, syl.start + t2, \tags)`<br>`\t(syl.start + t1, syl.start + t2, accel, \tags)`<br>`\t(syl.start, syl.start + t, \tags)` | Animación relativa al inicio temporal de la sílaba. |
-| `\tc` | `\tc(t1, t2, \tags)`<br>`\tc(t1, t2, accel, \tags)`<br>`\tc(t, \tags)` | `\t(char.start + t1, char.start + t2, \tags)`<br>`\t(char.start + t1, char.start + t2, accel, \tags)`<br>`\t(char.start, char.start + t, \tags)` | Animación relativa al inicio temporal del carácter. |
-| `\tw` | `\tw(t1, t2, \tags)`<br>`\tw(t1, t2, accel, \tags)`<br>`\tw(t, \tags)` | `\t(word.start + t1, word.start + t2, \tags)`<br>`\t(word.start + t1, word.start + t2, accel, \tags)`<br>`\t(word.start, word.start + t, \tags)` | Animación relativa al inicio temporal de la palabra. |
+| `\ts` | `\ts(t1, t2, \tags)`<br>`\ts(t1, t2, accel, \tags)`<br>`\ts(t, \tags)` | `\t(syl.start_time + t1, syl.start_time + t2, \tags)`<br>`\t(syl.start_time + t1, syl.start_time + t2, accel, \tags)`<br>`\t(syl.start_time, syl.start_time + t, \tags)` | Animación relativa al inicio temporal de la sílaba. |
+| `\tc` | `\tc(t1, t2, \tags)`<br>`\tc(t1, t2, accel, \tags)`<br>`\tc(t, \tags)` | `\t(char.start_time + t1, char.start_time + t2, \tags)`<br>`\t(char.start_time + t1, char.start_time + t2, accel, \tags)`<br>`\t(char.start_time, char.start_time + t, \tags)` | Animación relativa al inicio temporal del carácter. |
+| `\tw` | `\tw(t1, t2, \tags)`<br>`\tw(t1, t2, accel, \tags)`<br>`\tw(t, \tags)` | `\t(word.start_time + t1, word.start_time + t2, \tags)`<br>`\t(word.start_time + t1, word.start_time + t2, accel, \tags)`<br>`\t(word.start_time, word.start_time + t, \tags)` | Animación relativa al inicio temporal de la palabra. |
 
 #### 5.4.4. Tags Multicanal y Agrupados
 | Dark Tag | Expansión ASS Directa | Ejemplo |

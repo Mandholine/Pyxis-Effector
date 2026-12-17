@@ -195,6 +195,8 @@ Represents the active dialogue line and its associated typographical style defin
 | `line.fax`, `line.fay` | `float` | Horizontal and vertical typographical shear factors. |
 | `line.pos_x`, `line.pos_y` | `float` | Absolute or overridden screen position coordinates of the line (`\pos`). |
 | `line.org_x`, `line.org_y` | `float` | Origin or pivot coordinates for rotational transformations (`\org`). |
+| line.tags / l.tags | string | Resolved canonical ASS override tag string preserved from the baseline dialogue line, with dynamic \t transforms interpolated at the midpoint of the active unit. |
+| `line.<prop>_org` / `l.<prop>_org` | `mixed` | Canonical set of initial properties from the line and its leading ASS tags (with automatic fallback to `styleref`, excluding `\k` and `\t`): `color1_org`..`color4_org`, `alpha_org`, `alpha1_org`..`alpha4_org`, `fontname_org`, `fontsize_org`, `scale_x_org`, `scale_y_org`, `spacing_org`, `bold_org`, `italic_org`, `underline_org`, `strikeout_org`, `encoding_org`, `q_org`, `align_org`, `frz_org`, `frx_org`, `fry_org`, `fax_org`, `fay_org`, `pos_org`, `org_org`, `outline_org`, `xbord_org`, `ybord_org`, `shadow_org`, `xshad_org`, `yshad_org`, `blur_org`, `be_org`, `fad_org`, `clip_org`, `iclip_org`. |
 
 #### 1.4.2. Syllable (`syl.`), Character (`char.`), and Word (`word.`) Domains
 Represent the atomic syllable units, individual characters, or words segmented by `Main Loop`. Each unit automatically inherits the typographical and colour attributes of its parent line's baseline style or active overrides:
@@ -230,6 +232,7 @@ Represent the atomic syllable units, individual characters, or words segmented b
 | `syl.pos_x`, `syl.pos_y` | `float` | Calculated rendering anchor coordinate for the syllable (`\pos`). |
 | `syl.org_x`, `syl.org_y` | `float` | Calculated origin or rotation pivot for the syllable (`\org`). |
 | `syl.actor`, `syl.style`, `syl.layer`, `syl.effect` | `str`/`int` | Metadata inherited from the parent dialogue line. |
+| syl.tags / word.tags / char.tags | string | Resolved canonical ASS override tag string preserved from the active element, with temporal remapping and dynamic \t transforms interpolated. |
 | `char.dur` / `char.duration` | `int` | Calculated duration of the character glyph ($ms$). |
 | `char.start_time`, `char.end_time` | `int` | Start and end timestamps relative to its **parent syllable** ($ms$). |
 | `char.mid_time` | `float` | Relative midpoint timestamp of the character within its syllable: $t_{\text{start}} + \frac{t_{\text{dur}}}{2}$. |
@@ -354,21 +357,20 @@ Enable computing sequential animation delays and phases directly from expression
 | `time.loop_2` | `int` | Continuous cyclic animation timing in the exit phase. |
 
 #### 1.4.9. Vector Shape Library Presets (`shape.*`)
-The `shape` namespace provides Pyxis standard vector paths in ASSdraw format (`m ... l ... b ...`), accessible directly for clips, morphing transformations, or expressions in code:
+The `shape` namespace (`ShapePresetsNamespace`) exposes the 80 canonical `Shape/Library` vector paths in ASSdraw format (`m ... l ... b ...`). All identifiers are written in **lowercase with no underscores**, accessible directly in `Define Vars` and string expressions (`shape.<name>`), or via `fx.shape.<name>` and `resolve_shape("shape.<name>")` in `Script Code`:
 
-| Preset | Canonical Identifier | Emitted Geometry |
-| :--- | :--- | :--- |
-| **Circle** | `shape.circle` | Perfect normalised Bézier circle centred at $(0, 0)$. |
-| **Square** | `shape.square` | Equilateral square centred at $(0, 0)$. |
-| **Rectangle** | `shape.rect` / `shape.rectangle` | Parametric rectangle centred at $(0, 0)$. |
-| **Triangle** | `shape.triangle` | Equilateral triangle with top apex at $(0, 0)$. |
-| **Rhombus** | `shape.diamond` / `shape.rhombus` | Diamond rhombus shape centred at $(0, 0)$. |
-| **Rounded Corners** | `shape.rounded_corners` | Rectangle with fillet Bézier corner curvature on all 4 corners. |
-| **Regular Polygons** | `shape.pentagon`, `shape.hexagon`, `shape.octagon` | Regular equilateral 5-, 6-, and 8-sided polygons. |
-| **Star** | `shape.star` | Symmetrical 5-pointed star. |
-| **Heart** | `shape.heart` | Bicubic centred vector heart path. |
-| **Sakura** | `shape.sakura` | Stylised Japanese cherry blossom petal. |
-| **Symbols and Weather** | `shape.cross`, `shape.cloud`, `shape.sun`, `shape.moon`, `shape.flower` | Classical vector iconography for particle animations. |
+| Family | Canonical Identifiers (`shape.<name>`) | Count |
+| :--- | :--- | :---: |
+| **Basic Shapes (`Shapes`)** | `shape.circle`, `shape.triangle`, `shape.rectangle`, `shape.circangle`, `shape.pixel`, `shape.pentagon`, `shape.hexagon`, `shape.octagon`, `shape.diamond` | 9 |
+| **Hearts (`Hearts`)** | `shape.heart`, `shape.heart2t`, `shape.heartb` | 3 |
+| **Shines (`Shines`)** | `shape.shine1t`, `shape.shine2t`, `shape.shine3t`, `shape.shine4t` | 4 |
+| **Specials (`Specials`)** | `shape.clover`, `shape.feather`, `shape.feather2`, `shape.gear`, `shape.bubble` | 5 |
+| **Musical Notes (`Music`)** | `shape.note1t`, `shape.note2t`, `shape.note3t`, `shape.note4t` | 4 |
+| **Stars (`Stars`)** | `shape.star`, `shape.star1t` to `shape.star10t` | 11 |
+| **Sakura (`Sakura`)** | `shape.sakura`, `shape.sakura1t` to `shape.sakura7t` | 8 |
+| **Snow (`Snow`)** | `shape.snowflake1t`, `shape.snowflake2t`, `shape.snowflake3t` | 3 |
+| **Flowers (`Flowers`)** | `shape.flower1t` to `shape.flower29t` | 29 |
+| **Geometry (`Geometry`)** | `shape.crystal17`, `shape.geometric10`, `shape.diagonal13r`, `shape.diagonal13l` | 4 |
 
 #### 1.4.10. Project Metadata (`meta.`) and Context Shapes
 | Variable | Type | Description |
@@ -460,11 +462,11 @@ Extracting glyph metric coordinates and native syllable duration to position tex
 
 * **Template in `Dynamic Format`:**
   ```text
-  {\an5\pos(%s, %s)\t(0, %s, \fscx125\fscy125\1c&H00FFFF&)\t(%s, %s, \fscx100\fscy100\1c&HFFFFFF&)}
+  {\an5\pos(%s, %s)\t(0, %s, \fscx125\fscy125\1c&H00FFFF&)}
   ```
 * **Resulting Compiled ASS Line:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an5\pos(412.5, 680.0)\t(0, 320, \fscx125\fscy125\1c&H00FFFF&)\t(320, 320, \fscx100\fscy100\1c&HFFFFFF&)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an5\pos(412.5, 680.0)\t(0, 320, \fscx125\fscy125\1c&H00FFFF&)}Ka
   ```
 
 ---
@@ -485,15 +487,17 @@ Extracting glyph metric coordinates and native syllable duration to position tex
 
 ### 2.2. Input Ports and Body Properties (*Inputs & Properties*)
 1. **`In` (`in_val`):** Pass-through input port. Accepts any data type (ASS tag strings, vector geometries, numbers, or text strings). If unwired, emits declared variables or an empty string.
-2. **`Vars` (`variables`):** Multi-line text block containing variable declarations formatted as `key = expression`.
-   * **Canonical Typification:** **Type A (Mathematical Formula / Evaluated Expression)**. Sequentially evaluated line-by-line within the mathematical expression evaluator environment.
-   * **Declaration Syntax:**
+2. **`Vars` (`variables`):** Multi-line text block containing variable declarations formatted as `key = expression` (delimited by newlines or `;` outside quotation marks).
+   * **Canonical Typification:** **Extended Type A (Evaluated Python Expression / Quoted ASS Ternaries)**. Sequentially evaluated via `eval_pyxis_expr`: any text string or ASS tag literal assigned in `Define Vars` must be enclosed in quotes (`"..."` or `'...'`).
+   * **Declaration Syntax (Formulas, Strings, and Quoted ASS Ternaries):**
+     Backslashes inside quoted ASS tag literals (`"\t(0, 500, \fry360)"`, `"\4a255"`) are automatically preserved verbatim (without requiring `r"..."` raw prefixes or doubled backslashes `\\t`):
      ```python
      radius = 50 + (syl.i * 10)
      angle = (j / maxj) * 360
      pos_x = syl.x + math.cos(math.radians(angle)) * radius
      pos_y = syl.y + math.sin(math.radians(angle)) * radius
      current_colour = "&H00FFFF&"
+     anim = ("\t(0, 500, \fry360)" if l.i == 2 else "")
      ```
 
 ---
@@ -506,6 +510,26 @@ All variables declared in `Vars` are immediately registered in context under the
 * Downstream `Variables/Get Var` nodes.
 * `Basics/Dynamic Format` or `Basics/Math` nodes.
 * Parenthesized `\tag(variable)` expressions in text strings and ASS override tag templates.
+
+#### System Variable Overriding and 4-Tier Precedence Hierarchy:
+Beyond declaring custom user variables, `Variables/Define Vars` can purposefully override mutable properties of the active effect frame (`fx`), which are automatically synchronised across all their canonical aliases:
+* **Timing and Duration:** `st`, `start_time`, `fx.st`, `fx.start_time`, `et`, `end_time`, `fx.et`, `fx.end_time`, and `dur` (`duration`, `fx.dur`). Updating `st` and/or `et` automatically recalculates `dur` as $\max(0, \text{et} - \text{st})$; updating `dur` without explicitly modifying `et` automatically derives $\text{et} = \text{st} + \text{dur}$.
+* **ASS Alignment:** `align`, `an`, `fx.align` (integer values `1` through `9` following standard numpad layout). Note: `origin_align` is an independent geometric anchor property configured exclusively via the crosshair control on the `System/Output` node and cannot be overridden from `Define Vars`.
+* **Subtitle Layer:** `layer`, `fx.layer` (ASS dialogue layer integer).
+* **Position and Origin Pivot:** `fx.pos_x` (`pos_x`, `fx.x`), `fx.pos_y` (`pos_y`, `fx.y`), `fx.org_x` (`org_x`), and `fx.org_y` (`org_y`).
+
+To guarantee deterministic resolution when multiple graph stages modify the same property, Pyxis enforces a strict **4-tier precedence hierarchy** (from lowest to highest priority):
+
+$$\text{1. Original Line / Unit} \quad < \quad \text{2. Define Vars} \quad < \quad \text{3. Return (and explicit Output pins)} \quad < \quad \text{4. Tags}$$
+
+1. **Tier 1 (Original Line / Unit):** Baseline values inherited from the source ASS dialogue event or active unit (`syl`, `char`, `word`, `line`).
+2. **Tier 2 (`Variables/Define Vars`):** Overrides baseline unit values for timing (`st`, `et`, `dur`), alignment (`align`), layer (`layer`), position (`fx.pos`), and origin (`fx.org`).
+3. **Tier 3 (`Return` and explicit `System/Output` pins):** Properties emitted by generator nodes or scripts connected to the `Return` port (such as `Shape/Slicer`, `Functions/Particles`, `Code/Script`) and direct wires connected to explicit `System/Output` ports (`Start`, `End`, `Layer`) take precedence over `Define Vars`.
+4. **Tier 4 (`Tags`):** ASS override tags wired to the `Tags` port or embedded directly in the output text (`\pos`, `\move`, `\org`, `\an`) hold the highest absolute precedence in the final rendered event.
+
+> [!IMPORTANT]
+> **Reserved System Variables (Protected Against Overwriting):**
+> Structural line metadata and render-queue routing identifiers are strictly read-only. The identifiers `effect`, `actor`, `margins` (`margin_l`, `margin_r`, `margin_v`), `queueid` (`queue_id`), and `queueorder` (`queue_order`) —whether referenced bare or under `line.*`, `l.*`, or `fx.*` prefixes— **cannot be overwritten** from `Define Vars`. Any assignment attempt is silently blocked at runtime and flagged as a warning by the pre-generation Linter.
 
 > [!NOTE]
 > **Automatic Re-evaluation with Return Iterators:**
@@ -555,7 +579,7 @@ Defining sinusoidal orbital translation and per-piece angular rotation for `Shap
   ```
 * **Resulting Compiled ASS Line:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\pos(425.2, 672.8)\frz(45.0)\t(0, 320, \alpha&HFF&)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\pos(425.2, 672.8)\frz(22.5)\t(0, 320, \alpha&HFF&)}Ka
   ```
 
 ---
@@ -712,7 +736,9 @@ Continuous horizontal inter-syllable kinematic accumulator across a line for dyn
   ```
 * **Resulting Compiled ASS Line:**
   ```ass
-  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(384.0, 680.0)\t(0, 180, \fscx115\fscy115\t(180, 320, \fscx100\fscy100))}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(384.0, 680.0)}Ka
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(424.0, 680.0)}ra
+  Dialogue: 0,0:01:12.40,0:01:15.80,Romaji,,0,0,0,,{\an7\pos(462.5, 680.0)}o
   ```
 
 ---
@@ -722,7 +748,7 @@ Continuous horizontal inter-syllable kinematic accumulator across a line for dyn
 | Node | Operating Mode | Lifecycle Scope | Complexity | Behaviour on Missing Key | Property Categorisation | Primary Use Case |
 | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
 | **`Sys Var`** | Environment query | Read-only (Native ASS context) | $\mathcal{O}(1)$ | Emits empty string `""` | Type C (`var_name`) | Extracting syllable, line, resolution, and time metrics. |
-| **`Define Vars`** | Local injection | Active iteration cycle | $\mathcal{O}(K)$ | Assigns literal `val_expr` on failure | Type A (`variables`) | Declaring intermediate variables and mathematical expressions. |
+| **`Define Vars`** | Local injection | Active iteration cycle | $\mathcal{O}(K)$ | Emits empty string `""` on failure | Type A (`variables`) | Declaring intermediate variables, quoted strings, and mathematical expressions. |
 | **`Get Var`** | Dynamic query | Active context | $\mathcal{O}(1)$ | Emits empty string `""` | Type C (`var_name`) | Decoupled reading of variables and loop iterators (`j`). |
 | **`Memory`** | Write / Read | Persistent (Full session) | $\mathcal{O}(1)$ | Emits configured `default` value | Type C (`key`), Type A/C (`value`) | Physical accumulators, iterative kinematics, and state retention. |
 
@@ -742,7 +768,7 @@ Every string property across Pyxis is strictly categorised into one of three can
 * **Linter Behaviour:** Analysed statically via `ast.parse(mode="eval")`. The validator verifies that identifiers belong to known global variables or were declared upstream in the graph, warning of undeclared variables or syntax errors.
 * **Representative Properties:**
   * `Variables/Define Vars`: `variables` property (`Vars`).
-  * `Basics/Math`: numerical inputs and fields `A`, `B`.
+  * `Basics/Math`: dynamic numerical inputs and fields (`decimal`, `min_val`, `max_val`, `step`, `angle`, `radius`, `accel`, etc.).
   * `Functions/Conditioner`: `condition` field.
   * `Basics/Only`: `condition` field.
   * `Shape/Filter`: `expr_x`, `expr_y` fields.
@@ -792,8 +818,8 @@ When the graph contains multiple `System/Output` nodes, each render queue proces
 
 ### 7.3. Guidelines for Preventing Name Collisions
 
-1. **Do not overwrite reserved identifiers:** Avoid assigning variables named `x`, `y`, `i`, `n`, `dur`, `st`, `et` in `Define Vars` unless intentionally updating glyph kinematics through native engine prop propagation (`_apply_fx_setting`).
-2. **Use contextual prefixes:** In complex effect chains, employ descriptive prefixes (e.g. `orb_rad`, `p_vel_x`, `wave_phase`) to avoid collisions with global variables and enhance graph readability.
+1. **Distinguish between mutable effect properties and reserved system variables:** Assigning to `st`, `et`, `start_time`, `end_time`, `dur`, `align` (`an`, `fx.align`), `layer` (`fx.layer`), `fx.pos_x`, `fx.pos_y`, `fx.org_x`, or `fx.org_y` in `Define Vars` intentionally mutates the active unit's timing window, alignment, layer, or kinematics following the `Original Line < Define Vars < Return / Output Pins < Tags` hierarchy. Conversely, `effect`, `actor`, `margins` (`margin_l`, `margin_r`, `margin_v`), `queueid` (`queue_id`), and `queueorder` (`queue_order`) are reserved system variables and cannot be overwritten from `Define Vars`.
+2. **Use contextual prefixes:** In complex effect chains, employ descriptive prefixes (e.g. `orb_rad`, `p_vel_x`, `wave_phase`) to avoid unintended collisions with global variables and enhance graph readability.
 3. **Preserve loop counters in nested structures:** When combining a `Loops/MaxLoop` sub-loop (`j`) with an iterative return generator like `Shape/Slicer` (`s_i`), do not reassign `j` in `Define Vars`. Access `j` via `Variables/Get Var` or reference it directly in expressions.
 
 ---

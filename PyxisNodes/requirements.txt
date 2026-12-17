@@ -1,0 +1,12 @@
+# Pyxis Effector - Core Python Dependencies (POSIX & Windows)
+pywebview>=6.0
+flask>=3.0
+requests>=2.31
+bottle>=0.13
+numpy>=1.26
+Pillow>=10.0
+pyclipper>=1.3
+lupa>=2.0
+freetype-py>=2.4
+psutil>=5.9
+

@@ -347,7 +347,7 @@ $$\text{Out} = \begin{cases} \text{If True} & \text{si } \text{eval}(\text{Condi
 2. **`Color List` (`colors_str`):** Cadena con la lista de paradas de color separadas por comas, espacios o saltos de línea. Acepta códigos hexadecimales web (`#RRGGBB`), nombres HTML o códigos ASS (`&HBBGGRR&`). (Defecto: `"#95E648,#3E750C,#ED38CA"`).
 3. **`Total (N)` (`total`):** Cantidad total de divisiones requeridas cuando se consumen las salidas en lote (`Color List` o `Tags`). Si $N > 1$, el nodo genera $N$ muestras distribuidas uniformemente entre $t=0.0$ y $t=1.0$. (Defecto: `"1"`).
 4. **`Accel` (`accel`):** Exponente de aceleración no lineal para la curva de interpolación. Un valor de `1.0` produce interpolación lineal uniforme; valores $> 1.0$ concentran la transición al final (*ease-in*); valores $< 1.0$ concentran la transición al inicio (*ease-out*). (Defecto: `"1.0"`).
-5. **`Tag` (`tag_type`):** Selector de etiqueta ASS inyectada como prefijo en la salida `Tags` (`\1c`, `\2c`, `\3c`, `\4c` o `\c`). (Defecto: `"\1c"`).
+5. **`Tag` (`tag_type`):** Selector interactivo de etiqueta ASS inyectada en la salida `Tags`. Dispone de 16 combinaciones cíclicas: individuales (`\1c`, `\2c`, `\3c`, `\4c`, `\c`), pares (`\12c`, `\13c`, `\14c`, `\23c`, `\24c`, `\34c`), tríos (`\123c`, `\124c`, `\134c`, `\234c`) y cuarteto (`\1234c`). En configuraciones multicanal, el nodo desglosa automáticamente los canales en etiquetas ASS canónicas estándar (ej. `\13c` produce `\1c&H...&\3c&H...&`). (Defecto: `"\1c"`).
 
 ---
 
@@ -396,7 +396,7 @@ Si la lista contiene $K$ colores de parada $\{C_0, C_1, \dots, C_{K-1}\}$:
   ```
   [Loops/Main Loop: mode=char] ──► char.i / char.n ─────────────────────┐
                                                                          ▼
-  [Functions/Color Gradient: accel=1.2] ──► Tags (\1c) ──────────────► Tags In ──► [System/Output]
+  [Functions/Color Gradient: accel=1.0] ──► Tags (\1c) ──────────────► Tags In ──► [System/Output]
      colors: "#FF4500, #FFD700, #00FFFF"
   ```
 
@@ -466,7 +466,7 @@ Franjas 1D (Cols: 4, Rows: 1)      Malla 2D (Cols: 3, Rows: 2)       Malla Rotad
 └───┴───┴───┴───┘                 └─────┴─────┴─────┘            └───────/───────┘
 ```
 
-#### 6.4.1. Caso Rectangular Ortogonal ($0^\circ$)
+#### 6.4.1. Caso Rectangular Ortogonal ($0^\circ, 90^\circ, 180^\circ, 270^\circ$)
 Cuando el ángulo es $0^\circ$, el nodo genera cajas rectangulares simples AABB `\clip(x1, y1, x2, y2)` con máxima velocidad de rasterizado en libass:
 $$W_{\text{cell}} = \frac{B_{\text{width}}}{C}, \quad H_{\text{cell}} = \frac{B_{\text{height}}}{R}$$
 $$x_1 = B_{\text{left}} + c \cdot W_{\text{cell}} - \text{ov}, \quad x_2 = B_{\text{left}} + (c + 1) \cdot W_{\text{cell}} + \text{ov}$$
@@ -535,6 +535,7 @@ Emitiendo un trazado vectorial cerrado de 4 puntos: `\clip(m p1_x p1_y l p2_x p2
 ### 7.2. Atajos de Interfaz y Clics Interactivos (*UI Shortcuts & Interaction*)
 > [!TIP]
 > * **Doble Clic sobre la Tarjeta de Previsualización (*Preview Card*):** Al hacer doble clic en el área de la miniatura central de la tarjeta, se abre de forma inmediata el explorador de archivos nativo del sistema operativo para seleccionar directamente archivos de imagen (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`), actualizando la propiedad `image_path` y renderizando la textura sin tener que copiar manualmente rutas de disco.
+> * **Zoom y Paneo Interactivo en el Visualizador:** Al situar el cursor sobre la tarjeta de previsualización (*Preview Card*), se puede hacer **zoom con la rueda del ratón** ($1.0\times \dots 15.0\times$ centrado en el cursor) para inspeccionar el muestreo de píxeles individuales, **arrastrar con el botón central (rueda)** para desplazar el encuadre (*pan*), o pulsar la tecla **`R`** (o alejar el zoom al mínimo) para restablecer suavemente la vista original sin afectar el lienzo principal.
 
 ---
 
@@ -607,30 +608,47 @@ Imagen Ráster (Pillow / NumPy)          Enjambre Vectorial ASS
 ![Functions/Animation](img/animation.png)
 
 ### 8.1. Encabezado y Modos Operativos (*Header Mode Combos*)
-1. **`FBF` (*Frame-by-Frame*):** Cada iteración del bucle principal (`an_i` o `j`) selecciona el fotograma correspondiente dentro de la secuencia. La salida `Shape` emite el trazado vectorial del cuadro activo prefijado con alineación `{\an7}`.
-2. **`Alpha` (*Modulación Alfa Sincronizada*):** Genera una cadena continua de transiciones de visibilidad `\t` que enciende (`&H00&`) y apaga (`&HFF&`) cíclicamente cada forma en sus intervalos de tiempo calculados.
+1. **Modo Principal (`mode`):**
+   * **`fbf` (*Frame-by-Frame*):** En cada paso del bucle de animación gobernado por `an_i`, selecciona el fotograma correspondiente dentro de la secuencia. La salida `Shape` emite el trazado vectorial puro del cuadro activo sin forzar tags de alineación fijos.
+   * **`alpha` (*Modulación Alfa Sincronizada*):** Genera una cadena continua de transiciones de visibilidad `\t` que enciende (`&H00&`) y apaga (`&HFF&`) cíclicamente cada forma en sus intervalos de tiempo calculados.
+2. **Orden de Secuencia (`order` - Pill Secundario):**
+   * **`sequential` (`Seq` - Defecto):** Recorre los fotogramas en orden directo ($1 \to K$).
+   * **`reverse` (`Rev`):** Recorre los fotogramas en sentido inverso ($K \to 1$).
+   * **`pingpong` (`Ping`):** Oscila de ida y vuelta sin duplicar los extremos ($1 \to K \to 1$).
+   * **`random` (`Rand`):** Selecciona un fotograma pseudoaleatorio determinista en cada paso.
 
 ---
 
 ### 8.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
-1. **`Frames / Text` (`frames`):** Secuencia de formas vectoriales o texto. Acepta:
-   * Nombres de primitivas de librería (ej. `"Circle, Star, Heart"`).
+1. **`Shape list` (`frames`):** Secuencia de formas vectoriales o texto (etiquetada en la UI como *Lista Shapes*). Acepta:
+   * Nombres de primitivas de librería (ej. `"circle, star, heart"`).
    * Arrays JSON (ej. `["m 0 0 l 10 10", "m 0 0 l 20 20"]`).
-   * Listas separadas por comas, punto y coma `;` o saltos de línea `\n`.
+   * Listas separadas por comas, punto y coma `;`, barras `|` o saltos de línea `\n`.
    * Cadenas de texto ordinarias (convertidas automáticamente a vectores de fuente tipográfica).
-   * Referencias directas a variables del contexto (ej. `Shapes1`, `my_frames`).
-2. **`Step ms` (`step_ms`):** Duración temporal en milisegundos de cada fotograma individual de la animación. Un valor de `41.7` equivale aproximadamente a 24 FPS; `33.3` a 30 FPS; `16.6` a 60 FPS. (Defecto: `41.7`).
-3. **`Start Time` (`start_time`):** Instante de inicio de la animación en milisegundos relativos al evento activo (`0` o vacío toma el inicio del efecto `fx.st` / `syl.start_time`).
-4. **`End Time` (`end_time`):** Instante de finalización de la animación (`fx.dur` o vacío toma la duración total del efecto).
-5. **`Alpha Tag` (`alpha_tag`):** [Modo Alpha] Etiqueta ASS o Dark Tag multicanal de transparencia modulada (`\alpha`, canales individuales `\1a`, `\2a`, `\3a`, `\4a`, dobles `\12a`, `\13a`, `\14a`, `\23a`, `\24a`, `\34a`, triples `\123a`, `\124a`, `\134a`, `\234a` o cuádruple `\1234a`). Permite conmutar la visibilidad de canales específicos (por ejemplo, `\13a` modula relleno primario y borde simultáneamente sin afectar la sombra `\4a`). (Defecto: `"\alpha"`).
-6. **`Variable Prefix` (`var_name`):** Prefijo identificador para las variables de bucle inyectadas en el contexto. (Defecto: `"an"`).
+   * Referencias directas a variables, expresiones y atributos del contexto (ej. `Shapes1`, `my_frames`, `syl.text`, `line.text`).
+   * Conexión directa desde `Shape/IMG to Shape` (traza automáticamente todos los fotogramas de un GIF animado).
+2. **`Anchor` (`anchor`):** Modo de anclaje geométrico global para la secuencia de fotogramas (`relative`, `center`, `origin`):
+   * **`relative` (Defecto):** Conserva las coordenadas relativas originales de cada fotograma sin aplicar ningún desplazamiento.
+   * **`center`:** Centra globalmente toda la animación posicionando el centroide de la caja delimitadora unificada de la secuencia (`global_bbox`) en `(0, 0)`. Al basarse en la caja delimitadora global y no en cada cuadro de forma independiente, preserva al 100% las trayectorias y los deltas de movimiento fotograma a fotograma sin oscilaciones espurias.
+   * **`origin`:** Alinea la esquina superior izquierda de la caja delimitadora unificada de la secuencia (`global_bbox`) en `(0, 0)`, conservando intactas todas las trayectorias y desplazamientos espaciales relativos entre cuadros.
+3. **`Step ms` (`step_ms`):** Duración temporal en milisegundos de cada fotograma individual de la animación. Un valor de `41.7` equivale aproximadamente a 24 FPS; `33.3` a 30 FPS; `16.6` a 60 FPS. (Defecto: `41.7`).
+4. **`Start Time` (`start_time`):** Instante de inicio de la animación en milisegundos relativos al evento activo (`0` o vacío toma el inicio del efecto `fx.st` / `syl.start_time`).
+5. **`End Time` (`end_time`):** Instante de finalización de la animación (`fx.dur` o vacío toma la duración total del efecto).
+6. **`Alpha Tag` (`alpha_tag`):** [Modo `alpha`] Etiqueta ASS o Dark Tag multicanal de transparencia modulada (`\alpha`, canales individuales `\1a`, `\2a`, `\3a`, `\4a`, dobles `\12a`, `\13a`, `\14a`, `\23a`, `\24a`, `\34a`, triples `\123a`, `\124a`, `\134a`, `\234a` o cuádruple `\1234a`). Permite conmutar la visibilidad de canales específicos (por ejemplo, `\13a` modula relleno primario y borde simultáneamente sin afectar la sombra `\4a`). (Defecto: `"\alpha"`).
+7. **`Base Alpha` (`base`):** [Modo `alpha`] Valor base de visibilidad para los fotogramas durante su fase visible activa. Se expone como un cuadro de texto en línea sin etiqueta lateral, mostrando `"base"` como hint interno cuando está vacío. Admite enteros del `0` al `255` (donde `0` corresponde a `&H00&` para opacidad total), literales hexadecimales de estilo ASS (`&HXX&`, por ejemplo `&H80&` para semitransparencia al 50%) o fórmulas y expresiones evaluables. (Defecto: `"0"`).
+
+### 8.2.1. Previsualizador Vectorial Interactivo y Controles de Reproducción (*Interactive Preview Card*)
+> [!TIP]
+> * **Reproducción en Tiempo Real (`▶ Reproducir` / `⏸ Pausa`):** El botón inferior de la tarjeta reproduce en vivo la secuencia de fotogramas vectoriales respetando la cadencia configurada en `Step ms` y el modo de recorrido `order` (`sequential`, `reverse`, `pingpong`, `random`). Si no hay fotogramas para reproducir ($K \le 1$), el botón permanece desactivado en pausa y emite un destello visual sobre el borde de la tarjeta.
+> * **Barra Superior de Fotogramas (*Frame Scrubber*):** Cuando la secuencia consta de más de un fotograma ($K > 1$), aparece automáticamente la barra superior interactiva (`<` `Frame X / N` `>`) que permite avanzar/retroceder paso a paso o arrastrar el deslizador para inspeccionar cualquier cuadro.
+> * **Zoom, Paneo y Reset (`R`):** Soporta zoom centrado en el cursor con la rueda del ratón ($0.2\times \dots 12.0\times$), paneo arrastrando con el botón central (rueda) y restablecimiento inmediato pulsando la tecla **`R`**.
 
 ---
 
 ### 8.3. Puertos de Salida (*Outputs*)
 
 #### En Modo FBF:
-1. **`[1.1] Shape`:** Código vectorial ASSdraw del fotograma activo con prefijo `{\an7}` si no contiene tags previos.
+1. **`[1.1] Shape`:** Código vectorial ASSdraw puro del fotograma activo (geometría limpia sin forzar tags de alineación fijos, permitiendo su conexión directa a nodos de álgebra booleana como `Shape/Union & Divide`). Si el shape original contenía tags de estilo previos, se preservan intactos.
 2. **`[1.2] Frame`:** Número del fotograma actual evaluado (entero base 1: $1, 2, \dots, N$).
 3. **`[1.3] Frames List`:** Lista completa de todos los trazados vectoriales procesados.
 
@@ -641,8 +659,8 @@ Imagen Ráster (Pillow / NumPy)          Enjambre Vectorial ASS
 4. **`[1.4] Frames List`:** Lista completa de trazados vectoriales.
 
 #### Variables Expuestas en Contexto:
-* `{var_name}_i` / `an_i`: Índice del fotograma actual ($1 \dots K$).
-* `{var_name}_n` / `an_n`: Cantidad total de fotogramas únicos disponibles ($K$).
+* `an_i`: Índice del fotograma actual ($1 \dots K$).
+* `an_n` / `an_max`: Cantidad total de fotogramas únicos disponibles ($K$).
 * `an_total_cycles`: Cantidad de repeticiones completas del ciclo de animación dentro de la duración total.
 
 ---
@@ -658,8 +676,8 @@ Ciclo:           └─────── Ciclo 1 ──────────
 ```
 
 #### 8.4.1. Mapeo Cíclico en Modo FBF
-En cada iteración del bucle con iterador activo $j \ge 1$:
-$$\text{active\_idx} = (j - 1) \pmod K$$
+En cada iteración del bucle con iterador activo $\text{an\_i} \ge 1$:
+$$\text{active\_idx} = (\text{an\_i} - 1) \pmod K$$
 $$\text{Frame} = \text{active\_idx} + 1$$
 El total de cuadros generados para cubrir la duración total es:
 $$N_{\text{total}} = \left\lceil \frac{D}{\Delta t_{\text{frame}}} \right\rceil$$
@@ -676,25 +694,23 @@ $$\backslash\text{t}(t_1, t_2, \text{tag}\&H00\&)\backslash\text{t}(t_3, t_4, \t
 ---
 
 ### 8.5. Sinergias y Buenas Prácticas
-* **GIFs y Spritesheets con `Shape/IMG to Shape`:** Conectar la salida `Shapes Array` de un `IMG to Shape` directamente a la entrada `Frames / Text` de `Animation` para reproducir animaciones extraídas de GIFs cuadro a cuadro.
-* **Integración con `Loops/MaxLoop (fbf)`:** Configurar un `MaxLoop` en modo `fbf` para que itere automáticamente la cantidad exacta de cuadros requerida por la duración del karaoke.
+* **GIFs y Spritesheets con `Shape/IMG to Shape`:** Conectar la salida `Shapes Array` de un `IMG to Shape` directamente a la entrada `Shape list` de `Animation` para reproducir animaciones extraídas de GIFs cuadro a cuadro.
+* **Generación FBF Autónoma:** Conectar `Functions/Animation` en modo `fbf` como generador de bucle hacia `System/Output`, iterando los fotogramas de la animación de forma independiente gobernados por `an_i` sin requerir bucles externos.
 
 ### 8.6. Ejemplo Práctico de Producción
-* **Ciclo Vectorial Fotograma a Fotograma con MaxLoop FBF:**
+* **Ciclo Vectorial Fotograma a Fotograma en Modo FBF:**
   Reproduciendo una secuencia cíclica de formas vectoriales (`circle`, `star`, `heart`) a 24 FPS ($41.7\text{ ms}$ por cuadro):
 
   ```
-  [Loops/MaxLoop: mode=fbf, step_ms=41.7] ──► j ────────────────────────┐
-                                                                         ▼
   [Functions/Animation: mode=FBF, step_ms=41.7] ──► Shape ──► Shape / Text ──► [System/Output]
      frames: "circle, star, heart"
   ```
 
   * **Resultado Vectorial Emitido en `Shape`:**
-    * **Iteración $j=1$:** Emite `{\an7}m 50 0 b 22 0 0 22 0 50 ...` (primitiva de círculo de librería).
-    * **Iteración $j=2$:** Emite `{\an7}m 38 36 l 0 36 l 31 59 ...` (estrella vectorial).
-    * **Iteración $j=3$:** Emite `{\an7}m 50 25 b 50 10 35 0 20 0 ...` (corazón vectorial).
-    * **Iteración $j=4$:** Retorna automáticamente al fotograma inicial ($1$), repitiendo el bucle de forma infinita y continua durante la vida del subtítulo.
+    * **Iteración $\text{an\_i}=1$:** Emite `m 50 0 b 22 0 0 22 0 50 ...` (primitiva de círculo de librería).
+    * **Iteración $\text{an\_i}=2$:** Emite `m 38 36 l 0 36 l 31 59 ...` (estrella vectorial).
+    * **Iteración $\text{an\_i}=3$:** Emite `m 50 25 b 50 10 35 0 20 0 ...` (corazón vectorial).
+    * **Iteración $\text{an\_i}=4$:** Retorna automáticamente al fotograma inicial ($1$), repitiendo el bucle de forma infinita y continua durante la vida del subtítulo.
 
 ---
 
@@ -817,14 +833,15 @@ En el instante $t$, los puntos intermedios generados en la pirámide de De Caste
 
 ### 10.1. Encabezado y Modos Operativos (*Header Mode Combos*)
 1. **`Trajectory` (`SMOVE`):** Toma una forma vectorial ASSdraw (`Shape`), calcula su longitud de arco total y la divide en segmentos regulares de longitud máxima `step_px` para generar una trayectoria continua suave.
-2. **`Waypoints` (`PMOVE`):** Toma una lista de puntos cartesianos discretos (`Points` o `Shape`) y genera transiciones lineales o interpoladas entre cada hito.
-3. **`Jitter` (`RMOVE`):** Genera una trayectoria de fluctuación pseudoaleatoria continua oscilando en un rango $(\pm \Delta X, \pm \Delta Y)$ con intervalos de tiempo regulares (`dur` ms) y semilla reproducible (`seed`).
+2. **`Waypoints` (`waypoints`):** Toma una lista plana separada por comas (`x1, y1, x2, y2, x3, y3...` con evaluación de variables y expresiones del contexto) o una `Shape`, y genera transiciones interpoladas entre cada hito.
+3. **`Jitter` (`jitter`):** Genera una trayectoria de fluctuación pseudoaleatoria continua oscilando en un rango $(\pm \Delta X, \pm \Delta Y)$ con intervalos de tiempo regulares (`dur` ms) y semilla reproducible (`seed`).
+4. **`Shadtrick` (`shadtrick`):** Anima desplazamientos independientes mediante canales de sombra (`\1a&HFF&\3a&HFF&\ko0\xshad...\yshad...` + `\t(...)`) usando la lista plana `x1, y1, x2, y2...` (o `0.001, 0.001` como mínimo de reposo si `Points` está vacío), emitiendo únicamente las `N - 1` transiciones directas. Si se introduce o conecta un trazado ASSDraw (incluso con bloques `{...}` previos, cuya geometría se aísla automáticamente), el campo `Step (px)` aparece en tiempo real para muestrear la ruta. Ideal para mover bloques `\r` individuales dentro de `Basics/Builder`.
 
 ---
 
 ### 10.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
 1. **`Tags` (`tags`):** Etiquetas ASS adicionales que se inyectan dentro del bloque final (ej. `\1c&HFFFFFF&\blur2`).
-2. **`Shape (d)` (`shape`):** Cadena de trazado vectorial ASSdraw que define la ruta espacial del movimiento (ej. `"m 0 0 b 50 100 150 100 200 0"`).
+2. **`Shape (d)` (`shape`):** Cadena de trazado vectorial ASSdraw que define la ruta espacial del movimiento (ej. `"m 0 0 b 50 100 150 100 200 0"`). Acepta comandos ASSdraw puros o trazados con etiquetas de override previas; el nodo aísla la geometría limpia para calcular la longitud de arco y descarta las etiquetas de la curva guía para no contaminar la cinemática.
 3. **`Step (px)` (`step_px`):** Distancia máxima en píxeles entre dos muestras consecutivas de la trayectoria. Valores más pequeños aumentan la suavidad a costa de generar más tags `\t`. (Defecto: `7.5`).
 4. **`Anchor` (`anchor`):** Modo de centrado y anclaje espacial:
    * `"center"`: Centra la trayectoria en el punto medio de su caja delimitadora $(B_{\text{center}} = (0, 0))$.
@@ -872,12 +889,12 @@ Dado un conjunto de $M$ puntos muestreados $\{P_0, P_1, \dots, P_{M-1}\}$ con di
                                                                      Return: "Texto"
   ```
 
-  * **Muestreo Métrico y Aceleración ($\Delta t = 300\text{ ms}$, $D = 174.34\text{ px}$):**
+  * **Muestreo Métrico y Aceleración ($\Delta t = 300\text{ ms}$, $D = 164.34\text{ px}$):**
     * Segmento 0 ($d_0 = 0.0$): $\tau_0 = 0.0 \to t = 0\text{ ms}$, posición $(100.0, 200.0)$.
-    * Segmento 1 ($d_1 = 70.0$): $\tau_1 = (70.0 / 174.34)^2 \approx 0.161 \to s_{t1} = 48\text{ ms}$, posición $(170.0, 200.0)$.
-    * Segmento 2 ($d_2 = 174.34$): $\tau_2 = 1.0 \to s_{t2} = 300\text{ ms}$, posición $(250.0, 250.0)$.
+    * Segmento 1 ($d_1 = 70.0$): $\tau_1 = (70.0 / 164.34)^2 \approx 0.181 \to s_{t1} = 54\text{ ms}$, posición $(170.0, 200.0)$.
+    * Segmento 2 ($d_2 = 164.34$): $\tau_2 = 1.0 \to s_{t2} = 300\text{ ms}$, posición $(250.0, 250.0)$.
   * **Bloque de Tags ASS Emitido:**
-    `{\an7\q2\pos(100.00,200.00)\fscx100.00\fscy100.00\t(0,48,2.00,\fscx170.00\fscy200.00)\t(48,300,2.00,\fscx250.00\fscy250.00)\p1}m 0 0 m 100 100 {\p0}Texto`
+    `{\an7\q2\pos(100.00,200.00)\fscx100.00\fscy100.00\t(0,54,2.00,\fscx170.00\fscy200.00)\t(54,300,2.00,\fscx250.00\fscy250.00)\p1}m 0 0 m 100 100 {\p0}Texto`
 
 ---
 
@@ -894,7 +911,7 @@ Dado un conjunto de $M$ puntos muestreados $\{P_0, P_1, \dots, P_{M-1}\}$ con di
 3. **`Delta Y` (`dy`):** Desplazamiento cartesiano total en el eje Y (px).
 4. **`Offset X` (`ox`):** Desfase inicial fijo en el eje X (px).
 5. **`Offset Y` (`oy`):** Desfase inicial fijo en el eje Y (px).
-6. **`Shape (d)` (`shape` / `trajectory`):** Trazado vectorial ASSdraw opcional que reemplaza a $\Delta X, \Delta Y$ para seguir trayectorias curvas arbitrarias.
+6. **`Shape (d)` (`shape` / `trajectory`):** Trazado vectorial ASSdraw opcional que reemplaza a $\Delta X, \Delta Y$ para seguir trayectorias curvas arbitrarias. Admite trazados puros o figuras con etiquetas previas; extrae la geometría limpia descartando las etiquetas de la trayectoria y manteniendo íntegro el hack de maquetación por espaciadores.
 7. **`Points` (`points`):** Lista de puntos discretos de control de ruta.
 8. **`Step (px)` (`step_px`):** Paso de muestreo para trayectorias vectoriales. (Defecto: `7.5`).
 9. **`Start Time (t1)` (`t1`):** Tiempo de inicio de la traslación (ms). (Defecto: `0`).
@@ -1035,19 +1052,20 @@ Los valores numéricos se formatean como enteros limpios si no presentan parte f
 ---
 
 ### 13.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
-1. **`Path / Origin` (`shape`):** Trazado vectorial base ASSdraw (`m ...`) o nombre de primitiva. Si se deja vacío o se pasa una cadena tipográfica, Pyxis extrae automáticamente el contorno del glifo del contexto activo (`syl` o `char`).
-2. **`Particle` (`particle_shape`):** Forma vectorial empleada como partícula individual (ej. `"Circle"`, `"Star"`, `"Heart"` o código ASSdraw directo). Si está vacío, utiliza un cuadrado básico de $2 \times 2$ px (`m 0 0 l 2 0 l 2 2 l 0 2`).
+1. **`Path / Origin` (`shape`):** Trazado vectorial base ASSdraw (`m ...`) o nombre de primitiva. Acepta trazados puros o figuras con etiquetas previas; el analizador aísla la geometría limpia descartando las etiquetas para el muestreo sin recurrir a fallbacks de fuentes. Si se deja vacío o se pasa una cadena tipográfica, Pyxis extrae automáticamente el contorno del glifo del contexto activo (`syl` o `char`).
+2. **`Particle` (`particle_shape`):** Forma vectorial empleada como partícula individual (ej. `"Circle"`, `"Star"`, `"Heart"` o código ASSdraw directo). Si la forma incluye etiquetas de estilo propias (ej. `{\1c&H0000FF&\bord1}`), Pyxis las preserva íntegramente al emitir la partícula en `Shp Out`. Si está vacío, utiliza un cuadrado básico de $2 \times 2$ px (`m 0 0 l 2 0 l 2 2 l 0 2`).
 3. **`Density` (`density`):** Paso métrico de muestreo en píxeles. En modo `Outline`, define la distancia entre partículas a lo largo del trazo; en modo `Inner Fill`, define la separación de la grilla de relleno. (Defecto: `5.0`).
-4. **`RedrawDist` (`redraw_dist`):** Rango de dispersión o fluctuación aleatoria uniforme $(\pm \Delta x, \pm \Delta y)$ aplicada a cada partícula en píxeles. (Defecto: `0.0`).
-5. **`Seed` (`seed`):** Semilla determinista para la generación pseudoaleatoria de dispersión. (Defecto: `1`).
-6. **`Scale` (`scale`):** Factor multiplicador de escala aplicado a las coordenadas del conjunto de partículas. (Defecto: `1.0`).
-7. **`Anchor` (`anchor`):** Selector cíclico interactivo de perfil *Piece Anchor* idéntico a los nodos de fragmentación (`Slicer`, `Array`, `Union & Divide`). Determina cómo se proyectan las coordenadas locales de cada partícula y el centroide de rotación `\org` sobre el sistema de coordenadas de pantalla del subtítulo:
+4. **`RedrawDist` (`redraw_dist`):** Longitud máxima de tramo o paso de redibujado vectorial (*redraw tract*). Subdivide segmentos rectilíneos extensos y discretiza curvas Bézier cúbicas (`b ...`) en una sucesión de mini-segmentos lineales (`l ...`) de longitud máxima `redraw_dist`. Cuando su valor es `0` (defecto canónico), preserva la geometría y curvas del trazado original intactas sin alterarlas. (Defecto: `0.0`).
+5. **`Seed` (`seed`):** Semilla determinista que gobierna la fluctuación estocástica de posición (*jitter*). Si `seed > 0`, activa la dispersión aleatoria de cada partícula en un rango uniforme proporcional a la densidad ($\pm 0.5 \times \text{density}\text{ px}$). Si `seed <= 0` (defecto: `0`), no se aplica dispersión alguna y los puntos se ubican en sus coordenadas exactas calculadas. (Defecto: `0`).
+6. **`Close Path` (`close_path`):** Casilla de verificación (*toggle*) que cierra explícitamente los contornos abiertos del trazado original (conectando el último vértice con el inicial) antes de procesarlos por el redibujado de curvas o el muestreo de partículas. (Defecto: `False`).
+7. **`Scale` (`scale`):** Factor multiplicador de escala aplicado a las coordenadas del conjunto de partículas. (Defecto: `1.0`).
+8. **`Anchor` (`anchor`):** Selector cíclico interactivo de perfil *Piece Anchor* idéntico a los nodos de fragmentación (`Slicer`, `Array`, `Union & Divide`). Determina cómo se proyectan las coordenadas locales de cada partícula y el centroide de rotación `\org` sobre el sistema de coordenadas de pantalla del subtítulo:
    * **`pieces` (Defecto canónico):** Cada micro-partícula se posiciona en sus coordenadas absolutas independientes `\pos(x, y)` calculadas a partir del centroide de su glifo o contorno base, y establece `\org(x, y)` exactamente en su propio baricentro. Esto permite que transformaciones posteriores (como giros `\frz`, escalados `\fscx/\fscy` o deformaciones angulares) roten cada partícula de forma autónoma sobre su propio eje.
    * **`relative`:** Conserva el origen de coordenadas relativo al centroide base del texto o forma padre, sin sobreescribir `pos_overridden`.
    * **`parent_org`:** Posiciona la partícula en sus coordenadas absolutas `\pos(x, y)`, pero ancla el centro de rotación `\org` en el origen global del texto o línea padre (`parent_x, parent_y`), permitiendo giros orbitales coordinados alrededor del elemento origen.
    * **`pos`:** Posiciona la partícula en sus coordenadas absolutas `\pos(x, y)` sin forzar una etiqueta `\org` explícita (`has_org = False`).
    * **`absolute`:** Integra las coordenadas absolutas directamente horneadas en los vértices del trazado vectorial (`m x y ...`), situando `\pos` en el origen padre y desactivando `pos_overridden`.
-8. **`Order` (`order`):** Selector cíclico interactivo de perfil 2D (*Numpad Order*) para la secuencia de recorrido y asignación de índices iterativos (`p_i`):
+9. **`Order` (`order`):** Selector cíclico interactivo de perfil 2D (*Numpad Order*) para la secuencia de recorrido y asignación de índices iterativos (`p_i`):
    * `"79"`: Arriba-Izquierda $\to$ Abajo-Derecha (*Top-Left to Bottom-Right*).
    * `"97"`: Arriba-Derecha $\to$ Abajo-Izquierda (*Top-Right to Bottom-Left*).
    * `"13"`: Abajo-Izquierda $\to$ Arriba-Derecha (*Bottom-Left to Top-Right*).
@@ -1067,7 +1085,7 @@ Los valores numéricos se formatean como enteros limpios si no presentan parte f
 ---
 
 ### 13.3. Puertos de Salida (*Outputs*)
-1. **`[1.1] Shp Out`:** Bloque combinado con la etiqueta de posición absoluta y la partícula vectorial: `{\pos(X, Y)}forma_particula`.
+1. **`[1.1] Shp Out`:** Bloque combinado con la etiqueta de posición absoluta y la partícula vectorial: `{\pos(X, Y)\etiquetas_particula}forma_particula`. Preserva cualquier estilo de color o borde definido en `Particle`.
 2. **`[1.2] \pos Tag`:** Etiqueta ASS de posición cartesiana puntual `\pos(X, Y)`.
 3. **`[1.3] X Arr`:** Coordenada cartesiana horizontal $X$ de la partícula activa (px).
 4. **`[1.4] Y Arr`:** Coordenada cartesiana vertical $Y$ de la partícula activa (px).
@@ -1096,10 +1114,15 @@ Para cada contorno vectorial cerrado $C = \{V_0, V_1, \dots, V_m, V_0\}$:
 1. Se calcula la distancia acumulada de cada segmento:
    $$d_k = \|V_{k+1} - V_k\|, \quad D_{\text{total}} = \sum_{k=0}^m d_k$$
 2. Se generan objetivos de muestreo equidistantes $s_j = j \cdot \text{density}$ para $j \in \left[0, \lfloor D_{\text{total}} / \text{density} \rfloor \right]$.
-3. Cada punto objetivo se interpola linealmente en su segmento correspondiente y se perturba estocásticamente si $\text{RedrawDist} > 0$:
-   $$P_j = P_{\text{interp}} + \begin{pmatrix} U(-\text{redraw\_dist}, \text{redraw\_dist}) \\ U(-\text{redraw\_dist}, \text{redraw\_dist}) \end{pmatrix} \cdot \text{scale}$$
+3. Cada punto objetivo se interpola en su segmento correspondiente y se perturba estocásticamente si $\text{Seed} > 0$:
+   $$P_j = \begin{cases} P_{\text{interp}} \cdot \text{scale} + \begin{pmatrix} U(-0.5 \cdot \text{density}, 0.5 \cdot \text{density}) \\ U(-0.5 \cdot \text{density}, 0.5 \cdot \text{density}) \end{pmatrix} \cdot \text{scale} & \text{si } \text{Seed} > 0 \\ P_{\text{interp}} \cdot \text{scale} & \text{si } \text{Seed} \le 0 \end{cases}$$
 
-#### 13.4.2. Muestreo de Relleno por Algoritmo Ray-Casting
+#### 13.4.2. Pre-Cierre y Redibujado Lineal (*Redraw Tract*)
+Antes de realizar el muestreo perimetral o de relleno:
+1. **Pre-cierre de Contornos (`close_path`):** Si está activo (`True`), detecta contornos abiertos cuyo vértice final difiera del inicial ($\|V_m - V_0\| > 10^{-4}$) e inserta automáticamente un segmento rectilíneo de cierre hacia $V_0$.
+2. **Redibujado Lineal (`redraw_dist`):** Si $\text{redraw\_dist} > 0$, analiza cada segmento del trazado: los tramos rectos mayores a $\text{redraw\_dist}$ se subdividen uniformemente en mini-segmentos de longitud $\le \text{redraw\_dist}$, y las curvas Bézier cúbicas (`b x1 y1 x2 y2 x3 y3`) se discretizan paramétricamente convirtiéndose en una sucesión de segmentos lineales aproximados (`l x y`). Si $\text{redraw\_dist} = 0$, el trazado original se preserva íntegro sin transformaciones lineales.
+
+#### 13.4.3. Muestreo de Relleno por Algoritmo Ray-Casting
 1. Se extrae la caja delimitadora $(X_{\min}, Y_{\min}) \to (X_{\max}, Y_{\max})$ de todos los contornos.
 2. Se genera una cuadrícula uniforme en pasos de tamaño $\Delta = \text{density}$.
 3. Para cada nodo $(g_x, g_y)$, se proyecta un rayo horizontal hacia $+X$ y se contabiliza el número de intersecciones con los bordes de los polígonos:
@@ -1174,11 +1197,12 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{si } \text{accel} > 
 
 #### 14.3.2. Mecánicas por Tipo de Dato
 1. **Geometrías ASSdraw (*Morphing* Vectorial):**
-   * Extrae los contornos de ambas formas con Clipper2.
+   * Separa cualquier bloque de etiquetas ASS prefijado en $V_1$ y $V_2$ mediante `split_shape_and_tags` y descarta al 100% los tags entrantes, asegurando que la metamorfosis morfológica opere pura y exclusivamente sobre coordenadas vectoriales sin artefactos de estilo ni colapsos en la caché de Clipper2.
+   * Extrae los contornos limpios de ambas formas con Clipper2.
    * Re-muestrea ambos contornos a una cantidad idéntica de vértices $M = \max(|C_1|, |C_2|, 30)$ distribuidos uniformemente por longitud de arco.
    * Interpola linealmente cada par de vértices homólogos:
      $$P_k(t) = (1 - t_{\text{eased}}) \cdot P_{1,k} + t_{\text{eased}} \cdot P_{2,k}$$
-   * Reconstruye el trazado ASSdraw continuo resultante.
+   * Reconstruye y emite el trazado ASSdraw continuo resultante en geometría pura (`m ... l ...`).
 2. **Colores Hex / ASS:**
    * Descompone los canales $(R_1, G_1, B_1)$ y $(R_2, G_2, B_2)$ e interpola independientemente cada canal en espacio lineal.
 3. **Bloques de Etiquetas ASS (*Keyframing*):**
@@ -1227,7 +1251,7 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{si } \text{accel} > 
 ---
 
 ### 15.2. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
-1. **`Path / Shape` (`shape`):** Trazado vectorial ASSdraw que actúa como guía o riel espacial para el texto.
+1. **`Path / Shape` (`shape`):** Trazado vectorial ASSdraw que actúa como guía o riel espacial para el texto. Acepta trazados puros o splines con etiquetas previas; el analizador extrae la geometría limpia descartando las etiquetas de la curva para calcular arcos y rotaciones tangenciales sin colapsar.
 2. **`Offset` (`offset`):** Desfase de desplazamiento longitudinal sobre el trazo en píxeles (o progreso $0.0 \to 1.0$ en modo `Animated`). (Defecto: `"0"`).
 3. **`Extra Angle` (`extra_angle`):** Rotación angular adicional en grados sexagesimales que se suma algebraicamente al ángulo tangencial calculado. (Defecto: `"0"`).
 4. **`Subdivs` (`subdivs`):** Número de subdivisiones para el muestreo de curvas Bézier internas dentro del trazo guía. (Defecto: `"30"`).
@@ -1250,7 +1274,7 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{si } \text{accel} > 
                  P_tangente (X, Y)
                         ● ───> Vector Tangente (dx, dy)
                        / \
-                      /   \ θ = atan2(dy, dx) - 90°
+                      /   \ θ = atan2(dx, dy) - 90°
                      /     \
 Ruta Guía: P_inicio ●       ● P_fin (L_total)
 ```
@@ -1261,7 +1285,7 @@ Ruta Guía: P_inicio ●       ● P_fin (L_total)
 2. **Localización Espacial en el Trazo:**
    Se busca el segmento $S_k$ donde cae la distancia $d_{\text{target}}$ acotada en $[0, L_{\text{total}}]$, evaluando el punto $(X, Y)$ y el vector de velocidad $(dx, dy)$.
 3. **Cálculo de la Tangente e Inclinación:**
-   $$\theta_{\text{base}} = \left( \operatorname{atan2}(dy, dx) \cdot \frac{180}{\pi} - 90^\circ \right) + \text{extra\_angle}$$
+   $$\theta_{\text{base}} = \left( \operatorname{atan2}(dx, dy) \cdot \frac{180}{\pi} - 90^\circ \right) + \text{extra\_angle}$$
    El ángulo se normaliza en el rango $(-180^\circ, 180^\circ]$ para evitar saltos bruscos de giro en libass.
 
 ---
@@ -1282,9 +1306,9 @@ Ruta Guía: P_inicio ●       ● P_fin (L_total)
 
   * **Mapeo Paramétrico por Carácter:**
     Para una palabra de 3 caracteres con iterador activo `char.i` ($1, 2, 3$):
-    * Carácter 1 ($d=0\text{ px}$, inicio del arco): $P_1(100.0, 250.0)$, tangente $\theta = -45^\circ \to$ Emite `{\pos(100,250)\frz-45}K`.
+    * Carácter 1 ($d=0\text{ px}$, inicio del arco): $P_1(100.0, 250.0)$, tangente ascendente $\theta = 45^\circ \to$ Emite `{\pos(100,250)\frz45}K`.
     * Carácter 2 ($d=L/2$, ápice del arco): $P_2(250.0, 175.0)$, tangente horizontal $\theta = 0^\circ \to$ Emite `{\pos(250,175)\frz0}a`.
-    * Carácter 3 ($d=L$, extremo final): $P_3(400.0, 250.0)$, tangente descendente $\theta = 45^\circ \to$ Emite `{\pos(400,250)\frz45}r`.
+    * Carácter 3 ($d=L$, extremo final): $P_3(400.0, 250.0)$, tangente descendente $\theta = -45^\circ \to$ Emite `{\pos(400,250)\frz-45}r`.
 
 ---
 
@@ -1335,6 +1359,7 @@ Fuente TrueType/OpenType ───> FontVectorEngine (Win32 GDI 64x Subpixel) �
    * **`typographic` (Por defecto):** Origen centrado en el espacio de avance del texto, garantizando calce idéntico con `\pos(line.center, line.middle)` de libass.
    * **`ink`:** Origen centrado en el baricentro físico de la tinta, ideal para mallas morfológicas y explosión de partículas.
    * **`baseline` / `origin`:** Origen fijado en la línea base de la pluma tipográfica.
+4. **Compensación Anamórfica Automática:** Cuando la relación de aspecto del script ASS (`PlayResX / PlayResY`) difiere de la relación de aspecto de pantalla (`DAR`, p. ej. en resoluciones anamórficas como DVD 720x480 mostrado a 16:9), `FontVectorEngine` comprime o expande automáticamente las coordenadas horizontales $X$ y el ancho de avance (`advance_width`) mediante `video_x_correct_factor`. Esto asegura que los glifos convertidos a shape calcen píxel a píxel con las métricas de sílaba (`syl.width`, `syl.left`, `syl.center`) calculadas por Aegisub/libass, preservando estrictamente los tags de salida en `\fscx100\fscy100` sin introducir factores fraccionarios en los tags ASS.
 
 ---
 

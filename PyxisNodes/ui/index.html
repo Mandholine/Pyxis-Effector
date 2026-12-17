@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Pyxis Node Engine</title>
+    <script type="text/javascript">
+        (function() {
+            window.PyxisDevToolsLogs = [];
+            const MAX_LOGS = 150;
+            function addLog(level, args) {
+                try {
+                    const time = new Date().toTimeString().split(' ')[0];
+                    const msg = Array.from(args).map(function(a) {
+                        if (typeof a === 'object' && a !== null) {
+                            try { return JSON.stringify(a); } catch(e) { return String(a); }
+                        }
+                        return String(a);
+                    }).join(' ');
+                    window.PyxisDevToolsLogs.push(`[${time}] [${level.toUpperCase()}] ${msg}`);
+                    if (window.PyxisDevToolsLogs.length > MAX_LOGS) {
+                        window.PyxisDevToolsLogs.shift();
+                    }
+                } catch(e) {}
+            }
+            const origLog = console.log;
+            const origWarn = console.warn;
+            const origError = console.error;
+            console.log = function(...args) { addLog('log', args); origLog.apply(console, args); };
+            console.warn = function(...args) { addLog('warn', args); origWarn.apply(console, args); };
+            console.error = function(...args) { addLog('error', args); origError.apply(console, args); };
+            window.addEventListener('error', function(e) {
+                addLog('uncaught', [e.message, 'at', (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0)]);
+            });
+            window.addEventListener('unhandledrejection', function(e) {
+                addLog('unhandled_rejection', [e.reason ? (e.reason.stack || e.reason.message || e.reason) : 'Unknown']);
+            });
+        })();
+    </script>
+    <link rel="stylesheet" type="text/css" href="litegraph.css?v=1.1.8">
+    <link rel="stylesheet" type="text/css" href="pyxis_ui.css?v=1.1.8">
+    <link rel="stylesheet" type="text/css" href="libs/katex/katex.min.css">
+    <script type="text/javascript" src="litegraph.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='litegraph.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="command_manager.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='command_manager.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="version.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='version.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="api_client.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='api_client.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="i18n.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='i18n.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="theme_manager.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='theme_manager.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="libs/artplayer/artplayer.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='libs/artplayer/artplayer.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="libs/jassub/jassub.umd.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='libs/jassub/jassub.umd.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="libs/marked/marked.min.js"></script>
+    <script type="text/javascript" src="libs/katex/katex.min.js"></script>
+    <script type="text/javascript" src="help_viewer.js"></script>
+    <script type="text/javascript">
+        if (typeof window.define === 'undefined') {
+            window.__ace_pending_modules = [];
+            window.define = function(id, deps, factory) {
+                if (window.ace && typeof window.ace.define === 'function') {
+                    window.ace.define(id, deps, factory);
+                } else {
+                    window.__ace_pending_modules.push({ id: id, deps: deps, factory: factory });
+                }
+            };
+            window.define.amd = true;
+        }
+    </script>
+    <script type="text/javascript" src="libs/ace/ace.js"></script>
+    <script type="text/javascript" src="libs/ace/ext-language_tools.js"></script>
+    <script type="text/javascript" src="libs/ace/mode-python.js"></script>
+    <script type="text/javascript" src="libs/ace/mode-lua.js"></script>
+    <script type="text/javascript" src="libs/ace/theme-dracula.js"></script>
+    <script type="text/javascript" src="libs/ace/snippets/python.js"></script>
+    <script type="text/javascript" src="libs/ace/snippets/lua.js"></script>
+    <script type="text/javascript">
+        if (window.__ace_pending_modules && window.__ace_pending_modules.length > 0 && typeof window.define === 'function') {
+            window.__ace_pending_modules.forEach(function(m) {
+                try { window.define(m.id, m.deps, m.factory); } catch(e) {}
+            });
+            window.__ace_pending_modules = [];
+        }
+    </script>
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="shortcut icon" href="icon.png">
+</head>
+<body>
+    
+    <div id="pyxis-loading-overlay">
+        <div class="pyxis-cosmic-universe">
+            
+            <div class="pyxis-nebula-deep">
+                <div class="pyxis-nebula-cloud cloud-1"></div>
+                <div class="pyxis-nebula-cloud cloud-2"></div>
+                <div class="pyxis-nebula-cloud cloud-3"></div>
+                <div class="pyxis-nebula-cloud cloud-4"></div>
+            </div>
+            
+            <div class="pyxis-gas-upper">
+                <div class="pyxis-gas-filament gas-1"></div>
+                <div class="pyxis-gas-filament gas-2"></div>
+                <div class="pyxis-gas-filament gas-3"></div>
+            </div>
+            
+            <div class="pyxis-starfield starfield-slow">
+                <div class="pyxis-stars-layer stars-layer-1"></div>
+                <div class="pyxis-stars-layer stars-layer-2"></div>
+                <div class="pyxis-stars-layer stars-layer-3"></div>
+            </div>
+        </div>
+        <div class="pyxis-loader-content">
+            <img src="loadingB.gif" class="pyxis-loader-gif" alt="Loading..." data-i18n-alt="common.loading">
+            <div class="pyxis-loader-title">Pyxis Node Engine</div>
+            <div class="pyxis-loader-status" id="pyxis-loader-status-text" data-i18n="loader.status">Initializing Python IPC bridge...</div>
+        </div>
+    </div>
+
+    <!-- Pyxis Integrated Debug Console (F1 / Escape) -->
+    <div id="pyxis-debug-console-overlay">
+        <div class="pyxis-debug-console-modal" role="dialog" aria-modal="true" aria-labelledby="pyxis-debug-console-title-text">
+            <div class="pyxis-debug-console-header">
+                <div class="pyxis-debug-console-title-wrap">
+                    <div class="pyxis-debug-console-title" id="pyxis-debug-console-title-text">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--accent-primary, #22858c);fill:none;stroke-width:2;"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                        <span data-i18n="ui.console.title">Debug Console</span>
+                    </div>
+                    <span class="pyxis-debug-console-badge" id="pyxis-debug-log-count">0 lines</span>
+                </div>
+                <div class="pyxis-debug-console-toolbar">
+                    <div class="pyxis-debug-search-box">
+                        <svg class="pyxis-debug-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="text" class="pyxis-debug-search-input" id="pyxis-debug-search-input" name="pyxis-debug-search-input" placeholder="Search logs..." data-i18n-placeholder="ui.console.search_placeholder" spellcheck="false">
+                    </div>
+                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-copy" title="Copy entire log history to clipboard" data-i18n-title="ui.console.copy_tooltip" data-i18n-tooltip="ui.console.copy_tooltip">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <span id="pyxis-debug-copy-label" data-i18n="ui.console.copy">Copy</span>
+                    </button>
+                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-clear" title="Clear log history" data-i18n-title="ui.console.clear_tooltip" data-i18n-tooltip="ui.console.clear_tooltip">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        <span data-i18n="ui.console.clear">Clear</span>
+                    </button>
+                    <button class="pyxis-debug-console-close" id="pyxis-debug-btn-close" title="Close console (Esc / F1)" data-i18n-title="ui.console.close_tooltip" data-i18n-tooltip="ui.console.close_tooltip">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="pyxis-debug-console-body-wrap">
+                <div class="pyxis-debug-console-body" id="pyxis-debug-console-body">
+                    <div class="pyxis-debug-console-empty" data-i18n="ui.console.empty">No console logs.</div>
+                </div>
+                <button class="pyxis-debug-scroll-btn" id="pyxis-debug-btn-autoscroll" data-i18n-tooltip="ui.console.autoscroll_tooltip" data-tooltip="Scroll to bottom">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pyxis Pre-Generation Diagnostics Side Panel -->
+    <div id="pyxis-diagnostics-panel" role="complementary" aria-labelledby="pyxis-diag-title">
+        <div class="pyxis-diagnostics-header">
+            <div class="pyxis-diagnostics-header-top">
+                <div class="pyxis-diagnostics-title" id="pyxis-diag-title">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:18px;height:18px;stroke:#f59e0b;fill:none;stroke-width:2;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                    <span data-i18n="diagnostics.modal_title">Graph Validation & Diagnostics</span>
+                </div>
+                <button class="pyxis-diagnostics-close-btn" type="button" onclick="closeDiagnosticsModal(true)" title="Close panel (Esc)">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="pyxis-diagnostics-subtitle" data-i18n="diagnostics.modal_subtitle">
+                The following issues were detected before generating layers:
+            </div>
+            <div class="pyxis-diagnostics-counters">
+                <span class="pyxis-badge-critical" id="pyxis-diag-count-critical" style="display:none;">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.5;"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                    <span id="pyxis-diag-critical-text">0 Critical Errors</span>
+                </span>
+                <span class="pyxis-badge-warning" id="pyxis-diag-count-warning" style="display:none;">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.5;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                    <span id="pyxis-diag-warning-text">0 Warnings</span>
+                </span>
+            </div>
+        </div>
+        <div class="pyxis-diagnostics-list" id="pyxis-diagnostics-items">
+            <!-- Diagnostic issue cards injected dynamically -->
+        </div>
+        <div class="pyxis-diagnostics-footer">
+            <button class="pyxis-btn" id="pyxis-diag-btn-return" onclick="closeDiagnosticsModal(true)">
+                <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                <span data-i18n="diagnostics.btn_return">Return to editor</span>
+            </button>
+            <button class="pyxis-btn pyxis-btn-primary" id="pyxis-diag-btn-generate" onclick="generateAnywayFromDiagnostics()">
+                <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <span data-i18n="diagnostics.btn_generate_anyway">Generate anyway</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Pyxis Bug Report Modal -->
+    <div id="pyxis-bug-report-modal" class="pyxis-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pyxis-bug-title">
+        <div class="pyxis-bug-card">
+            <!-- Header -->
+            <div class="pyxis-bug-header">
+                <div class="pyxis-bug-title-group">
+                    <div class="pyxis-bug-icon-badge">
+                        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="pyxis-bug-title" id="pyxis-bug-title" data-i18n="bug_report.title">Reportar un problema</div>
+                        <div class="pyxis-bug-subtitle" data-i18n="bug_report.subtitle">Pyxis Effector — Canal de Feedback</div>
+                    </div>
+                </div>
+                <div class="pyxis-bug-header-right">
+                    <span class="pyxis-bug-badge" data-pyxis-full-version>Beta v1.1.4</span>
+                    <button class="pyxis-bug-close-btn" type="button" onclick="if(window.PyxisBugReport) window.PyxisBugReport.close();" aria-label="Close">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Body Form -->
+            <div class="pyxis-bug-body">
+                <!-- Question 1: Intent -->
+                <div class="pyxis-bug-field">
+                    <label class="pyxis-bug-label" for="pyxis-bug-intent">
+                        <span data-i18n="bug_report.intent_label">¿Qué intentabas hacer?</span>
+                    </label>
+                    <textarea id="pyxis-bug-intent" class="pyxis-bug-textarea" rows="3" data-i18n-placeholder="bug_report.intent_placeholder" placeholder="Describe la acción, nodo o efecto que estabas configurando..."></textarea>
+                </div>
+
+                <!-- Question 2: Failure -->
+                <div class="pyxis-bug-field">
+                    <label class="pyxis-bug-label" for="pyxis-bug-failure">
+                        <span data-i18n="bug_report.failure_label">¿Qué te parece que falló?</span>
+                    </label>
+                    <textarea id="pyxis-bug-failure" class="pyxis-bug-textarea" rows="3" data-i18n-placeholder="bug_report.failure_placeholder" placeholder="Describe el comportamiento inesperado, bloqueo o anomalía visual..."></textarea>
+                </div>
+
+                <!-- Image Attachment Area -->
+                <div class="pyxis-bug-field">
+                    <label class="pyxis-bug-label">
+                        <span data-i18n="bug_report.attach_image">Adjuntar captura de pantalla</span>
+                    </label>
+                    <div id="pyxis-bug-dropzone" class="pyxis-bug-dropzone" tabindex="0">
+                        <input type="file" id="pyxis-bug-file-input" accept="image/png,image/jpeg,image/webp" style="display:none;" />
+                        <div id="pyxis-bug-drop-prompt" class="pyxis-bug-drop-prompt">
+                            <svg class="pyxis-bug-drop-icon" viewBox="0 0 24 24">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <circle cx="8.5" cy="8.5" r="1.5"/>
+                                <polyline points="21 15 16 10 5 21"/>
+                            </svg>
+                            <span class="pyxis-bug-drop-title" data-i18n="bug_report.dropzone_text">Arrastra una imagen aquí o pega con <kbd class="pyxis-bug-kbd">Ctrl</kbd> + <kbd class="pyxis-bug-kbd">V</kbd></span>
+                            <span class="pyxis-bug-drop-sub" data-i18n="bug_report.dropzone_hint">PNG, JPG, WebP o captura directa del portapapeles</span>
+                        </div>
+                        <div id="pyxis-bug-preview-wrap" class="pyxis-bug-preview-wrap" style="display:none;">
+                            <img id="pyxis-bug-preview-img" class="pyxis-bug-preview-img" src="" alt="Screenshot" />
+                            <div class="pyxis-bug-preview-info">
+                                <span id="pyxis-bug-preview-name">screenshot.png</span>
+                                <button type="button" class="pyxis-bug-preview-del" onclick="if(window.PyxisBugReport) window.PyxisBugReport.clearImage();" data-i18n-title="bug_report.remove_image" title="Eliminar imagen">
+                                    <svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                    <span data-i18n="bug_report.delete_btn">Eliminar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Diagnostics Checkbox & Toggleable Logs -->
+                <div class="pyxis-bug-diagnostics-box">
+                    <label class="pyxis-bug-checkbox-row">
+                        <input type="checkbox" id="pyxis-bug-chk-diag" checked />
+                        <span data-i18n="bug_report.include_diagnostics">Adjuntar diagnóstico del sistema y logs (DevTools + Python)</span>
+                    </label>
+                    <button type="button" class="pyxis-bug-logs-toggle" id="pyxis-bug-btn-toggle-logs" onclick="if(window.PyxisBugReport) window.PyxisBugReport.toggleLogsView();">
+                        <svg class="svg-icon" viewBox="0 0 24 24" style="width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        <span id="pyxis-bug-logs-toggle-txt" data-i18n="bug_report.view_logs">Ver logs que se adjuntarán</span>
+                    </button>
+                    <div id="pyxis-bug-logs-preview" class="pyxis-bug-logs-preview" style="display:none;">
+                        <pre id="pyxis-bug-logs-text"></pre>
+                    </div>
+                </div>
+
+                <!-- Feedback status message -->
+                <div id="pyxis-bug-feedback" class="pyxis-bug-feedback" style="display:none;"></div>
+            </div>
+
+            <!-- Footer -->
+            <div class="pyxis-bug-footer">
+                <button class="pyxis-btn" type="button" onclick="if(window.PyxisBugReport) window.PyxisBugReport.close();">
+                    <span data-i18n="bug_report.cancel">Cancelar</span>
+                </button>
+                <button class="pyxis-btn pyxis-btn-primary" id="pyxis-bug-btn-send" type="button" onclick="if(window.PyxisBugReport) window.PyxisBugReport.send();">
+                    <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    <span id="pyxis-bug-send-txt" data-i18n="bug_report.send">Enviar Reporte</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pyxis Community & Betatesting Modal (Cyberpunk Hub) -->
+    <div id="pyxis-community-modal" class="pyxis-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pyxis-com-title">
+        <div class="pyxis-community-card">
+            <!-- Close Button -->
+            <button class="pyxis-community-close-btn" onclick="if(window.PyxisCommunity) window.PyxisCommunity.close();" aria-label="Close">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+
+            <!-- Top Cyber Glow -->
+            <div class="pyxis-community-top-glow"></div>
+
+            <!-- Central Hero Section (README Style) -->
+            <div class="pyxis-community-hero">
+                <div class="pyxis-community-logo-wrapper">
+                    <div class="pyxis-community-logo-glow"></div>
+                    <img src="icon.png" alt="Pyxis Effector" class="pyxis-community-logo" />
+                </div>
+                <h2 id="pyxis-com-title" class="pyxis-community-title" data-i18n="community.title">Pyxis Effector</h2>
+                <p class="pyxis-community-subtitle" data-i18n="community.subtitle">Visual Node-Based Karaoke Automation Engine for Aegisub</p>
+                <div class="pyxis-community-badges">
+                    <span class="pyxis-com-badge pyxis-com-badge-accent" data-pyxis-accent-badge>BETA 1.1.4</span>
+                    <span class="pyxis-com-badge">AUTOMATION 4</span>
+                    <span class="pyxis-com-badge">GPL-3.0</span>
+                    <span class="pyxis-com-badge">PYTHON 3.11</span>
+                </div>
+            </div>
+
+            <!-- 2x2 Grid of Social & Support Actions -->
+            <div class="pyxis-community-grid">
+                <!-- Discord Card -->
+                <div class="pyxis-com-card pyxis-com-card-discord" onclick="if(window.PyxisCommunity) window.PyxisCommunity.handleLink(event, 'https://discord.gg/fsxRESeQZN');" role="button" tabindex="0">
+                    <div class="pyxis-com-card-icon pyxis-com-icon-discord">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+                        </svg>
+                    </div>
+                    <div class="pyxis-com-card-info">
+                        <div class="pyxis-com-card-title-row">
+                            <span class="pyxis-com-card-title" data-i18n="community.discord_title">Discord Oficial</span>
+                            <span class="pyxis-com-card-tag">SERVER</span>
+                        </div>
+                        <p class="pyxis-com-card-desc" data-i18n="community.discord_desc">Comunidad de betatesters, soporte técnico y nuevos nodos</p>
+                    </div>
+                    <div class="pyxis-com-card-action">
+                        <span data-i18n="community.discord_action">Unirse al Servidor</span>
+                        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </div>
+                </div>
+
+                <!-- X (Twitter) Card -->
+                <div class="pyxis-com-card pyxis-com-card-x" onclick="if(window.PyxisCommunity) window.PyxisCommunity.handleLink(event, 'https://x.com/PyxisEffector');" role="button" tabindex="0">
+                    <div class="pyxis-com-card-icon pyxis-com-icon-x">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                        </svg>
+                    </div>
+                    <div class="pyxis-com-card-info">
+                        <div class="pyxis-com-card-title-row">
+                            <span class="pyxis-com-card-title" data-i18n="community.x_title">X (Twitter)</span>
+                            <span class="pyxis-com-card-tag">UPDATES</span>
+                        </div>
+                        <p class="pyxis-com-card-desc" data-i18n="community.x_desc">@PyxisEffector • Novedades, avances y vídeos</p>
+                    </div>
+                    <div class="pyxis-com-card-action">
+                        <span data-i18n="community.x_action">Seguir en X</span>
+                        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </div>
+                </div>
+
+                <!-- GitHub Card -->
+                <div class="pyxis-com-card pyxis-com-card-github" onclick="if(window.PyxisCommunity) window.PyxisCommunity.handleLink(event, 'https://github.com/Mandholine/Pyxis-Effector');" role="button" tabindex="0">
+                    <div class="pyxis-com-card-icon pyxis-com-icon-github">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+                        </svg>
+                    </div>
+                    <div class="pyxis-com-card-info">
+                        <div class="pyxis-com-card-title-row">
+                            <span class="pyxis-com-card-title" data-i18n="community.github_title">GitHub</span>
+                            <span class="pyxis-com-card-tag">REPO</span>
+                        </div>
+                        <p class="pyxis-com-card-desc" data-i18n="community.github_desc">Código fuente oficial, releases y documentación</p>
+                    </div>
+                    <div class="pyxis-com-card-action">
+                        <span data-i18n="community.github_action">Ver Repositorio</span>
+                        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </div>
+                </div>
+
+                <!-- Email Card -->
+                <div class="pyxis-com-card pyxis-com-card-email" onclick="if(window.PyxisCommunity) window.PyxisCommunity.handleEmail(event);" role="button" tabindex="0">
+                    <div class="pyxis-com-card-icon pyxis-com-icon-email">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                            <polyline points="22,6 12,13 2,6"/>
+                        </svg>
+                    </div>
+                    <div class="pyxis-com-card-info">
+                        <div class="pyxis-com-card-title-row">
+                            <span class="pyxis-com-card-title" data-i18n="community.email_title">Contacto Directo</span>
+                            <span class="pyxis-com-card-tag">MAIL</span>
+                        </div>
+                        <p class="pyxis-com-card-desc" data-i18n="community.email_desc">pyxiseffector@gmail.com</p>
+                    </div>
+                    <div class="pyxis-com-card-action">
+                        <span data-i18n="community.email_action">Enviar Correo</span>
+                        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Toast / Feedback Bar for Copied Notification -->
+            <div id="pyxis-com-toast" class="pyxis-com-toast" style="display:none;">
+                <svg viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;"><polyline points="20 6 9 17 4 12"/></svg>
+                <span id="pyxis-com-toast-text" data-i18n="community.email_copied">¡Correo copiado al portapapeles!</span>
+            </div>
+
+            <!-- Footer Strip -->
+            <div class="pyxis-community-footer">
+                <span class="pyxis-community-protocol" data-pyxis-protocol-badge>SECURE LINK PROTOCOL // COMMUNITY & BETATESTING // V1.1.4</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pyxis Full-Screen Telemetry Cockpit (16:9 Orbital Diagnostics Menu) -->
+    <div id="pyxis-telemetry-overlay" role="dialog" aria-modal="true" aria-labelledby="pyxis-tel-title-text">
+        <div class="pyxis-tel-header">
+            <div class="pyxis-tel-header-left">
+                <div class="pyxis-tel-logo-box">
+                    <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                </div>
+                <div class="pyxis-tel-title-group">
+                    <div class="pyxis-tel-title-row">
+                        <span class="pyxis-tel-title" id="pyxis-tel-title-text" data-i18n="telemetry.title">TELEMETRY</span>
+                        <span class="pyxis-tel-status-badge" id="pyxis-tel-status-badge" data-i18n="telemetry.status_optimal">OPTIMAL</span>
+                    </div>
+                    <span class="pyxis-tel-subtitle" data-i18n="telemetry.subtitle">Real-Time ASS Render Performance Diagnostics</span>
+                </div>
+                <div class="pyxis-tel-video-hud" id="pyxis-tel-video-hud">
+                    <span id="pyxis-tel-hud-frame">F: 0</span>
+                    <span class="pyxis-tel-hud-sep">|</span>
+                    <span id="pyxis-tel-hud-time">00:00.000</span>
+                    <span class="pyxis-tel-hud-sep">|</span>
+                    <span id="pyxis-tel-hud-ms" style="color:var(--doc-accent-bright, #38bdf8);font-weight:700;">0.00 ms</span>
+                    <span class="pyxis-tel-hud-sep">|</span>
+                    <span id="pyxis-tel-hud-ram" style="color:#a855f7;">0 KB</span>
+                    <span class="pyxis-tel-hud-sep">|</span>
+                    <span id="pyxis-tel-hud-obj" style="color:#f59e0b;">0 obj</span>
+                </div>
+            </div>
+            <div class="pyxis-tel-header-right">
+                <span class="pyxis-tel-meta-pill" id="pyxis-tel-meta-pill">1280x720 | 23.98 fps | 0 frames</span>
+                <button class="pyxis-tel-btn pyxis-tel-btn-primary pyxis-tel-btn-icon" id="btn-telemetry-rescan" type="button" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.rescan();" data-i18n-title="telemetry.rescan_tooltip" title="Run native libass profiler on current graph" aria-label="Rescan">
+                    <svg viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
+                </button>
+                <button class="pyxis-tel-btn pyxis-tel-btn-icon" id="btn-telemetry-close" type="button" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.close();" data-i18n-title="telemetry.close" title="Close" aria-label="Close">
+                    <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="pyxis-tel-body">
+            <!-- Top-Left: Synchronized Video Previewer Dock -->
+            <div class="pyxis-tel-video-pane" id="pyxis-tel-video-pane">
+                <div class="pyxis-tel-video-stage" id="pyxis-tel-video-stage">
+                    <!-- Active Previewer .pyxis-artplayer-box reparented here when open -->
+                </div>
+                <div class="pyxis-tel-resizer pyxis-tel-resizer-e" data-resize="e"></div>
+                <div class="pyxis-tel-resizer pyxis-tel-resizer-s" data-resize="s"></div>
+                <div class="pyxis-tel-resizer pyxis-tel-resizer-se" data-resize="se"></div>
+            </div>
+
+            <!-- Top-Right: Frame Budget Arc Gauge + 6 KPIs + Clickable Hotspots -->
+            <div class="pyxis-tel-diagnostics-pane">
+                <div class="pyxis-tel-gauge-col">
+                    <svg class="pyxis-tel-gauge-svg" viewBox="0 0 160 132">
+                        <defs>
+                            <linearGradient id="pyxis-tel-arc-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#10b981"/>
+                                <stop offset="45%" id="pyxis-tel-arc-stop-mid" stop-color="#38bdf8"/>
+                                <stop offset="78%" stop-color="#f59e0b"/>
+                                <stop offset="100%" stop-color="#f43f5e"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M 24 110 A 64 64 0 1 1 136 110" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="11" stroke-linecap="round"/>
+                        <path id="pyxis-tel-gauge-arc" d="M 24 110 A 64 64 0 1 1 136 110" fill="none" stroke="url(#pyxis-tel-arc-grad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="268" stroke-dashoffset="268" style="transition: stroke-dashoffset 0.35s cubic-bezier(0.16, 1, 0.3, 1);"/>
+                        <text id="pyxis-tel-gauge-pct" x="80" y="76" text-anchor="middle" fill="var(--text-main, #ffffff)" font-family="monospace" font-size="23" font-weight="800">0%</text>
+                        <text id="pyxis-tel-gauge-ms" x="80" y="96" text-anchor="middle" fill="var(--doc-accent-bright, #38bdf8)" font-family="monospace" font-size="11" font-weight="700">0.00 ms peak</text>
+                    </svg>
+                    <div class="pyxis-tel-gauge-label" data-i18n="telemetry.frame_budget">Frame Budget</div>
+                    <div class="pyxis-tel-gauge-sub" id="pyxis-tel-gauge-limit">Limit 41.71 ms (23.98 fps)</div>
+                </div>
+
+                <div class="pyxis-tel-kpi-grid">
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_peak_ms">Peak Render</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-peak" style="color:var(--doc-accent-bright, #38bdf8);">0.00 ms</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-peak-sub">0.0% budget</span>
+                    </div>
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_avg_ms">Average / P95</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-avg">0.00 ms</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-p95">P95: 0.00 ms</span>
+                    </div>
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_dropped">Dropped Frames</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-drops">0</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-drops-pct">0.00% of clip</span>
+                    </div>
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_bitmap_ram">Peak RAM / Largest</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-ram" style="color:#a855f7;">0 KB</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-largest">Max single: 0 KB</span>
+                    </div>
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_peak_objects">Peak ASS Objects</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-objs" style="color:#f59e0b;">0</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-frames">0 frames analyzed</span>
+                    </div>
+                    <div class="pyxis-tel-kpi-card">
+                        <span class="pyxis-tel-kpi-lbl" data-i18n="telemetry.kpi_workers">Engine / Threads</span>
+                        <span class="pyxis-tel-kpi-val" id="pyxis-tel-kpi-workers" style="color:var(--doc-accent-bright, #10b981);">libass C</span>
+                        <span class="pyxis-tel-kpi-sub" id="pyxis-tel-kpi-elapsed">QPC 1us | 0 ms</span>
+                    </div>
+                </div>
+
+                <div class="pyxis-tel-hotspots-col">
+                    <div class="pyxis-tel-hotspots-hdr">
+                        <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                        <span data-i18n="telemetry.hotspots_title">Critical hotspots
+(click to seek)</span>
+                    </div>
+                    <div class="pyxis-tel-hotspots-list" id="pyxis-tel-hotspots-list">
+                        <div class="pyxis-tel-hotspots-empty" data-i18n="telemetry.hotspots_empty">Run a scan or refresh the Previewer to detect bottlenecks.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Full-Width: Unified Multi-Metric Graph with Blender Motion Tracking Zoom/Pan -->
+            <div class="pyxis-tel-chart-pane">
+                <div class="pyxis-tel-chart-toolbar">
+                    <div class="pyxis-tel-filters-group">
+                        <div class="pyxis-tel-metric-group">
+                            <button type="button" class="pyxis-tel-filter-pill is-active" data-metric="render_ms" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.toggleMetric('render_ms', this);">
+                                <span class="pill-dot" style="background:var(--doc-accent-bright, var(--accent-primary, #38bdf8));box-shadow:0 0 8px var(--accent-glow, var(--doc-accent-bright, #38bdf8));"></span>
+                                <span data-i18n="telemetry.filter_render_ms">Render Time (ms)</span>
+                            </button>
+                            <select class="pyxis-tel-scale-select" id="pyxis-tel-scale-render_ms" name="pyxis-tel-scale-render_ms" data-i18n-title="telemetry.scale_tooltip" title="Vertical scale for this metric" onchange="if(window.PyxisTelemetry) window.PyxisTelemetry.setMetricScale('render_ms', this.value);">
+                                <option value="auto" data-i18n="telemetry.scale_auto" selected>Auto</option>
+                                <option value="budget" data-i18n="telemetry.scale_budget">Budget</option>
+                                <option value="2">2 ms</option>
+                                <option value="5">5 ms</option>
+                                <option value="10">10 ms</option>
+                                <option value="20">20 ms</option>
+                                <option value="42">42 ms</option>
+                                <option value="80">80 ms</option>
+                            </select>
+                        </div>
+
+                        <div class="pyxis-tel-metric-group">
+                            <button type="button" class="pyxis-tel-filter-pill is-active" data-metric="total_kb" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.toggleMetric('total_kb', this);">
+                                <span class="pill-dot" style="background:#a855f7;box-shadow:0 0 8px #a855f7;"></span>
+                                <span data-i18n="telemetry.filter_total_ram">Total Bitmap RAM</span>
+                            </button>
+                            <select class="pyxis-tel-scale-select" id="pyxis-tel-scale-total_kb" name="pyxis-tel-scale-total_kb" data-i18n-title="telemetry.scale_tooltip" title="Vertical scale for this metric" onchange="if(window.PyxisTelemetry) window.PyxisTelemetry.setMetricScale('total_kb', this.value);">
+                                <option value="auto" data-i18n="telemetry.scale_auto" selected>Auto</option>
+                                <option value="128">128 KB</option>
+                                <option value="256">256 KB</option>
+                                <option value="512">512 KB</option>
+                                <option value="1024">1 MB</option>
+                                <option value="2048">2 MB</option>
+                                <option value="5120">5 MB</option>
+                                <option value="10240">10 MB</option>
+                                <option value="25600">25 MB</option>
+                            </select>
+                        </div>
+
+                        <div class="pyxis-tel-metric-group">
+                            <button type="button" class="pyxis-tel-filter-pill" data-metric="largest_kb" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.toggleMetric('largest_kb', this);">
+                                <span class="pill-dot" style="background:#10b981;box-shadow:0 0 8px #10b981;"></span>
+                                <span data-i18n="telemetry.filter_largest_ram">Largest Bitmap RAM</span>
+                            </button>
+                            <select class="pyxis-tel-scale-select" id="pyxis-tel-scale-largest_kb" name="pyxis-tel-scale-largest_kb" data-i18n-title="telemetry.scale_tooltip" title="Vertical scale for this metric" onchange="if(window.PyxisTelemetry) window.PyxisTelemetry.setMetricScale('largest_kb', this.value);">
+                                <option value="auto" data-i18n="telemetry.scale_auto" selected>Auto</option>
+                                <option value="16">16 KB</option>
+                                <option value="32">32 KB</option>
+                                <option value="64">64 KB</option>
+                                <option value="128">128 KB</option>
+                                <option value="256">256 KB</option>
+                                <option value="512">512 KB</option>
+                                <option value="1024">1 MB</option>
+                                <option value="4096">4 MB</option>
+                            </select>
+                        </div>
+
+                        <div class="pyxis-tel-metric-group">
+                            <button type="button" class="pyxis-tel-filter-pill" data-metric="objects" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.toggleMetric('objects', this);">
+                                <span class="pill-dot" style="background:#f59e0b;box-shadow:0 0 8px #f59e0b;"></span>
+                                <span data-i18n="telemetry.filter_objects">Active Objects</span>
+                            </button>
+                            <select class="pyxis-tel-scale-select" id="pyxis-tel-scale-objects" name="pyxis-tel-scale-objects" data-i18n-title="telemetry.scale_tooltip" title="Vertical scale for this metric" onchange="if(window.PyxisTelemetry) window.PyxisTelemetry.setMetricScale('objects', this.value);">
+                                <option value="auto" data-i18n="telemetry.scale_auto" selected>Auto</option>
+                                <option value="50">50 obj</option>
+                                <option value="100">100 obj</option>
+                                <option value="250">250 obj</option>
+                                <option value="500">500 obj</option>
+                                <option value="1000">1k obj</option>
+                                <option value="2500">2.5k obj</option>
+                                <option value="5000">5k obj</option>
+                                <option value="10000">10k obj</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="pyxis-tel-chart-controls-right">
+                        <span class="pyxis-tel-zoom-hint" data-i18n="telemetry.zoom_hint">Wheel: Zoom X  |  Ctrl+Wheel: Scale Y  |  MMB Drag: 2D Pan  |  LMB: Scrub</span>
+                        <span class="pyxis-tel-zoom-badge" id="pyxis-tel-zoom-badge">1.0x X | 1.0x Y</span>
+                        <button type="button" class="pyxis-tel-btn pyxis-tel-btn-icon" style="width:26px;height:26px;" data-i18n-title="telemetry.reset_zoom" title="Reset View (R)" aria-label="Reset View" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.resetView();">
+                            <svg viewBox="0 0 24 24" style="width:13px;height:13px;"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pyxis-tel-chart-stage" id="pyxis-tel-chart-stage">
+                    <canvas id="pyxis-telemetry-main-chart"></canvas>
+                    <div class="pyxis-tel-chart-tooltip" id="pyxis-tel-chart-tooltip"></div>
+                </div>
+
+                <div class="pyxis-tel-minimap-wrap" id="pyxis-tel-minimap-wrap">
+                    <canvas id="pyxis-telemetry-minimap"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+    <div class="top-bar">
+        <div class="top-bar-left">
+            <div class="brand-title">
+                <img src="icon.png" class="brand-icon" style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover;">
+                <span>PYXIS EFFECTOR</span>
+            </div>
+            <span class="brand-badge" data-pyxis-v-string>v1.1.4</span>
+
+            
+            <button class="pyxis-btn" id="btn-save-main" onclick="triggerSave()" data-i18n-tooltip="topbar.save_tooltip" data-tooltip="Save changes to active template">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span data-i18n="topbar.save">Save</span>
+            </button>
+
+            <button class="pyxis-btn" id="btn-save-as-main" onclick="triggerSaveAs()" data-i18n-tooltip="topbar.save_as_tooltip" data-tooltip="Save as external file (.json)">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+                <span data-i18n="topbar.save_as">Save as...</span>
+            </button>
+
+            <button class="pyxis-btn" id="btn-library-main" onclick="triggerLibrary()" data-i18n-tooltip="topbar.library_tooltip" data-tooltip="Open template library">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span data-i18n="topbar.library">Biblioteca</span>
+            </button>
+
+            <button class="pyxis-btn pyxis-btn-icon pyxis-btn-quick-save" id="btn-quick-save-template" onclick="quickSaveActiveTemplate()" style="display: none;" data-i18n-tooltip="topbar.quick_save_tooltip" data-tooltip="Save changes to library template">
+                <svg class="svg-icon" style="width: 18px; height: 18px; color: #a7f3d0;" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            </button>
+        </div>
+
+        <div class="top-bar-right">
+            <button class="pyxis-btn pyxis-btn-icon" id="btn-community-open" onclick="if(window.PyxisCommunity) window.PyxisCommunity.open();" data-i18n-tooltip="topbar.discord_tooltip" data-tooltip="Comunidad & Enlaces Oficiales" aria-label="Community & Discord">
+                <svg class="svg-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+                </svg>
+            </button>
+            <button class="pyxis-btn pyxis-btn-icon" id="btn-bug-report" onclick="if(window.PyxisBugReport) window.PyxisBugReport.open();" data-i18n-tooltip="bug_report.button_tooltip" data-tooltip="Report an issue" aria-label="Report Issue">
+                <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                    <line x1="12" y1="9" x2="12" y2="13"/>
+                    <line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+            </button>
+            <button class="pyxis-btn pyxis-btn-icon" id="btn-telemetry-open" onclick="if(window.PyxisTelemetry) window.PyxisTelemetry.open();" data-i18n-tooltip="telemetry.button_tooltip" data-tooltip="Open ASS render performance diagnostics cockpit (Telemetry)">
+                <svg class="svg-icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </button>
+            <button class="pyxis-btn pyxis-btn-icon" id="btn-help-open" onclick="if(window.PyxisHelpViewer) window.PyxisHelpViewer.toggle();" data-i18n-tooltip="topbar.help_tooltip" data-tooltip="User Manual & Documentation">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            </button>
+            <button class="pyxis-btn pyxis-btn-icon" id="btn-settings-open" onclick="if(window.PyxisThemeManager && typeof window.PyxisThemeManager.openSettingsModal === 'function') window.PyxisThemeManager.openSettingsModal();" data-i18n-tooltip="topbar.settings_tooltip" data-tooltip="Settings and themes">
+                <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+
+            
+            <div class="btn-generate-wrapper" onmouseenter="showWorkloadEstimation(this)" onmouseleave="hideWorkloadEstimation()">
+                <button class="btn-generate" id="btn-generate-main" onclick="handleGenerateClick()" onmouseenter="onGenerateBtnHover(true)" onmouseleave="onGenerateBtnHover(false)">
+                    <div class="btn-progress-fill" id="btn-progress-bar"></div>
+                    <svg class="svg-icon" id="btn-generate-icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <span id="btn-generate-label" data-i18n="topbar.generate">Generate Layers</span>
+                </button>
+                
+                <div id="pyxis-estimation-tooltip" class="pyxis-estimation-card" style="display: none; opacity: 0;">
+                    <div class="est-header">
+                        <span class="est-title" data-i18n="estimation.title">Workload Estimation</span>
+                        <span class="est-badge" id="est-complexity-badge" data-i18n="estimation.calculating">Calculating...</span>
+                    </div>
+                    <div class="est-grid">
+                        <div class="est-item est-item-main">
+                            <span class="est-lbl" data-i18n="estimation.lines_to_generate">Lines to generate</span>
+                            <span class="est-val" id="est-lines-val">--</span>
+                        </div>
+                        <div class="est-item">
+                            <span class="est-lbl" data-i18n="estimation.input_lines">Input lines</span>
+                            <span class="est-val" id="est-inputs-val">--</span>
+                        </div>
+                        <div class="est-item">
+                            <span class="est-lbl" data-i18n="estimation.base_units">Base units</span>
+                            <span class="est-val" id="est-units-val">--</span>
+                        </div>
+                        <div class="est-item">
+                            <span class="est-lbl" data-i18n="estimation.peak_simultaneous">Peak simultaneous</span>
+                            <span class="est-val" id="est-peak-sim-val">--</span>
+                        </div>
+                        <div class="est-item">
+                            <span class="est-lbl" data-i18n="estimation.expansion_ratio">Expansion ratio</span>
+                            <span class="est-val" id="est-exp-ratio-val">--</span>
+                        </div>
+                        <div class="est-item">
+                            <span class="est-lbl" data-i18n="estimation.estimated_weight">Estimated weight</span>
+                            <span class="est-val" id="est-weight-val">--</span>
+                        </div>
+                        <div class="est-item" id="est-last-tel-item" style="display: none;">
+                            <span class="est-lbl" data-i18n="estimation.last_telemetry">Last telemetry</span>
+                            <span class="est-val" id="est-last-tel-val" style="color: #38bdf8;">--</span>
+                        </div>
+                    </div>
+                    <div class="est-pills-row" id="est-profile-pills" style="display: none;"></div>
+                    <div class="est-alert" id="est-alert-msg" style="display: none;" data-i18n="estimation.heavy_alert">
+                        Massive event load. This may take longer than usual.
+                    </div>
+                    <div class="est-footer-actions">
+                        <button type="button" class="est-telemetry-btn" onclick="hideWorkloadEstimation(); if(window.PyxisTelemetry) window.PyxisTelemetry.open();">
+                            <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                            <span data-i18n="estimation.open_telemetry">Open Telemetry</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+    <div class="workspace">
+        <video id="canvas_bg_video" class="canvas-bg-video" autoplay loop muted playsinline style="display: none;"></video>
+        <canvas id="canvas_bg_video_tile" class="canvas-bg-video" style="display: none;"></canvas>
+        <canvas id="node_canvas"></canvas>
+        <div id="pyxis-canvas-players-layer"></div>
+        <canvas id="node_canvas_fg"></canvas>
+        <div class="pyxis-canvas-toolbar">
+            <button class="pyxis-tb-btn disabled" id="btn-tb-undo" onmousedown="event.preventDefault();" onclick="window.PyxisUndoManager && window.PyxisUndoManager.undo()" data-i18n-tooltip="toolbar.undo" data-tooltip="Undo (Ctrl+Z)" disabled>
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <button class="pyxis-tb-btn disabled" id="btn-tb-redo" onmousedown="event.preventDefault();" onclick="window.PyxisUndoManager && window.PyxisUndoManager.redo()" data-i18n-tooltip="toolbar.redo" data-tooltip="Redo (Ctrl+Y)" disabled>
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            </button>
+            <div class="pyxis-tb-divider"></div>
+            <button class="pyxis-tb-btn" onclick="resetView()" data-i18n-tooltip="toolbar.reset_view" data-tooltip="Center view (Home)">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            </button>
+            <button class="pyxis-tb-btn" onclick="zoomIn()" data-i18n-tooltip="toolbar.zoom_in" data-tooltip="Zoom in (+)">
+                <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            </button>
+            <button class="pyxis-tb-btn" onclick="zoomOut()" data-i18n-tooltip="toolbar.zoom_out" data-tooltip="Zoom out (-)">
+                <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            </button>
+            <div class="pyxis-tb-divider"></div>
+            <button class="pyxis-tb-btn" onclick="loadDefaultGraph(); resetView();" data-i18n-tooltip="toolbar.load_default" data-tooltip="Reset to default preset">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Pyxis Frontend Modular Architecture -->
+    <script type="text/javascript" src="canvas_controller.js?v=1.1.8"></script>
+    <script type="text/javascript" src="ui_modal_pickers.js?v=1.1.8"></script>
+    <script type="text/javascript" src="code_editor.js?v=1.1.8"></script>
+    <!-- Category Node Setups -->
+    <script type="text/javascript" src="nodes/basics_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/shape_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/time_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/functions_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/variable_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/loop_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/audio_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/system_nodes.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/nodes_common.js?v=1.1.8"></script>
+    <script type="text/javascript" src="debug_console.js?v=1.1.8"></script>
+    <script src="session_persistence.js?v=1.1.8"></script>
+    <script src="template_library.js?v=1.1.8"></script>
+    <script type="text/javascript" src="preview_manager.js?v=1.1.8"></script>
+    <script type="text/javascript" src="bug_report.js?v=1.1.8"></script>
+</body>
+</html>

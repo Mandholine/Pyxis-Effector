@@ -40,7 +40,10 @@ El catálogo se organiza en 10 familias canónicas, con identificadores internos
 ### 1.3. Puertos de Salida (*Outputs*)
 1. **`[1.1] Shape`:** Emite el código de dibujo ASSdraw centrado en `(0, 0)` listo para alimentar `System/Output (Return)` o nodos de procesamiento vectorial downstream (`Stroke`, `Manipulator`, `Slicer`).
 
-### 1.4. Ejemplo Práctico de Producción
+### 1.4. Compensación Anamórfica Automática
+Cuando el script opera sobre resoluciones de video anamórficas (`PlayResX / PlayResY != DAR`, ej. DVD 720x480 mostrado a 16:9), `Shape/Library` escala automáticamente las coordenadas horizontales $X$ de cada primitiva geométrica por `video_x_correct_factor`. Esto garantiza que figuras simétricas como `circle`, `square`, `star` o `gear` se perciban completamente redondas y equiláteras en pantalla tras el estiramiento de aspecto del reproductor, sin deformarse en elipses ni requerir tags `\fscx` correctivos.
+
+### 1.5. Ejemplo Práctico de Producción
 * **Emisión de Icono Vectorial con Rotación y Escala:**
   Conectando `Shape` al puerto `Return` de `System/Output` y configurando `category: stars`, `shape: star`:
   
@@ -83,7 +86,7 @@ El catálogo se organiza en 10 familias canónicas, con identificadores internos
 ### 2.2. Parámetros Universales y Controles Globales
 Estos parámetros y botones de configuración están presentes o aplican de manera transversal a todos los modos de corte:
 
-1. **`[2.1] Shape`:** Forma vectorial ASSdraw o glifo de texto a cortar. Si no se conecta ningún enlace ni se especifica texto, toma automáticamente el trazado del contexto activo (sílaba, palabra o línea).
+1. **`[2.1] Shape`:** Forma vectorial ASSdraw o glifo de texto a cortar. Admite tanto trazados vectoriales limpios como cadenas con etiquetas de estilo ASS prefijadas (ej. `{\1c&HFFFFFF&\bord2}m ...`). El motor separa automáticamente la geometría limpia para alimentar a Clipper2 sin colapsos de caché y restituye las etiquetas de estilo heredadas en cada fragmento resultante (en modo `Loops` combinado con el posicionamiento `\pos`, o en modo `Shape` prefijado al trazado compuesto; en modos `\clip`/`\iclip` emite exclusivamente geometría pura). Si no se conecta ningún enlace ni se especifica texto, toma automáticamente el trazado del contexto activo (sílaba, palabra o línea).
 2. **`[2.2] Text Scale`:** Factor de escala previo aplicado a la forma antes de proceder a la subdivisión y corte.
 3. **`[2.3] Pre-Offset`:** Desplazamiento perimetral (*dilatación / erosión*) aplicado a los contornos de la forma original antes de ejecutar el corte booleano.
 4. **`[2.4] Anchor` (Punto de Anclaje, Posicionamiento y Origen Inyectado):** Botón selector que define el sistema de coordenadas local de cada pieza y cómo se inyectan las etiquetas de posición `\pos(x,y)` y origen de rotación/escala `\org(x,y)` en el contexto:
@@ -91,10 +94,14 @@ Estos parámetros y botones de configuración están presentes o aplican de mane
      * **Posición (`\pos`):** Se reubica en el centroide absoluto de la pieza en pantalla (`pos_x = parent_x + cx`, `pos_y = parent_y + cy`).
      * **Origen Inyectado (`\org`):** Se inyecta `\org(pos_x, pos_y)` en el centroide de la propia pieza.
      * **Trazado Vectorial:** El dibujo se recentra en su origen local `(0, 0)` mediante offset perimetral `(-cx, -cy)`. Permite que cada fragmento rote y escale sobre su propio centro de masa de forma individual.
-   * **`Relativo`:** 
+   * **`Relativo` (`relative`):** 
      * **Posición (`\pos`):** Mantiene la posición del elemento padre (`parent_x`, `parent_y`).
      * **Origen Inyectado (`\org`):** Se inyecta `\org(parent_x, parent_y)` en el centroide del padre.
      * **Trazado Vectorial:** Conserva las coordenadas relativas originales respecto al origen del padre sin recentrar la pieza individual.
+   * **`Relativo 2 (Sin Org)` (`relative2`):** 
+     * **Posición (`\pos`):** Mantiene la posición del elemento padre (`parent_x`, `parent_y`), idéntico a `relative`.
+     * **Origen Inyectado (`\org`):** **No inyecta etiqueta `\org`** (`has_org = False`), a diferencia de `relative`, evitando fijar el pivote de rotación/escala en el centro padre y permitiendo usar el origen estándar de `\pos`/`\an` o un `\org` manual posterior.
+     * **Trazado Vectorial:** Conserva las coordenadas relativas originales sin recentrar la pieza individual.
    * **`Parent Org` (`Org Padre` — `parent_org`):** 
      * **Posición (`\pos`):** Se posiciona en el centroide de la pieza (`pos_x = parent_x + cx`, `pos_y = parent_y + cy`).
      * **Origen Inyectado (`\org`):** Se inyecta `\org(parent_x, parent_y)` forzado en el origen del elemento padre.
@@ -109,8 +116,8 @@ Estos parámetros y botones de configuración están presentes o aplican de mane
      * **Trazado Vectorial:** Las coordenadas absolutas en pantalla se hornean directamente dentro del código ASSdraw de la pieza mediante desplazamiento `(+parent_x, +parent_y)`.
 5. **`[2.5] Out:` (Modo de Salida Vectorial):** Botón selector del formato devuelto en el puerto `Piece`:
    * **`Shape`:** Emite el código ASSdraw directo del fragmento cortado (`m ... l ... b ...`).
-   * **`\clip`:** Emite la etiqueta de recorte ASS rectangular o poligonal `\clip(m ...)`.
-   * **`\iclip`:** Emite la etiqueta de recorte invertido ASS `\iclip(m ...)`.
+   * **`\clip`:** Emite la etiqueta de recorte ASS `\clip(x1,y1,x2,y2)` cuando el fragmento es un único rectángulo alineado a los ejes ($0^\circ, 90^\circ, 180^\circ, 270^\circ$) o `\clip(m ...)` para geometrías poligonales/curvas.
+   * **`\iclip`:** Emite la etiqueta de recorte invertido ASS `\iclip(x1,y1,x2,y2)` cuando el fragmento es un rectángulo alineado a los ejes o `\iclip(m ...)` para geometrías poligonales/curvas.
 6. **`[2.6] Bleed`:** Sangrado o solapamiento perimetral entre fragmentos adyacentes. Aplica una dilatación por pieza para erradicar cualquier costura o renderizado imperfecto de líneas divisorias entre piezas contiguas.
 7. **`[2.7] Order:` (Ordenamiento Espacial de Fragmentos):** Botón selector del orden de iteración basado en el teclado numérico de 9 posiciones:
    * **`79 (TL->BR)`:** De Arriba-Izquierda (*Top-Left*) a Abajo-Derecha (*Bottom-Right*).
@@ -252,6 +259,10 @@ Cada modo de segmentación reconfigura dinámicamente los campos editables y pue
   ```
   Cada fragmento Voronoi rota sobre su propio centroide individual y colapsa progresivamente con una rotación dependiente de `s_i`, manteniendo el anclaje local sin desfasar el trazado general.
 
+> [!NOTE]
+> **Saneamiento Automático de Contornos Degenerados:**
+> En importaciones vectoriales o siluetas tipográficas complejas, pueden existir contornos parásitos, nodos duplicados o curvas colapsadas cuya área matemática superficial es $0.0$. `Shape/Slicer` y el motor `ClipperEngine` filtran y descartan automáticamente estos contornos colapsados antes de realizar la teselación booleana en C++, evitando excepciones por trayectorias no válidas (*The path is invalid for clipping*) y garantizando un corte continuo y limpio en todos los fotogramas.
+
 ---
 
 ## 3. Nodo `Shape/Manipulator` (Transformación y Deformación Espacial)
@@ -270,7 +281,7 @@ Cada modo de segmentación reconfigura dinámicamente los campos editables y pue
 ### 3.2. Parámetros Universales Comunes
 Estos parámetros aplican de forma transversal a todos los modos de manipulación:
 
-1. **`Shape / Text`:** Forma vectorial ASSdraw o texto a manipular. Si no se conecta ningún enlace, toma el glifo del contexto activo (sílaba, palabra o línea).
+1. **Shape / Text:** Forma vectorial ASSdraw o texto a manipular. Admite cadenas con prefijos de tags ASS (actuando como filtro transparente) o trazados vectoriales puros. Si no se conecta ningún enlace, toma el glifo del contexto activo (sílaba, palabra o línea)..
 2. **`Factor (t)`:** Factor de progresión temporal o interpolación paramétrica ($0.0 \to 1.0$) para animar la transformación de manera continua.
 3. **`Anchor` (Punto de Anclaje de Forma Monolítica):** Sistema de referencia espacial utilizado para centrar o proyectar la forma durante la transformación:
    * **`center`:** Centra la masa de la forma alrededor de su centroide local `(0, 0)` (tinta).
@@ -294,8 +305,8 @@ Permite escalar independientemente los ejes horizontal y vertical con anclaje co
 Dilata o erosiona paramétricamente los contornos cerrados mediante cálculo de offset morfológico acelerado por Clipper.
 * **`Shape / Text`:** Forma base sobre la que se engrosará o adelgazará el perímetro.
 * **`Factor (t)`:** Factor de progresión ($0.0 \to 1.0$).
-* **`Offset (px)` (`offset_border`):** Distancia en píxeles del desplazamiento perimetral (valores positivos expanden la silueta hacia afuera; valores negativos contraen la masa hacia adentro; default: `2.0`).
-* **`Anchor`:** Punto de anclaje de la forma resultante.
+* **`Offset (px)` (`offset_border`):** Distancia en píxeles del desplazamiento perimetral (valores positivos dilatan la silueta hacia afuera; valores negativos erosionan/contraen la masa hacia adentro; default: `2.0`). Si la contracción negativa disuelve completamente la silueta, el nodo retorna limpiamente una cadena vacía o los prefijos de tags sin revertir a la forma previa.
+* **`Anchor`:** Punto de anclaje de la forma resultante (`center`, `origin`, `relative`, `absolute`).
 
 #### 3. Modo `Deform` (Deformación Direccional Asimétrica)
 Aplica distorsiones y estiramientos direccionales basados en vectores de tracción o empuje sobre la geometría.
@@ -349,7 +360,7 @@ $$\text{Desfase Clipper (Offset Border)} \longrightarrow \text{Remuestreo (Densi
 * **`Skew X` / `Skew Y`:** Factores de cizallamiento transversal (*shear*) en los ejes $X$ e $Y$.
 * **`Rotate X` / `Rotate Y` / `Rotate Z`:** Ángulos de rotación en grados sobre los 3 ejes cartesianos (Euler con proyección de perspectiva cónica $fov$).
 * **`Offset X` / `Offset Y`:** Desplazamientos cartesianos en píxeles.
-* **`Offset Border`:** Desfase perimetral geométrico previo mediante Clipper en píxeles (valores positivos dilatan/expanden la forma; valores negativos la erosionan/contraen; default: `0.0`).
+* **`Offset Border`:** Desfase perimetral geométrico previo mediante Clipper en píxeles (valores positivos dilatan/expanden la forma; valores negativos la erosionan/contraen; disolución limpia a vacío si se supera el radio de la figura; default: `0.0`).
 * **`Axis`:** Eje de reflexión especular (`none`, `x`, `y`, `xy`).
 * **`Density`:** Remuestreo previo de curvas Bézier (default: `0` para desactivado; $> 0$ para densificar con paso en px).
 * **`Anchor`:** Punto de anclaje de referencia espacial (`center`, `origin`, `relative`, `absolute`).
@@ -540,7 +551,7 @@ Convierte tipografías vectoriales en trazos de tiza o contornos inestables en c
 ### 5.2. Parámetros Universales Comunes
 Estos parámetros aplican de forma transversal a las transformaciones:
 
-1. **`Shape / Text`:** Forma vectorial ASSdraw o texto base a transformar. Si no se conecta ningún enlace, toma el glifo del contexto activo (sílaba, palabra o línea).
+1. **Shape / Text:** Forma vectorial ASSdraw o texto base a transformar. Admite cadenas con prefijos de tags ASS (actuando como filtro transparente) o trazados vectoriales puros. Si no se conecta ningún enlace, toma el glifo del contexto activo (sílaba, palabra o línea).a).
 2. **`Factor (t)`:** Factor de progresión temporal o interpolación paramétrica ($0.0 \to 1.0$) que anima la transición suavemente desde el estado original hacia la forma transformada.
 3. **`Anchor` (Punto de Anclaje y Relación Espacial entre Siluetas):** Define el sistema de coordenadas local y la relación geométrica de superposición y alineación entre la silueta de origen y la silueta objetivo durante la transformación o metamorfosis (*morphing*):
    * **Superposición y Normalización Automática:** Antes de la interpolación de vértices, la silueta objetivo se escala proporcionalmente y se superpone sobre la silueta base para hacer coincidir sus dimensiones relativas. Durante la animación ($t = 0.0 \to 1.0$), el *bounding box* resultante evoluciona de manera continua ($W(t) = W_A(1-t) + W_B(t)$ y $H(t) = H_A(1-t) + H_B(t)$).
@@ -588,7 +599,7 @@ Detecta los vértices y ángulos agudos del trazado poligonal y los reemplaza po
 Pliega y flexiona la forma a lo largo de un arco paramétrico o una curva spline ASSdraw personalizada.
 * **`Shape / Text`:** Trazado base a flexionar.
 * **`Factor (t)` / `Bend (t)`:** Factor de progresión de la flexión ($0.0 \to 1.0$).
-* **`Curve / Angle` (`curve`):** Grados de curvatura angular numérica (ej. `30`, `45`, `-60`) o código ASSdraw completo de una curva guía (`m ... b ...`) sobre la cual se proyectará el dibujo.
+* **`Curve / Angle` (`curve`):** Grados de curvatura angular numérica (ej. `30`, `45`, `-60`), fórmulas matemáticas y variables de contexto (ej. `30 + 15`, `(syl.i * 10)`), o código ASSdraw completo de una curva guía (`m ... b ...`) sobre la cual se proyectará el dibujo.
 * **`Anchor`:** Punto de anclaje de la proyección (`center`, `origin`, `relative`, `absolute`).
 * **`Axis` (Propiedad):** Eje rector de la flexión (`x` para doblar la forma horizontalmente a lo largo del arco, `y` para doblar en sentido vertical).
 
@@ -654,7 +665,7 @@ Permite transiciones morfológicas continuas en tres fases encadenadas: Forma In
      $$\text{Ring}_i = \text{BooleanDifference}(\text{Outer}_i, \text{Inner}_i)$$
    * **`Solid (filled borders)` / `Solid`:** El primer elemento inicial ($i = 1$) conserva el relleno sólido completo de la forma base original, mientras que las capas concéntricas subsiguientes ($i \ge 2$) se computan como anillos huecos perimetrales hacia afuera.
 3. **`[2.3] Max Rings` (`loop_count`):** Cantidad máxima total de capas concéntricas a generar en la secuencia de bucle (default: `5`). Define el valor de `b_n` y `maxloop`.
-4. **`[2.4] Separación (px)` (`separation`):** Distancia en píxeles de separación o grosor de dilatación entre anillos sucesivos. Admite un valor numérico fijo (ej. `5.0`) o listas de patrones separados por comas (ej. `5, 2, 8, 3`) para generar ritmos concéntricos alternados de grosor variable.
+4. **`[2.4] Separación (px)` (`separation`):** Distancia en píxeles de separación o grosor de dilatación entre anillos sucesivos. Admite un valor numérico fijo (ej. `5.0`), expresiones matemáticas con variables (ej. `(syl.i * 2) + 3`), o listas de patrones separados por comas que incluyan expresiones entre paréntesis (ej. `5, (2 * syl.i), 10`) para generar ritmos concéntricos alternados de grosor variable.
 5. **`[2.5] Solape (px)` (`overlap`):** Margen de solapamiento en píxeles entre capas contiguas (default: `0.5`). Elimina fisuras o costuras de renderizado causadas por el antialiasing del motor libass/VSFilter al unir piezas adyacentes.
 6. **`[2.6] Anchor` (`Center` / `Relativo` / `Absoluto` / `Piezas`):** Botón selector que determina el punto de anclaje y sistema de coordenadas de referencia espacial para la geometría generada.
 7. **`[2.7] b_i, b_n`:** Variables de iteración expuestas en el pie del nodo (`b_i` / `ring_i` = índice del anillo actual $[1 \dots N]$, `b_n` / `ring_n` = total de anillos concéntricos producidos).
@@ -792,10 +803,10 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 ---
 
-## 9. Nodo `Shape/Union & Divide` (Desglose Topológico, Unión y Fusión con Tags)
+## 9. Nodo `Shape/Union & Divide` (Desglose Topológico y Ufión Booleana)
 
 * **Categoría Canónica:** `Shape` (UI: *Shape / Union & Divide*)
-* **Propósito:** Nodo multifuncional de topología vectorial basado en *Clipper*. Permite descomponer trazados complejos en islas vectoriales reales mediante análisis de jerarquía de polígonos (*PolyTree*), separar subrutas simples, unir siluetas mediante unión booleana o fusionar múltiples piezas en un único bloque de dibujo intercalando etiquetas ASS con soporte de *keyframes* e interpolación.
+* **Propósito:** Nodo multifuncional de topología vectorial basado en *Clipper*, permitiendo descomponer trazados complejos en islas vectoriales reales mediante análisis de jerarquía de polígonos (*PolyTree*), separar subrutas simples o unir siluetas superpuestas mediante ufión booleana. Para ensamblar figuras con etiquetas y gradientes de color de forma monolínea, utilice `Basics/Builder` (mode: shape).
 
 ![Shape/Union & Divide](img/union_&_divide.png)
 
@@ -803,11 +814,10 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 ### 9.2. Encabezado y Barra de Título
 1. **`[1.1] Union & Divide`:** Título identificador del nodo.
-2. **`[1.2] Botón Selector de Modo` (`mode`):** Botón ubicado en la esquina superior derecha de la barra de título que conmuta entre las 4 operaciones topológicas disponibles:
-   * **`[DIVIDE]` (`Dividir (PolyTree)`):** Desglose topológico exacto en islas cerradas e independientes distinguiendo agujeros internos.
-   * **`[UNION]` (`Unir (Boolean Union)`):** Fusión geométrica booleana de dos formas o listas de trazados.
-   * **`[SUB-PATHS]` (`Sub-Ruta (Naive)`):** Separación directa e inmediata por comandos `m ...` de inicio de subtrazo.
-   * **`[FUSION]` (`Fusión (Tags)`):** Ensamblado monolítico de múltiples piezas en una única línea de dibujo intercalando bloques de etiquetas ASS (`{\tags1}m... {\tags2}m...`).
+2. **[1.2] Botón Selector de Modo` (`mode`):** Botón ubicado en la esquina superior derecha de la barra de título que conmuta entre las 3 operaciones modales disponibles:
+   * **[DIVIDE] (`Dividir (PolyTree)`):** Desglose topológico exacto en islas cerradas e independientes distinguiendo agujeros internos.
+   * **[UNION] (`Unir (Boolean Union)`)s:** Fusión geométrica booleana de dos formas o listas de trazados.
+   * **[SUB-PATHS] (`Sub-Ruta (Naive)`):** Separación directa e inmediata por comandos `m ...` de inicio de subtrazo.
 
 ---
 
@@ -815,68 +825,39 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 #### 1. Modo `[DIVIDE]` (Dividir PolyTree)
 Analiza la estructura anidada del trazado mediante el árbol de polígonos de Clipper (*PolyTree*). A diferencia de una simple separación por comandos `m`, este modo distingue correctamente entre contornos exteriores e islas con agujeros internos (por ejemplo, en letras como "O", "B", "A", "8" o caracteres kanji complejos), agrupando cada figura externa con sus respectivos huecos en una pieza cerrada autónoma.
-* **`[2.1] Shape In`:** Trazado ASSdraw o texto a descomponer en islas.
-* **`[2.2] Rule:` (`fill_type`):** Regla de devanado y relleno booleano (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
-* **`[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones de bordes (`Auto (1)` activado, `Off (0)` desactivado).
-* **`[2.4] Anchor` (`Pieces`):** Botón selector de anclaje de referencia espacial (`Pieces` recentra cada pieza en su centroide local, `Relative`, `Parent Org` / `Org Padre`, `Pos`, `Absolute`).
-* **`[2.5] Order:` (`order`):** Criterio de ordenamiento espacial de las piezas para la secuencia de iteración (`79 (TL->BR)`, `97 (TR->BL)`, `13 (BL->TR)`, `31 (BR->TL)`, `71 (TL->BL)`, `17 (BL->TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centro)`, `-5 (Inverso)`, `cw` horario, `ccw` antihorario, `rand` aleatorio, `path` secuencia de dibujo original, `path_inv` secuencia invertida).
+* **`[2.1] Shape In`:** Trazado ASSdraw o texto a descomponer en islas. Soporta prefijos de etiquetas ASS (como `{\\pos(...)\\1c...}`), los cuales se extraen para el cálculo geométrico y se heredan limpiamente en cada pieza resultante.
+* **`[2.2] Rule:� (`fill_type`)s:** Regla de devanado y relleno booleano (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
+* **@[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones de bordes (`Auto (1)` activado, `Off (0)` desactivado).
+* **`[2.4] Anchor` (`Pieces`):** Botón selector de anclaje de referencia espacial (`Pieces` recentra cada pieza en su centroide local, `Relative` mantiene las coordenadas originales, `Center` centra globalmente la forma en (0, 0), `Origin` situa el origen (0, 0) en la esquina superior izquierda de la caja delimitadora, `Parent Org` / `Org Padre`, `Pos`, `Absolute`).
+* **@[2.5] Order:X (`order`):** Criterio de ordenamiento espacial de las piezas para la secuencia de iteración (`79 (TL-.BR)`, `97 (TR->BL)`, `13 (BL-.TR)`, `31 (BR->TL)`, `71 (TL-.BL)`, `17 (BL-.TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centro)`, `-5 (Inverso)`, `cw` horario, `ccw` antihorario, `rand` aleatorio, `path` secuencia de dibujo original, `path_inv` secuencia invertida).
 
 #### 2. Modo `[UNION]` (Unir Boolean Union)
 Combina dos siluetas vectoriales superpuestas en un único trazado unificado, fusionando las masas y eliminando automáticamente cualquier línea perimetral o solapamiento interno.
 * **`[2.1] Shape In (A)`:** Primera forma vectorial base (`shape`).
-* **`[2.1b] Shape In (B)`:** Segunda forma vectorial (`shape_b`) a fusionar con la primera.
-* **`[2.2] Rule:` (`fill_type`):** Regla de relleno booleano (`EvenOdd`, `NonZero`).
-* **`[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones (`Auto (1)`).
-* **`[2.4] Anchor` (`Pieces`):** Punto de anclaje de la figura unificada resultante.
+* **`[2.1b] Shape In (B)`:** Segunda forma vectorial (`shape_b`) a unir con la primera.
+* **`[2.2] Rule:� (`fill_type`)s:** Regla de relleno booleano (`EvenOdd`, `NonZero`).
+* **`[2.3] Clean:` (`clean_self_intersect`)s:** Limpieza automática de auto-intersecciones (`Auto (1)`).
+* **@[2.4] Anchor` (`Pieces`)s:** Punto de anclaje de la figura unificada resultante.
 
 #### 3. Modo `[SUB-PATHS]` (Sub-Ruta Naive)
-Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m ...` sin realizar cálculos topológicos de agujeros. Es ideal para formas abiertas, siluetas sencillas o líneas de caligrafía.
+Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m ...` sin realizar cálculos topológicos de agujeros. Es ideal para formas abiertas, siluetas sencillas o líneas de caligrafía.
 * **`[2.1] Shape In`:** Trazado ASSdraw con múltiples comandos `m`.
 * **`[2.2] Anchor` (`Pieces`):** Punto de anclaje de los subcaminos resultantes.
-* **`[2.3] Order:` (`order`):** Criterio de ordenamiento espacial de los subcaminos (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
-
-#### 4. Modo `[FUSION]` (Fusión Tags con Keyframes)
-Permite empaquetar múltiples islas vectoriales en una **única línea de dibujo ASS** (`{\tags1}m ... {\tags2}m ...`), eliminando la necesidad de generar múltiples líneas en el archivo subtítulo. Permite estilizar individualmente cada pieza mediante bloques de etiquetas y transiciones de color.
-* **`[2.1] Shape In`:** Trazado multitrazo, texto o lista de formas vectoriales independientes a fusionar.
-* **`[2.2] Tag Mode:` (`tagmode`):** Mecanismo de asignación de etiquetas:
-  * **`ipol` (Interpolado Progresivo):** Trata la lista de etiquetas como *keyframes*. Calcula la progresión espacial ($0.0 \to 1.0$) y realiza una interpolación matemática suave de los valores entre la primera y la última pieza (ideal para gradientes continuos de color `\1c`, rotaciones progresivas `\frz`, variaciones de transparencia `\alpha` o desenfoque `\blur`).
-  * **`line` (Lineal 1:1 Estricto):** Asigna cada bloque de etiquetas de la lista uno a uno a su pieza correspondiente según el orden establecido. Si faltan etiquetas, el resto de piezas recibe `{\p1}`; si sobran, se descartan ordenadamente.
-* **`[2.3] Tags` (`tags`):** Lista de etiquetas ASS o colores hexadecimales separados por comas o bloques (ej. `\1c&H0000FF&, \1c&H00FF00&, \1c&HFF0000&` o `#87F337, #61FBC7, #AF6DF6`).
-* **`[2.4] Anchor` (`Pieces`):** Anclaje espacial de alineación.
-* **`[2.5] Order:` (`order`):** Orden espacial en que se asignan o interpolan los tags sobre las piezas (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
+* **@[2.3] Order:X (`order`):** Criterio de ordenamiento espacial de los subcaminos (`79`, `(97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
 
 ---
 
 ### 9.4. Puertos de Salida (*Outputs*) y Pie del Nodo
-1. **`[3.1] Shape Out`:** Emite el trazado ASSdraw resultante:
+1. **[3.1] Shape Out`:** Emite el trazado ASSdraw resultante:
    * En modos de división (`DIVIDE`, `SUB-PATHS`): Emite la pieza individual correspondiente a la iteración activa `d_i`.
-   * En modos de unión y fusión (`UNION`, `FUSION`): Emite la forma única unificada o la cadena compuesta con etiquetas intercaladas.
+   * En modo de unión (`UNION`): Emite la forma única unificada.
 2. **`[3.2] Out List`:** Emite una lista en formato JSON con todas las piezas vectoriales generadas para procesamiento por lotes o encadenamiento con otros nodos.
-3. **`[3.3] BBox Data`:** Emite una cadena con los datos métricos del *bounding box* global (`min_x,min_y,max_x,max_y,cx,cy,width,height`).
+3. **[3.3] BBox Data`:** Emite una cadena con los datos métricos del *bounding box* global (`min_x,min_y,max_x,max_y,cx,cy,width,height`).
 
-* **Pie del Nodo (`d_i, d_n`):** Variables de contexto de acceso al sub-bucle/loop interno anidado generado por `Union & Divide` (`d_i` = índice ordinal de la pieza activa $[1 \dots N]$, `d_n` / `d_max` = cantidad total de piezas o islas generadas en la partición).
-
----
+* **Pie del Nodo (`d_i, d_n`):** Variables de contexto de acceso al sub-bucle/loop interno anidado generado por `Union & Divide` (`d_i` = índice ordinal de la pieza activa $[1 \dots NI$, `d_n` / `d_max` = cantidad total de piezas o islas generadas en la partición).
 
 ---
 
-### 9.6. Ejemplo Práctico de Producción
-* **Descomposición Topológica en Islas con Caída Gravitatoria Secuencial:**
-  Dividiendo un kanji o palabra compleja en piezas cerradas independientes (`DIVIDE`) y animando la caída de cada isla con retardo temporal gobernado por `d_i`:
-
-  ```
-  [System/Input: Syl Shape] ──► Shape In ──► [Shape/Union & Divide: DIVIDE, order=79, anchor=pieces]
-                                                   ├──► Shape Out ──► Return ──► [System/Output]
-                                                   └──► (d_i, d_n en contexto)
-  ```
-
-  En un nodo de etiquetas conectado a `System/Output (Tags)`:
-  ```
-  {\p1\pos(syl.center, syl.middle)\t(d_i * 40, d_i * 40 + 300, \frz(d_i * 15)\fscx0\fscy0\alpha&HFF&)}
-  ```
-  Cada isla vectorial desciende y rota sobre su propio centroide con un retardo escalonado de 40 ms por pieza, preservando los agujeros internos (PolyTree) sin colapsar la silueta general.
-
----
 
 ## 10. Nodo `Shape/Clipper` (Operaciones Booleanas Vectoriales Avanzadas y Morfología de Corte)
 
@@ -901,7 +882,7 @@ Permite empaquetar múltiples islas vectoriales en una **única línea de dibujo
 ---
 
 ### 10.2. Puertos de Entrada y Controles de Configuración Dinámica
-1. **`[2.1] Shape A (Subject)`:** Forma vectorial principal o sujeto sobre el que se aplica la operación booleana o morfológica. Si se omite, toma la geometría activa del contexto.
+1. **`[2.1] Shape A (Subject)`:** Forma vectorial principal o sujeto sobre el que se aplica la operación booleana o morfológica. Soporta prefijos de etiquetas ASS (como `{\pos(...)\1c...}`), los cuales se separan automáticamente para el procesamiento booleano y se preservan al frente de la figura resultante. Si se omite, toma la geometría activa del contexto.
 2. **`[2.2] Shape B (Clip)`:** Forma vectorial secundaria que actúa como máscara de corte, patrón de Minkowski o segundo operando.
 3. **`[2.3] Subj Fill:` (`subj_fill`):** Botón cíclico de regla de relleno y devanado para la forma sujeto A (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
 4. **`[2.4] Clip Fill:` (`clip_fill`):** Botón cíclico de regla de relleno y devanado para la forma de corte B (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
@@ -967,14 +948,14 @@ Permite empaquetar múltiples islas vectoriales en una **única línea de dibujo
 ---
 
 ### 11.2. Parámetros Universales (Comunes a Todos los Modos)
-1. **`[2.1] Particle`:** Código ASSdraw de la forma base o partícula a replicar (ej. un círculo, estrella, diamante, polígono o fragmento vectorial).
+1. **`[2.1] Particle`:** Código ASSdraw de la forma base o partícula a replicar (ej. un círculo, estrella, diamante, polígono o fragmento vectorial). Admite trazados con etiquetas de estilo prefijadas (ej. `{\1c&H00FFFF&\bord1}m ...`). El motor separa la geometría pura para los cálculos de bounding box y escala, y en modo `[LOOPS]` preserva e inyecta dichas etiquetas de estilo en cada pieza emitida a través del puerto `Piece`, fusionándolas coherentemente con el anclaje seleccionado.
 2. **`[2.6] Scale`:** Factor multiplicador de escala aplicado a cada partícula individual ($1.0 = 100\%$).
 3. **`[2.7] Factor (t)` (`t` / `progress`):** Factor de progresión o visibilidad ($0.0 \to 1.0$). Controla la cantidad efectiva de partículas generadas/visibles en función del ordenamiento espacial:
    $$\text{Visibles} = \text{round}(\text{Total} \cdot t)$$
    Permite animar la aparición secuencial o construcción progresiva de la formación completa.
 4. **`[2.8] Anchor` (Sistema de Anclaje y Origen Inyectado):**
    * **`Piece` (`Piezas`):** Centra cada partícula en su propio centroide local e inyecta `\pos(x_i, y_i)` y `\org(x_i, y_i)` correspondientes a la posición absoluta de esa celda en pantalla.
-   * **`Relativo`:** Mantiene las partículas dibujadas con respecto al centroide del padre (`parent_x, parent_y`) sin alterar las coordenadas base de la línea.
+   * **`Relativo`:** Mantiene las partículas dibujadas con respecto al centroide del padre (`parent_x, parent_y`) sin alterar las coordenadas base de la línea. En modo `Formation`, preserva el origen cartesiano y tipográfico `(0, 0)` de la silueta sin recentrados espurios por caja de tinta, garantizando coincidencia 1:1 exacta sobre texto.
    * **`Parent Org` (`Org Padre` — `parent_org`):** Sitúa el origen vectorial `\org` en las coordenadas centrales del texto o sílaba padre, permitiendo rotaciones globales centradas en la palabra mientras las piezas están dispersas.
    * **`Pos`:** Inyecta exclusivamente `\pos(x_i, y_i)` desactivando la sobreescritura de `\org`.
    * **`Absoluto`:** Proyecta las coordenadas directamente en el espacio absoluto del lienzo fijando `\pos(0,0)`.
@@ -995,8 +976,8 @@ Permite empaquetar múltiples islas vectoriales en una **única línea de dibujo
 * **`[2.5] Spacing Y`:** Espacio vertical en píxeles entre los centros de filas contiguas (default: `0`).
 
 #### 2. Modo `[FORM]` (Lattice sobre Silueta Guía)
-* **`[2.2] Formation`:** Código de dibujo ASSdraw o texto guía que sirve de matriz o silueta base sobre la cual se muestrean y posicionan las partículas.
-* **`[2.3] Spacing`:** Separación perimetral o paso de muestreo entre partículas adyacentes.
+* **`[2.2] Formation`:** Código de dibujo ASSdraw o texto guía que sirve de matriz o silueta base sobre la cual se muestrean y posicionan las partículas. Si la silueta de entrada contiene etiquetas de estilo ASS previas, estas se descartan rigurosamente (aislamiento canónico de guías espaciales) extrayendo únicamente el contorno vectorial limpio para el cálculo de ray-casting y muestreo de lattice sin contaminación ni artefactos.
+* **`[2.3] Explosion` (`explosion`):** Factor de dispersión o estallido radial hacia los extremos (default: `0`). Cuando vale `0`, las partículas se posicionan con exactitud matemática 1:1 sobre la silueta base sin distorsionar su escala exterior. Valores positivos expanden las partículas centrífugamente desde el centroide hacia afuera. Admite retrocompatibilidad transparente con la propiedad previa `spacing`.
 
 #### 3. Modo `[RINGS]` (Anillos Concéntricos Radiales)
 * **`[2.2] Rings`:** Cantidad total de capas o anillos circulares concéntricos (default: `3`).
@@ -1068,7 +1049,12 @@ Permite empaquetar múltiples islas vectoriales en una **única línea de dibujo
 ### 12.1. Atajos de Interfaz y Navegación de Cuadros
 1. **Atajo de Carga de Archivo (Doble Clic):**
    Un doble clic sobre la tarjeta de previsualización (*Preview Card*) o sobre cualquier área vacía del cuerpo del nodo abre el selector nativo de archivos del sistema operativo para cargar imágenes compatibles (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`). La ruta seleccionada se inyecta directamente en `image_path`.
-2. **Transporte de Animaciones GIF:**
+2. **Zoom y Paneo Interactivo en la Tarjeta de Previsualización:**
+   Al colocar el cursor sobre el área del visualizador (*Preview Card*), se habilitan controles de cámara idénticos a los del reproductor de `System/Previewer` sin interferir con el zoom o paneo del lienzo general:
+   * **Rueda del Ratón (*Mouse Wheel*):** Acerca o aleja la vista ($1.0\times \dots 15.0\times$) tomando como pivote exacto la posición actual del cursor para inspeccionar vértices y curvas Bézier al detalle. Al regresar a $1.0\times$, la vista se centra suavemente de forma automática.
+   * **Clic Central y Arrastrar (*Middle-Click Drag*):** Desplaza libremente el encuadre (*pan*) dentro del visor con compensación de escala $1:1$.
+   * **Tecla `R`:** Al pulsar `R` con el cursor sobre la tarjeta de previsualización, se restablece suavemente el zoom y el encuadre a su estado original ($1.0\times$).
+3. **Transporte de Animaciones GIF:**
    Al detectar un archivo con múltiples fotogramas (`total_frames > 1`), el nodo despliega los controles interactivos de transporte:
    * Botones de paso de cuadro `[◀]` y `[▶]`.
    * Barra horizontal de desplazamiento (*Scrubber*) para examinar la vectorización en tiempo real cuadro a cuadro.
@@ -1154,13 +1140,24 @@ El nodo integra 10 algoritmos geométricos especializados:
 4. **`Separation` (`separation`):** Distancia de separación o espaciado entre capas o elementos adyacentes.
 5. **`Factor (t)` (`t`):** Progresión temporal ($0.0 \to 1.0$) para animar la aparición secuencial o escala de las capas.
 6. **`Anchor` (`anchor`):** Sistema de anclaje de referencia espacial:
-   * **`center`:** Centra el conjunto de la forma generada en el origen cartesiano `(0, 0)`.
+   * **`center`:** Centra el conjunto de la forma generada por su caja de tinta (*ink bounds*) o centro canónico en el origen cartesiano `(0, 0)`.
    * **`origin`:** Alinea la esquina superior izquierda de la caja delimitadora en `(0, 0)`.
-   * **`relative`:** Conserva el desplazamiento relativo al padre sin recentrar.
+   * **`relative`:** Conserva intactas las coordenadas relativas originales respecto a `(0, 0)`. Es el modo indispensable para trabajar sobre texto tipográfico en `\an5` o formas ya centradas, garantizando una alineación milimétrica 1:1 sin desfases por descensuras o asimetrías de fuente.
    * **`absolute`:** Posiciona la forma directamente en las coordenadas absolutas de pantalla `(fx.pos_x, fx.pos_y)`.
 7. **`Tags` (`tags`):** Cadena de etiquetas ASS o colores a intercalar en el código vectorial emitido.
 8. **`Out Mode` (`out_mode`):** Formato devuelto (`Shape`, `\clip`, `\iclip`).
 9. **`Loop Mode` (`loop_mode`):** Conmuta entre emisión monolítica unificada (`Shape`) e iteración pieza por pieza (`Loops`, exponiendo las variables de contexto `m_i` y `m_n`).
+10. **`Order` (`order`):** Orden de cálculo, aparición bajo factor temporal `t` y secuencia de bucles para las piezas procedurales. Se adapta dinámicamente según el modo seleccionado:
+    * **`concentric_squares` / `concentric_rings`:** Concéntricos `["normal", "invert", "odd_even", "rand"]`.
+    * **`diagonal_stripes`:** Barrido diagonal `["79", "31", "5", "-5", "odd_even", "rand"]`.
+    * **`segmented_border`:** 1D perimetral `["normal", "invert", "5", "-5", "odd_even", "rand"]`. Cuando se conecta una forma base (`base_shape`), el marco segmentado traza su contorno exacto 1:1 sin distorsiones anamórficas de escala.
+    * **`radial_rosette`:** Angular radial `["cw", "ccw", "5", "odd_even", "rand"]`.
+    * **`tunnel_cascade`:** Secuencia de profundidad `["normal", "invert", "odd_even", "rand"]`.
+    * **`polygonal_mosaic` / `multi_shape_mosaic`:** Catálogo bidimensional completo (Numpad cartesianos, radiales y aleatorios).
+11. **Aislamiento Geométrico y Preservación de Estilos:** Cuando se conecta una forma base en los modos `concentric_rings`, `multi_shape_mosaic`, `segmented_border` o `tunnel_cascade`, el motor separa automáticamente la geometría limpia para alimentar a Clipper2 y a los cálculos de escala sin colapsos de caché. En modo `segmented_border`, la silueta actúa como guía perimetral y sus etiquetas de estilo se descartan al 100% (aislamiento canónico de guías espaciales). En modos donde la forma es el elemento replicado (`concentric_rings`, `tunnel_cascade`), las piezas resultantes heredan los estilos de la figura original en modo `Loops` o los prefijan al dibujo unificado en modo `Shape`, salvo que se suministre una cadena explícita en el puerto `Tags`.
+
+> [!NOTE]
+> **Arquitectura de Caché LRU de Alto Rendimiento:** `Shape/Multi` implementa un sistema de memoización espacial desacoplado de `Factor (t)`. La geometría estructural completa y su ordenamiento se calculan una sola vez y se almacenan en cachés LRU independientes de 512 entradas (`_MULTI_CONCENTRIC_RINGS_CACHE`, `_MULTI_SEGMENTED_BORDER_CACHE`, `_MULTI_PIECES_FULL_CACHE`, `_GLOBAL_MULTI_GRID_CACHE`). Al animar `t` fotograma a fotograma o en sub-bucles, las llamadas subsecuentes recuperan las piezas en $\mathcal{O}(1)$ y realizan un corte instantáneo, acelerando el renderizado hasta 10x–50x en siluetas complejas o tipografía.
 
 ### 13.3. Puertos de Salida (*Outputs*)
 1. **`[3.1] Shape`:** Código de dibujo vectorial ASSdraw compuesto resultante (o pieza activa en modo `Loops`).

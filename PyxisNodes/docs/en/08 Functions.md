@@ -3,9 +3,9 @@
 The **Functions** category contains 16 specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
 
 ### Chapter Thematic Structure:
-* **Section 8.A — Tag Modulation, Oscillators, and Conditional Logic:** [`Tag Manipulator`](#1-node-functionstag-manipulator-ass-tag-manipulator) (§1), [`Tag Oscillator`](#2-node-functionstag-oscillator-ass-tag-oscillator) (§2), [`Glitter`](#3-node-functionsglitter-stochastic-sparkle-generator) (§3), [`Conditioner`](#4-node-functionsconditioner-logical-conditioner) (§4), [`Animation`](#8-node-functionsanimation-fbf-animation-and-alpha-modulation) (§8).
-* **Section 8.B — Colour Gradients, Raster-to-Pixels, and Kinematics:** [`Color Gradient`](#5-node-functionscolor-gradient-multi-layer-colour-gradient) (§5), [`Clip Gradient`](#6-node-functionsclip-gradient-clipping-bands-and-meshes-for-gradients) (§6), [`IMG to pixels`](#7-node-functionsimg-to-pixels-raster-to-particles-sampling) (§7), [`Polar to Cartesian`](#12-node-functionspolar-to-cartesian-polar-to-cartesian-converter) (§12), [`Interpolator`](#14-node-functionsinterpolator-polymorphic-parametric-interpolator) (§14).
-* **Section 8.C — Bézier Curves, Particle Swarms, and Vectorised Typography:** [`Bezier Curve`](#9-node-functionsbezier-curve-2d-bezier-curves-and-splines) (§9), [`Move Tag`](#10-node-functionsmove-tag-kinematics-and-ass-motion-trajectories) (§10), [`Move Text`](#11-node-functionsmove-text-coordinated-typographic-kinematic-motion) (§11), [`Particles`](#13-node-functionsparticles-vector-particle-swarms) (§13), [`Text on Path`](#15-node-functionstext-on-path-text-aligned-along-curves) (§15), [`Text to Shape`](#16-node-functionstext-to-shape-typographical-glyph-vectorisation) (§16).
+* **Section 8.A — Tag Modulation, Oscillators, and Conditional Logic:** [`Tag Manipulator`](#1-node-functionstag-manipulator-ass-tag-manipulator) (§1), [`Tag Oscillator`](#2-node-functionstag-oscillator-periodic-tag-modulator) (§2), [`Glitter`](#3-node-functionsglitter-stochastic-sparkle-generator) (§3), [`Conditioner`](#4-node-functionsconditioner-logical-data-branching) (§4), [`Animation`](#8-node-functionsanimation-fbf-frame-switcher-and-alpha-modulator) (§8).
+* **Section 8.B — Colour Gradients, Raster-to-Pixels, and Kinematics:** [`Color Gradient`](#5-node-functionscolor-gradient-multi-stop-colour-gradient) (§5), [`Clip Gradient`](#6-node-functionsclip-gradient-clipping-bands-and-meshes-for-multi-layer-gradients) (§6), [`IMG to pixels`](#7-node-functionsimg-to-pixels-raster-sampling-to-particle-swarms) (§7), [`Polar to Cartesian`](#12-node-functionspolar-to-cartesian-polar-to-cartesian-converter) (§12), [`Interpolator`](#14-node-functionsinterpolator-polymorphic-parametric-interpolator) (§14).
+* **Section 8.C — Bézier Curves, Particle Swarms, and Vectorised Typography:** [`Bezier Curve`](#9-node-functionsbezier-curve-2d-bézier-splines-and-trajectories) (§9), [`Move Tag`](#10-node-functionsmove-tag-kinematic-ass-motion-sequences) (§10), [`Move Text`](#11-node-functionsmove-text-coordinated-inline-typographic-motion) (§11), [`Particles`](#13-node-functionsparticles-vector-particle-swarms) (§13), [`Text on Path`](#15-node-functionstext-on-path-text-flow-along-curved-paths) (§15), [`Text to Shape`](#16-node-functionstext-to-shape-typographic-glyph-vectorisation) (§16).
 
 ---
 
@@ -356,7 +356,7 @@ $$\text{Out} = \begin{cases} \text{If True} & \text{if } \text{eval}(\text{Condi
 2. **`Color List` (`colors_str`):** String of colour stops separated by commas, spaces, or newlines. Accepts web hex codes (`#RRGGBB`), HTML names, or ASS codes (`&HBBGGRR&`). (Default: `"#95E648,#3E750C,#ED38CA"`).
 3. **`Total (N)` (`total`):** Total division count when consuming batch outputs (`Color List` or `Tags`). If $N > 1$, generates $N$ evenly distributed samples between $t=0.0$ and $t=1.0$. (Default: `"1"`).
 4. **`Accel` (`accel`):** Non-linear acceleration exponent. A value of `1.0` produces uniform linear interpolation; values $> 1.0$ weight transitions towards the end (*ease-in*); values $< 1.0$ weight transitions towards the start (*ease-out*). (Default: `"1.0"`).
-5. **`Tag` (`tag_type`):** ASS tag selector prefixed to colour codes on the `Tags` output (`\1c`, `\2c`, `\3c`, `\4c`, or `\c`). (Default: `"\1c"`).
+5. **`Tag` (`tag_type`):** Interactive ASS tag selector prefixed to colour codes on the `Tags` output. Features 16 cyclic combinations: single channels (`\1c`, `\2c`, `\3c`, `\4c`, `\c`), pairs (`\12c`, `\13c`, `\14c`, `\23c`, `\24c`, `\34c`), trios (`\123c`, `\124c`, `\134c`, `\234c`), and full quartet (`\1234c`). In multi-channel modes, the node automatically unrolls channels into standard canonical ASS tags (e.g. `\13c` outputs `\1c&H...&\3c&H...&`). (Default: `"\1c"`).
 
 ---
 
@@ -405,7 +405,7 @@ Given $K$ colour stops $\{C_0, C_1, \dots, C_{K-1}\}$:
   ```
   [Loops/Main Loop: mode=char] ──► char.i / char.n ─────────────────────┐
                                                                          ▼
-  [Functions/Color Gradient: accel=1.2] ──► Tags (\1c) ──────────────► Tags In ──► [System/Output]
+  [Functions/Color Gradient: accel=1.0] ──► Tags (\1c) ──────────────► Tags In ──► [System/Output]
      colors: "#FF4500, #FFD700, #00FFFF"
   ```
 
@@ -477,7 +477,7 @@ Given $K$ colour stops $\{C_0, C_1, \dots, C_{K-1}\}$:
 └───┴───┴───┴───┘                 └─────┴─────┴─────┘            └───────/───────┘
 ```
 
-#### 6.4.1. Orthogonal Rectangular Case ($0^\circ$)
+#### 6.4.1. Orthogonal Rectangular Case ($0^\circ, 90^\circ, 180^\circ, 270^\circ$)
 When the angle is $0^\circ$, the node outputs simple rectangular AABB `\clip(x1, y1, x2, y2)` coordinates for maximum raster performance in libass:
 $$W_{\text{cell}} = \frac{B_{\text{width}}}{C}, \quad H_{\text{cell}} = \frac{B_{\text{height}}}{R}$$
 $$x_1 = B_{\text{left}} + c \cdot W_{\text{cell}} - \text{ov}, \quad x_2 = B_{\text{left}} + (c + 1) \cdot W_{\text{cell}} + \text{ov}$$
@@ -548,6 +548,7 @@ Emitting a closed 4-point vector path: `\clip(m p1_x p1_y l p2_x p2_y l p3_x p3_
 ### 7.2. UI Shortcuts and Interaction
 > [!TIP]
 > * **Double-Click on the Preview Card:** Double-clicking the centre thumbnail area opens the native OS file dialogue to pick image files (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`), updating `image_path` and rendering the texture instantly.
+> * **Interactive Preview Card Zoom and Pan:** Whilst hovering over the preview card, use the **mouse wheel** to zoom in/out ($1.0\times \dots 15.0\times$ centred on the cursor) to inspect individual sampled pixel particles, **middle-click and drag** to pan across the texture, or press **`R`** (or zoom back out to $1.0\times$) to smoothly reset the viewport without affecting the main graph canvas.
 
 ---
 
@@ -622,30 +623,47 @@ Raster Image (Pillow / NumPy)           ASS Vector Swarm
 ---
 
 ### 8.1. Header Mode Combos
-1. **`FBF` (*Frame-by-Frame*):** Each main loop iteration (`an_i` or `j`) selects the active shape in the sequence. Output `Shape` emits the vector path with alignment `{\an7}`.
-2. **`Alpha` (*Synchronised Alpha Modulation*):** Compiles continuous `\t` visibility cycles that switch opacity between visible (`&H00&`) and transparent (`&HFF&`) at calculated time milestones.
+1. **Primary Mode (`mode`):**
+   * **`fbf` (*Frame-by-Frame*):** On each animation step governed by `an_i`, selects the corresponding shape in the sequence. Output `Shape` emits the pure vector ASSdraw geometry of the active frame without enforcing fixed alignment tags.
+   * **`alpha` (*Synchronised Alpha Modulation*):** Compiles continuous `\t` visibility cycles that switch opacity between visible (`&H00&`) and transparent (`&HFF&`) at calculated time milestones.
+2. **Sequence Order (`order` - Secondary Pill):**
+   * **`sequential` (`Seq` - Default):** Traverses frames in forward order ($1 \to K$).
+   * **`reverse` (`Rev`):** Traverses frames in reverse order ($K \to 1$).
+   * **`pingpong` (`Ping`):** Alternates forward and backward without repeating endpoints ($1 \to K \to 1$).
+   * **`random` (`Rand`):** Selects a deterministic pseudo-random frame on each step.
 
 ---
 
 ### 8.2. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Frames / Text` (`frames`):** Sequence of vector shapes or text. Accepts:
-   * Library primitive names (e.g. `"Circle, Star, Heart"`).
+1. **`Shape list` (`frames`):** Sequence of vector shapes or text. Accepts:
+   * Library primitive names (e.g. `"circle, star, heart"`).
    * JSON arrays (e.g. `["m 0 0 l 10 10", "m 0 0 l 20 20"]`).
-   * Delimited lists (commas, semicolons `;`, or newlines `\n`).
+   * Delimited lists (commas, semicolons `;`, pipes `|`, or newlines `\n`).
    * Plain text strings (converted to vector glyphs).
-   * Context variable references (e.g. `Shapes1`, `my_frames`).
-2. **`Step ms` (`step_ms`):** Temporal duration in milliseconds per animation frame. ($41.7\text{ ms} \approx 24\text{ FPS}$; $33.3\text{ ms} \approx 30\text{ FPS}$; $16.6\text{ ms} \approx 60\text{ FPS}$). (Default: `41.7`).
-3. **`Start Time` (`start_time`):** Animation start timestamp in milliseconds (`0` or blank adopts effect start `fx.st` / `syl.start_time`).
-4. **`End Time` (`end_time`):** Animation end timestamp in milliseconds (`fx.dur` or blank adopts total duration).
-5. **`Alpha Tag` (`alpha_tag`):** [Alpha Mode] Modulated ASS transparency tag or composite Dark Tag (`\alpha`, single channels `\1a`, `\2a`, `\3a`, `\4a`, dual channels `\12a`, `\13a`, `\14a`, `\23a`, `\24a`, `\34a`, triple channels `\123a`, `\124a`, `\134a`, `\234a`, or quadruple channel `\1234a`). Allows selective channel switching (e.g. `\13a` modulates primary fill and border simultaneously without affecting the `\4a` shadow). (Default: `"\alpha"`).
-6. **`Variable Prefix` (`var_name`):** Identifier prefix for loop context variables. (Default: `"an"`).
+   * Direct references to context variables, expressions, and entity attributes (e.g. `Shapes1`, `my_frames`, `syl.text`, `line.text`).
+   * Direct connection from `Shape/IMG to Shape` (automatically traces all frames of an animated GIF).
+2. **`Anchor` (`anchor`):** Global geometric anchor mode for the frame sequence (`relative`, `center`, `origin`):
+   * **`relative` (Default):** Retains the original relative coordinates of each frame without applying any translation.
+   * **`center`:** Globally centres the entire animation sequence by aligning the centroid of the unified bounding box (`global_bbox`) to `(0, 0)`. Because normalisation is computed over the global sequence bounding box rather than per individual frame, frame-to-frame motion trajectories and spatial deltas are 100% preserved without jitter.
+   * **`origin`:** Aligns the top-left corner of the sequence's unified bounding box (`global_bbox`) to `(0, 0)`, preserving all frame-to-frame motion deltas and spatial offsets.
+3. **`Step ms` (`step_ms`):** Temporal duration in milliseconds per animation frame. ($41.7\text{ ms} \approx 24\text{ FPS}$; $33.3\text{ ms} \approx 30\text{ FPS}$; $16.6\text{ ms} \approx 60\text{ FPS}$). (Default: `41.7`).
+4. **`Start Time` (`start_time`):** Animation start timestamp in milliseconds (`0` or blank adopts effect start `fx.st` / `syl.start_time`).
+5. **`End Time` (`end_time`):** Animation end timestamp in milliseconds (`fx.dur` or blank adopts total duration).
+6. **`Alpha Tag` (`alpha_tag`):** [Mode `alpha`] Modulated ASS transparency tag or composite Dark Tag (`\alpha`, single channels `\1a`, `\2a`, `\3a`, `\4a`, dual channels `\12a`, `\13a`, `\14a`, `\23a`, `\24a`, `\34a`, triple channels `\123a`, `\124a`, `\134a`, `\234a`, or quadruple channel `\1234a`). Allows selective channel switching (e.g. `\13a` modulates primary fill and border simultaneously without affecting the `\4a` shadow). (Default: `"\alpha"`).
+7. **`Base Alpha` (`base`):** [Mode `alpha`] Baseline visibility value for frames during their active display phase. Rendered as an inline text input without side labels, displaying `"base"` as an internal placeholder hint when empty. Accepts integers from `0` to `255` (where `0` corresponds to `&H00&` for full opacity), ASS hexadecimal alpha literals (`&HXX&`, e.g. `&H80&` for 50% semi-transparency), or evaluable mathematical formulas. (Default: `"0"`).
+
+### 8.2.1. Interactive Vector Preview Card & Playback Controls
+> [!TIP]
+> * **Real-Time Playback (`▶ Play` / `⏸ Pause`):** The bottom bar toggle button plays back the resolved vector frame sequence in real time according to `Step ms` and the active `order` mode (`sequential`, `reverse`, `pingpong`, `random`). If there are no multi-frame sequences to play ($K \le 1$), playback remains paused and the card border flashes briefly to indicate that no sequence is loaded.
+> * **Top Frame Scrubber:** When the sequence contains multiple frames ($K > 1$), the top scrubber bar (`<` `Frame X / N` `>`) appears automatically, allowing single-frame stepping or continuous drag scrubbing across all frames.
+> * **Zoom, Pan, and Reset (`R`):** Supports cursor-centred mouse-wheel zoom ($0.2\times \dots 12.0\times$), middle-click drag panning, and instant viewport reset via the **`R`** key.
 
 ---
 
 ### 8.3. Output Ports (*Outputs*)
 
 #### In FBF Mode:
-1. **`[1.1] Shape`:** ASSdraw vector code of the active frame prefixed with `{\an7}`.
+1. **`[1.1] Shape`:** Pure ASSdraw vector path of the active frame (clean geometry without hardcoded alignment tags, ensuring seamless downstream interoperability with boolean algebra and decomposition nodes such as `Shape/Union & Divide`). If the input frame contains existing style tags, they are cleanly preserved.
 2. **`[1.2] Frame`:** Active frame index (1-based integer: $1, 2, \dots, N$).
 3. **`[1.3] Frames List`:** Complete array of all processed vector paths.
 
@@ -656,8 +674,8 @@ Raster Image (Pillow / NumPy)           ASS Vector Swarm
 4. **`[1.4] Frames List`:** Full vector paths array.
 
 #### Exposed Context Variables:
-* `{var_name}_i` / `an_i`: Active frame index ($1 \dots K$).
-* `{var_name}_n` / `an_n`: Total unique frame count ($K$).
+* `an_i`: Active frame index ($1 \dots K$).
+* `an_n` / `an_max`: Total unique frame count ($K$).
 * `an_total_cycles`: Full animation loop cycles completed within total duration.
 
 ---
@@ -673,8 +691,8 @@ Cycle:        └─────── Cycle 1 ──────────┘
 ```
 
 #### 8.4.1. Cyclic Mapping in FBF Mode
-For active iteration $j \ge 1$:
-$$\text{active\_idx} = (j - 1) \pmod K$$
+For active iteration $\text{an\_i} \ge 1$:
+$$\text{active\_idx} = (\text{an\_i} - 1) \pmod K$$
 $$\text{Frame} = \text{active\_idx} + 1$$
 Total frames required to span duration:
 $$N_{\text{total}} = \left\lceil \frac{D}{\Delta t_{\text{frame}}} \right\rceil$$
@@ -691,25 +709,23 @@ $$\backslash\text{t}(t_1, t_2, \text{tag}\&H00\&)\backslash\text{t}(t_3, t_4, \t
 ---
 
 ### 8.5. Synergies and Practical Workflow Examples
-* **GIFs and Spritesheets:** Route `Shapes Array` from `Shape/IMG to Shape` into `Frames / Text` of `Animation` to playback extracted GIF frame sequences.
-* **Integration with `Loops/MaxLoop (fbf)`:** Configure `MaxLoop` in `fbf` mode to automatically iterate the exact frame count required by karaoke line duration.
+* **GIFs and Spritesheets:** Route `Shapes Array` from `Shape/IMG to Shape` into `Shape list` of `Animation` to playback extracted GIF frame sequences.
+* **Autonomous FBF Generation:** Connect `Functions/Animation` in `fbf` mode directly as a loop generator into `System/Output`, generating all frame lines governed by `an_i` without requiring external loop nodes.
 
 ### 8.6. Practical Production Example
-* **Frame-by-Frame Vector Cycle with MaxLoop FBF:**
+* **Frame-by-Frame Vector Cycle in FBF Mode:**
   Playing back a cyclic sequence of vector shapes (`circle`, `star`, `heart`) at 24 FPS ($41.7\text{ ms}$ per frame):
 
   ```
-  [Loops/MaxLoop: mode=fbf, step_ms=41.7] ──► j ────────────────────────┐
-                                                                         ▼
   [Functions/Animation: mode=FBF, step_ms=41.7] ──► Shape ──► Shape / Text ──► [System/Output]
      frames: "circle, star, heart"
   ```
 
   * **Vector Output Emitted on `Shape`:**
-    * **Iteration $j=1$:** Emits `{\an7}m 50 0 b 22 0 0 22 0 50 ...` (library circle primitive).
-    * **Iteration $j=2$:** Emits `{\an7}m 38 36 l 0 36 l 31 59 ...` (vector star).
-    * **Iteration $j=3$:** Emits `{\an7}m 50 25 b 50 10 35 0 20 0 ...` (vector heart).
-    * **Iteration $j=4$:** Automatically wraps around to the initial frame ($1$), cycling seamlessly for the entire subtitle lifetime.
+    * **Iteration $\text{an\_i}=1$:** Emits `m 50 0 b 22 0 0 22 0 50 ...` (library circle primitive).
+    * **Iteration $\text{an\_i}=2$:** Emits `m 38 36 l 0 36 l 31 59 ...` (vector star).
+    * **Iteration $\text{an\_i}=3$:** Emits `m 50 25 b 50 10 35 0 20 0 ...` (vector heart).
+    * **Iteration $\text{an\_i}=4$:** Automatically wraps around to the initial frame ($1$), cycling seamlessly for the entire subtitle lifetime.
 
 ---
 
@@ -836,14 +852,15 @@ At parameter $t$, intermediate points in the De Casteljau pyramid define the new
 
 ### 10.1. Header Mode Combos
 1. **`Trajectory` (`SMOVE`):** Takes an ASSdraw vector shape (`Shape`), computes total arc-length, and divides it into regular segments of max length `step_px` to generate smooth continuous motion.
-2. **`Waypoints` (`PMOVE`):** Takes a list of discrete Cartesian points (`Points` or `Shape`) and generates linear or interpolated transitions between waypoints.
-3. **`Jitter` (`RMOVE`):** Generates continuous pseudo-random jitter oscillating within range $(\pm \Delta X, \pm \Delta Y)$ at regular time intervals (`dur` ms) with seed reproducibility.
+2. **`Waypoints` (`waypoints`):** Takes a flat comma-separated list (`x1, y1, x2, y2, x3, y3...` with context variable/expression evaluation) or a `Shape`, and generates interpolated transitions between waypoints.
+3. **`Jitter` (`jitter`):** Generates continuous pseudo-random jitter oscillating within range $(\pm \Delta X, \pm \Delta Y)$ at regular time intervals (`dur` ms) with seed reproducibility.
+4. **`Shadtrick` (`shadtrick`):** Animates independent offsets via shadow channels (`\1a&HFF&\3a&HFF&\ko0\xshad...\yshad...` + `\t(...)`) using the flat `x1, y1, x2, y2...` list (or `0.001, 0.001` minimum when `Points` is empty), emitting strictly `N - 1` direct transitions. When an ASSDraw path is entered or wired in (including paths with prepended `{...}` tags, whose geometry is isolated automatically), `Step (px)` appears immediately in the UI for arc-length resampling. Ideal for moving individual `\r` blocks inside `Basics/Builder`.
 
 ---
 
 ### 10.2. Input Ports and Body Properties (*Inputs & Properties*)
 1. **`Tags` (`tags`):** Additional ASS tags injected into the final block (e.g. `\1c&HFFFFFF&\blur2`).
-2. **`Shape (d)` (`shape`):** ASSdraw path string defining the motion route (e.g. `"m 0 0 b 50 100 150 100 200 0"`).
+2. **`Shape (d)` (`shape`):** ASSdraw path string defining the motion route (e.g. `"m 0 0 b 50 100 150 100 200 0"`). Accepts pure ASSdraw commands or paths with preceding override tag blocks; the node cleanly isolates the vector geometry to compute arc length and discards guide curve tags to avoid contaminating kinematics.
 3. **`Step (px)` (`step_px`):** Max distance in pixels between consecutive trajectory samples. Smaller values increase smoothness at the cost of generating more `\t` tags. (Default: `7.5`).
 4. **`Anchor` (`anchor`):** Spatial centring and anchoring mode:
    * `"center"`: Centres trajectory on its bounding box midpoint $(B_{\text{centre}} = (0, 0))$.
@@ -891,12 +908,12 @@ Given $M$ sampled points $\{P_0, P_1, \dots, P_{M-1}\}$ with cumulative distance
                                                                      Return: "Text"
   ```
 
-  * **Metric Sampling and Acceleration ($\Delta t = 300\text{ ms}$, $D = 174.34\text{ px}$):**
+  * **Metric Sampling and Acceleration ($\Delta t = 300\text{ ms}$, $D = 164.34\text{ px}$):**
     * Segment 0 ($d_0 = 0.0$): $\tau_0 = 0.0 \to t = 0\text{ ms}$, coordinates $(100.0, 200.0)$.
-    * Segment 1 ($d_1 = 70.0$): $\tau_1 = (70.0 / 174.34)^2 \approx 0.161 \to s_{t1} = 48\text{ ms}$, coordinates $(170.0, 200.0)$.
-    * Segment 2 ($d_2 = 174.34$): $\tau_2 = 1.0 \to s_{t2} = 300\text{ ms}$, coordinates $(250.0, 250.0)$.
+    * Segment 1 ($d_1 = 70.0$): $\tau_1 = (70.0 / 164.34)^2 \approx 0.181 \to s_{t1} = 54\text{ ms}$, coordinates $(170.0, 200.0)$.
+    * Segment 2 ($d_2 = 164.34$): $\tau_2 = 1.0 \to s_{t2} = 300\text{ ms}$, coordinates $(250.0, 250.0)$.
   * **Emitted ASS Tag Block:**
-    `{\an7\q2\pos(100.00,200.00)\fscx100.00\fscy100.00\t(0,48,2.00,\fscx170.00\fscy200.00)\t(48,300,2.00,\fscx250.00\fscy250.00)\p1}m 0 0 m 100 100 {\p0}Text`
+    `{\an7\q2\pos(100.00,200.00)\fscx100.00\fscy100.00\t(0,54,2.00,\fscx170.00\fscy200.00)\t(54,300,2.00,\fscx250.00\fscy250.00)\p1}m 0 0 m 100 100 {\p0}Text`
 
 ---
 
@@ -915,7 +932,7 @@ Given $M$ sampled points $\{P_0, P_1, \dots, P_{M-1}\}$ with cumulative distance
 3. **`Delta Y` (`dy`):** Total Cartesian displacement along the Y axis (px).
 4. **`Offset X` (`ox`):** Fixed initial offset along the X axis (px).
 5. **`Offset Y` (`oy`):** Fixed initial offset along the Y axis (px).
-6. **`Shape (d)` (`shape` / `trajectory`):** Optional ASSdraw path replacing $\Delta X, \Delta Y$ for curved trajectories.
+6. **`Shape (d)` (`shape` / `trajectory`):** Optional ASSdraw path replacing $\Delta X, \Delta Y$ for curved trajectories. Accepts pure paths or shapes with previous tags; isolates geometry without crashing and discards trajectory tags, leaving the spacer layout hack fully intact.
 7. **`Points` (`points`):** Discrete control points list for waypoint routing.
 8. **`Step (px)` (`step_px`):** Resampling step for vector paths. (Default: `7.5`).
 9. **`Start Time (t1)` (`t1`):** Motion start timestamp (ms). (Default: `0`).
@@ -1060,19 +1077,20 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 ---
 
 ### 13.2. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Path / Origin` (`shape`):** Base ASSdraw path (`m ...`) or primitive name. If empty or given plain text, automatically extracts glyph outlines from the active context (`syl` or `char`).
-2. **`Particle` (`particle_shape`):** Vector shape used as an individual particle (e.g. `"Circle"`, `"Star"`, `"Heart"`, or raw ASSdraw). If empty, defaults to a $2 \times 2\text{ px}$ square (`m 0 0 l 2 0 l 2 2 l 0 2`).
+1. **`Path / Origin` (`shape`):** Base ASSdraw path (`m ...`) or primitive name. Accepts pure paths or shapes with previous tags; the analyser isolates clean geometry, discarding curve tags for sampling without triggering false font text fallbacks. If empty or given plain text, automatically extracts glyph outlines from the active context (`syl` or `char`).
+2. **`Particle` (`particle_shape`):** Vector shape used as an individual particle (e.g. `"Circle"`, `"Star"`, `"Heart"`, or raw ASSdraw). If the particle shape includes its own styling tags (e.g. `{\1c&H0000FF&\bord1}`), Pyxis preserves them intact when emitting the particle in `Shp Out`. If empty, defaults to a $2 \times 2\text{ px}$ square (`m 0 0 l 2 0 l 2 2 l 0 2`).
 3. **`Density` (`density`):** Sampling stride in pixels. In `Outline` mode, sets spacing along contours; in `Inner Fill`, sets grid cell step. (Default: `5.0`).
-4. **`RedrawDist` (`redraw_dist`):** Uniform random jitter range $(\pm \Delta x, \pm \Delta y)$ in pixels applied to each particle. (Default: `0.0`).
-5. **`Seed` (`seed`):** Deterministic seed for jitter generation. (Default: `1`).
-6. **`Scale` (`scale`):** Multiplier applied to particle swarm coordinates. (Default: `1.0`).
-7. **`Anchor` (`anchor`):** Interactive cyclic button matching the standard *Piece Anchor* profile found across tessellation nodes (`Slicer`, `Array`, `Union & Divide`). Governs how local particle coordinates and the rotation origin `\org` are projected onto the subtitle canvas:
+4. **`RedrawDist` (`redraw_dist`):** Maximum segment redraw tract length in pixels (*redraw tract*). Subdivides long linear segments and discretises cubic Bézier curves (`b ...`) into a sequence of linear mini-segments (`l ...`) of maximum length `redraw_dist`. When set to `0` (canonical default), preserves the geometry and curvature of the original path intact without linear approximations. (Default: `0.0`).
+5. **`Seed` (`seed`):** Deterministic seed governing stochastic position fluctuation (*jitter*). When `seed > 0`, enables random jitter applied to each particle within a uniform range proportional to density ($\pm 0.5 \times \text{density}\text{ px}$). When `seed <= 0` (default: `0`), no jitter is applied and particles are placed at exact sampled coordinates. (Default: `0`).
+6. **`Close Path` (`close_path`):** Toggle checkbox that explicitly closes open contours on the source path (connecting the final vertex back to the initial anchor) prior to curve redrawing or particle sampling. (Default: `False`).
+7. **`Scale` (`scale`):** Multiplier applied to particle swarm coordinates. (Default: `1.0`).
+8. **`Anchor` (`anchor`):** Interactive cyclic button matching the standard *Piece Anchor* profile found across tessellation nodes (`Slicer`, `Array`, `Union & Divide`). Governs how local particle coordinates and the rotation origin `\org` are projected onto the subtitle canvas:
    * **`pieces` (Canonical default):** Each micro-particle is positioned at its autonomous screen-space coordinates `\pos(x, y)` relative to its glyph or path centroid, while setting `\org(x, y)` precisely at its own geometric centre. This allows subsequent downstream transformations (such as `\frz` spins, `\fscx/\fscy` scaling, or shearing) to rotate each particle independently around its own pivot.
    * **`relative`:** Preserves coordinates relative to the parent text or shape base centroid without asserting `pos_overridden`.
    * **`parent_org`:** Positions the particle at its absolute screen coordinates `\pos(x, y)`, but pins `\org` to the parent text or line origin (`parent_x, parent_y`), enabling coordinated orbital rotations around the source glyph.
    * **`pos`:** Positions the particle at its absolute screen coordinates `\pos(x, y)` without emitting an explicit `\org` override (`has_org = False`).
    * **`absolute`:** Bakes screen coordinates directly into the vector path vertices (`m x y ...`), pinning `\pos` to parent origin and clearing `pos_overridden`.
-8. **`Order` (`order`):** Interactive cyclic button for 2D spatial sorting (*Numpad Order*) governing iteration index assignment (`p_i`):
+9. **`Order` (`order`):** Interactive cyclic button for 2D spatial sorting (*Numpad Order*) governing iteration index assignment (`p_i`):
    * `"79"`: Top-Left to Bottom-Right (*TL $\to$ BR*).
    * `"97"`: Top-Right to Bottom-Left (*TR $\to$ BL*).
    * `"13"`: Bottom-Left to Top-Right (*BL $\to$ TR*).
@@ -1092,7 +1110,7 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 ---
 
 ### 13.3. Output Ports (*Outputs*)
-1. **`[1.1] Shp Out`:** Combined block with absolute position tag and particle drawing: `{\pos(X, Y)}particle_shape`.
+1. **`[1.1] Shp Out`:** Combined block with absolute position tag and particle drawing: `{\pos(X, Y)\particle_tags}particle_shape`. Preserves any colour or border styles defined on `Particle`.
 2. **`[1.2] \pos Tag`:** Cartesian position tag `\pos(X, Y)`.
 3. **`[1.3] X Arr`:** Horizontal Cartesian coordinate $X$ of the active particle (px).
 4. **`[1.4] Y Arr`:** Vertical Cartesian coordinate $Y$ of the active particle (px).
@@ -1121,10 +1139,15 @@ For each closed contour $C = \{V_0, V_1, \dots, V_m, V_0\}$:
 1. Compute cumulative segment distances:
    $$d_k = \|V_{k+1} - V_k\|, \quad D_{\text{total}} = \sum_{k=0}^m d_k$$
 2. Generate equidistant sample targets $s_j = j \cdot \text{density}$ for $j \in \left[0, \lfloor D_{\text{total}} / \text{density} \rfloor \right]$.
-3. Linearly interpolate each target point on its segment and apply stochastic jitter if $\text{RedrawDist} > 0$:
-   $$P_j = P_{\text{interp}} + \begin{pmatrix} U(-\text{redraw\_dist}, \text{redraw\_dist}) \\ U(-\text{redraw\_dist}, \text{redraw\_dist}) \end{pmatrix} \cdot \text{scale}$$
+3. Linearly interpolate each target point on its segment and apply stochastic jitter if $\text{Seed} > 0$:
+   $$P_j = \begin{cases} P_{\text{interp}} \cdot \text{scale} + \begin{pmatrix} U(-0.5 \cdot \text{density}, 0.5 \cdot \text{density}) \\ U(-0.5 \cdot \text{density}, 0.5 \cdot \text{density}) \end{pmatrix} \cdot \text{scale} & \text{if } \text{Seed} > 0 \\ P_{\text{interp}} \cdot \text{scale} & \text{if } \text{Seed} \le 0 \end{cases}$$
 
-#### 13.4.2. Ray-Casting Interior Grid Sampling
+#### 13.4.2. Contour Pre-Closure and Linear Redraw (*Redraw Tract*)
+Prior to evaluating perimeter or interior grid sampling:
+1. **Contour Pre-Closure (`close_path`):** When enabled (`True`), identifies open contours whose final endpoint deviates from the starting origin ($\|V_m - V_0\| > 10^{-4}$) and automatically appends a linear closing segment connecting back to $V_0$.
+2. **Linear Redraw (`redraw_dist`):** When $\text{redraw\_dist} > 0$, evaluates each segment along the path: straight lines longer than $\text{redraw\_dist}$ are subdivided into linear mini-segments of length $\le \text{redraw\_dist}$, and cubic Bézier curves (`b x1 y1 x2 y2 x3 y3`) are parametrically discretised into a succession of linear mini-segments (`l x y`). When $\text{redraw\_dist} = 0$, the original path geometry and continuous curves are preserved untouched without linear subdivision.
+
+#### 13.4.3. Ray-Casting Interior Grid Sampling
 1. Extract bounding box $(X_{\min}, Y_{\min}) \to (X_{\max}, Y_{\max})$ across all contours.
 2. Form a regular grid with cell size $\Delta = \text{density}$.
 3. For each grid node $(g_x, g_y)$, cast a horizontal ray towards $+X$ and count polygon edge intersections:
@@ -1201,11 +1224,12 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{if } \text{accel} > 
 
 #### 14.3.2. Data Type Handling Mechanics
 1. **ASSdraw Vector Geometries (Morphing):**
-   * Contours are extracted from both shapes using Clipper2.
+   * Isolates clean vector geometry from $V_1$ and $V_2$ using `split_shape_and_tags` and discards incoming tags entirely, ensuring that morphological morphing operates purely on vector coordinates without styling artefacts or Clipper2 cache pollution.
+   * Clean contours are extracted from both shapes using Clipper2.
    * Both contours are resampled to an identical vertex count $M = \max(|C_1|, |C_2|, 30)$ uniformly spaced by arc length.
    * Vertex pairs are linearly interpolated:
      $$P_k(t) = (1 - t_{\text{eased}}) \cdot P_{1,k} + t_{\text{eased}} \cdot P_{2,k}$$
-   * The continuous ASSdraw path is reconstructed.
+   * The continuous ASSdraw path is reconstructed and emitted as pure geometry (`m ... l ...`).
 2. **Hex / ASS Colours:**
    * Channels $(R_1, G_1, B_1)$ and $(R_2, G_2, B_2)$ are decomposed and interpolated linearly in RGB space.
 3. **ASS Tag Blocks (Keyframing):**
@@ -1256,7 +1280,7 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{if } \text{accel} > 
 ---
 
 ### 15.2. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Path / Shape` (`shape`):** ASSdraw vector path acting as the spatial guide rail.
+1. **`Path / Shape` (`shape`):** ASSdraw vector path acting as the spatial guide rail. Accepts pure paths or splines with previous tags; the analyser extracts clean geometry, discarding curve tags to compute arc length and tangential angles without crashing.
 2. **`Offset` (`offset`):** Longitudinal displacement offset along the path in pixels (or $0.0 \to 1.0$ progress in `Animated` mode). (Default: `"0"`).
 3. **`Extra Angle` (`extra_angle`):** Additional angular offset in degrees added to the computed tangent angle. (Default: `"0"`).
 4. **`Subdivs` (`subdivs`):** Number of subdivisions used for internal Bézier sampling along the path. (Default: `"30"`).
@@ -1279,7 +1303,7 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{if } \text{accel} > 
                  P_tangent (X, Y)
                         ● ───> Tangent Vector (dx, dy)
                        / \
-                      /   \ θ = atan2(dy, dx) - 90°
+                      /   \ θ = atan2(dx, dy) - 90°
                      /     \
 Guide Route: P_start ●       ● P_end (L_total)
 ```
@@ -1290,7 +1314,7 @@ Guide Route: P_start ●       ● P_end (L_total)
 2. **Spatial Path Arc-Length Lookup:**
    Finds segment $S_k$ where target distance $d_{\text{target}}$ resides clamped in $[0, L_{\text{total}}]$, retrieving point $(X, Y)$ and velocity vector $(dx, dy)$.
 3. **Tangent and Heading Calculation:**
-   $$\theta_{\text{base}} = \left( \operatorname{atan2}(dy, dx) \cdot \frac{180}{\pi} - 90^\circ \right) + \text{extra\_angle}$$
+   $$\theta_{\text{base}} = \left( \operatorname{atan2}(dx, dy) \cdot \frac{180}{\pi} - 90^\circ \right) + \text{extra\_angle}$$
    Angles are wrapped into $(-180^\circ, 180^\circ]$ to prevent sudden 360-degree rotation flips in libass.
 
 ---
@@ -1311,9 +1335,9 @@ Guide Route: P_start ●       ● P_end (L_total)
 
   * **Parametric Mapping per Character:**
     For a 3-character word with active iterator `char.i` ($1, 2, 3$):
-    * Character 1 ($d=0\text{ px}$, arc origin): $P_1(100.0, 250.0)$, tangent $\theta = -45^\circ \to$ Emits `{\pos(100,250)\frz-45}K`.
+    * Character 1 ($d=0\text{ px}$, arc origin): $P_1(100.0, 250.0)$, ascending tangent $\theta = 45^\circ \to$ Emits `{\pos(100,250)\frz45}K`.
     * Character 2 ($d=L/2$, arc apex): $P_2(250.0, 175.0)$, horizontal tangent $\theta = 0^\circ \to$ Emits `{\pos(250,175)\frz0}a`.
-    * Character 3 ($d=L$, arc termination): $P_3(400.0, 250.0)$, descending tangent $\theta = 45^\circ \to$ Emits `{\pos(400,250)\frz45}r`.
+    * Character 3 ($d=L$, arc termination): $P_3(400.0, 250.0)$, descending tangent $\theta = -45^\circ \to$ Emits `{\pos(400,250)\frz-45}r`.
 
 ---
 
@@ -1366,12 +1390,13 @@ TrueType/OpenType Font ───> FontVectorEngine (Win32 GDI 64x Subpixel) ─�
    * **`typographic` (Default):** Origin placed at the typographic advance centre, guaranteeing 1:1 pixel match with libass `\pos(line.center, line.middle)`.
    * **`ink`:** Origin centred on the physical bounding box centroid of drawn ink, suited for particle generation and morphological slicing.
    * **`baseline` / `origin`:** Origin pinned to the typographic pen baseline.
+4. **Automatic Anamorphic Compensation:** When the script resolution aspect ratio (`PlayResX / PlayResY`) diverges from the video display aspect ratio (`DAR`, e.g. anamorphic DVD 720x480 displayed at 16:9), `FontVectorEngine` automatically compresses or expands horizontal $X$ coordinates and `advance_width` using `video_x_correct_factor`. This ensures that vectorised glyphs align pixel-perfectly with Aegisub/libass syllable metrics (`syl.width`, `syl.left`, `syl.center`) whilst strictly preserving standard `\fscx100\fscy100` output tags without injecting fractional ASS scale overrides.
 
 ---
 
 ### 16.4. Synergies and Practical Workflow Examples
 * **Voronoi Text Shatter with `Shape/Slicer`:** Chain `Text to Shape` $\to$ `Shape/Slicer (Voronoi)` to fragment glyphs into polygonal shards for 3D explosion animations.
-* **Monolithic Line Fusion with `Shape/Union & Divide (FUSION)`:** Connect `Text to Shape` to `Union & Divide` in `FUSION` mode to emit optimised single-line vector subtitles without overloading libass.
+* **Monolithic Line Stream with `Basics/Builder`:** Connect `Text to Shape` to `Basics/Builder` in `Shape` mode to emit optimised single-line vector subtitles without overloading libass.
 
 ### 16.5. Practical Production Example
 * **Subpixel Vectorisation and Outline Extrusion:**

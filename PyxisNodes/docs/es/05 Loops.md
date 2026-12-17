@@ -20,6 +20,9 @@ La categoría **Loops** contiene los nodos que controlan el dominio de iteració
 2. **Tratamiento de Espacios (`blank_mode` / `noblank`):** Conmutable mediante el badge adyacente:
    * `no_blank` (*NO BLANK / Ignorar Espacios*): Omite automáticamente los caracteres de espacio, tabulaciones y saltos de línea. Los contadores de iteración reflejan únicamente elementos visibles ($ci$ y $cn$).
    * `with_blanks` (*WITH BLANK / Todos*): Procesa e itera sobre la totalidad de caracteres, asignando índices e intervalos de tiempo a los espacios en blanco ($i$ y $n$).
+3. **Preservación y Remapeo de Tags (`preserve_tags`):** Conmutable mediante el interruptor interactivo tipo píldora (*KEEP TAGS / Mantener Tags*) en el cuerpo del lienzo o en sus propiedades (`true` / `false`, por defecto: `true`):
+   * `true`: Detecta y conserva automáticamente los bloques de override `{...}` originales de la línea o unidad, remapeando tags estáticos (colores, bordes, sombras, clips, fuentes) y tags cinéticos (`\move`, `\t`, `\fad`, `\fade`) en función de la brecha temporal entre la línea original y el efecto activo. Cualquier tag definido en el grafo sobrescribe automáticamente al tag conservado homólogo.
+   * `false`: Desactiva la preservación global de tags de la línea original en la salida de `Main Loop`.
 
 ### 1.2. Puertos de Salida (*Outputs*)
 1. **`[1.1] Loop`:** Emite la señal de flujo de ejecución que sincroniza la cadena de nodos downstream para cada unidad elemental del dominio activo.
@@ -35,7 +38,7 @@ Al evaluar cada línea de diálogo de Aegisub, el nodo construye las estructuras
   Calcula y publica las coordenadas cartesianas de la unidad en píxeles:
   `center`, `middle`, `left`, `right`, `top`, `bottom`, `width`, `height`, `x`, `y`.
 * **Intervalo temporal:**
-  Define los límites $[t_{\text{start}}, t_{\text{end}}]$ y la duración $t_{\text{dur}} = t_{\text{end}} - t_{\text{start}}$ de la sílaba o carácter.
+  Define los límites $[t_{\text{start}}, t_{\text{end}}]$ y la duración $t_{\text{dur}} = t_{\text{end}} - t_{\text{start}}$ de la unidad. Para unidades sub-línea (`syl`, `char`, `word`), las propiedades intrínsecas (`syl.start_time`, `char.start_time`, etc.) representan métricas de karaoke relativas e inmutables (*ground truth*). Cuando la señal alcanza `System/Output`, dichas marcas se proyectan a la línea de tiempo global del vídeo sumando el offset correspondiente ($\text{line.start\_time}$ para sílabas y palabras; $\text{line.start\_time} + \text{syl.start\_time}$ para caracteres). Si el usuario sobreescribe `st` o `et` (mediante `Define Vars` o conectando `Output`), el intervalo resultante asume dichos valores soberanamente sin mutar destructivamente las métricas relativas de la unidad.
 * **Variables globales inyectadas:**
   `i`, `n`, `fx_i`, `fx_n`, junto con el objeto de datos correspondiente (`syl`, `char`, `word` o `line`).
 
@@ -51,7 +54,7 @@ Al evaluar cada línea de diálogo de Aegisub, el nodo construye las estructuras
   
   En un nodo de tags conectado a `Output (Tags)`:
   ```
-  {\pos(syl.center, syl.middle - 20)\k(syl.dur / 10)}
+  {\pos(syl.center, syl.middle - 25 * math.sin(math.pi * (syl.i - 1) / max(1, syl.n - 1)))\k(syl.dur / 10)}
   ```
   
   Para una línea con $N = 5$ sílabas, la tercera sílaba ($i = 3$) alcanzará la elevación máxima:
@@ -166,7 +169,7 @@ Para $i = 1 \dots N$ con $N > 1$:
 
 ### 3.5. Ejemplos Prácticos de Producción
 * **Modulación de Curvas Easing sobre Escala:**
-  Conectando `Data` al puerto de entrada de una fórmula cuadrática o al nodo `Basics/Math (Category: easing)` para transformar una distribución espacial de caracteres en una escala no lineal:
+  Conectando `Data` al puerto `t` de `Basics/Math (sequence / ipol)` o `Functions/Interpolator` para transformar una distribución espacial de caracteres en una escala no lineal:
   
   ```
   [Main Loop: char] ──► Iterator (i) ──► [Module] ──► Data ──► [Tags]
