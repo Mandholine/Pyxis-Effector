@@ -261,20 +261,63 @@ class WindowManager:
             import webview as webview_module  # type: ignore[no-redef]
 
         api = None
+        flask_server = None
+        http_client = None
         try:
-            api = api_factory(temp_ass, result_file, session_file, aegisub_version, lock_file=lock_file)
+            from urllib.parse import urlparse
+            from api.flask_app import DEFAULT_FLASK_HOST, DEFAULT_FLASK_PORT, start_flask_api_server
+            from api.http_client import PyxisHTTPClient
+            from api.sse_event_sink import CompositeEventSink, SSEEventSink
+
+            sse_sink = SSEEventSink()
+            composite_sink = CompositeEventSink(self._event_sink, sse_sink)
+            self._event_sink = composite_sink
+
+            api = api_factory(
+                temp_ass,
+                result_file,
+                session_file,
+                aegisub_version,
+                lock_file=lock_file,
+                event_sink=composite_sink,
+            )
             self.apply_webview2_browser_args()
-            self.apply_uncached_bottle_headers()
+
+            env_api_url = os.environ.get("PYXIS_API_URL", "").strip()
+            parsed_api = urlparse(env_api_url) if env_api_url else None
+            api_host = os.environ.get("PYXIS_API_HOST") or (
+                parsed_api.hostname if parsed_api and parsed_api.hostname else DEFAULT_FLASK_HOST
+            )
+            api_port_env = os.environ.get("PYXIS_API_PORT")
+            api_port = (
+                int(api_port_env)
+                if (api_port_env and api_port_env.isdigit())
+                else (parsed_api.port if parsed_api and parsed_api.port else DEFAULT_FLASK_PORT)
+            )
+            flask_server = start_flask_api_server(
+                api=api,
+                event_sink=sse_sink,
+                host=api_host,
+                port=api_port,
+                serve_ui=True,
+            )
+            http_client = PyxisHTTPClient(base_url=flask_server.base_url)
+            os.environ["PYXIS_API_URL"] = flask_server.base_url
 
             if deps_checker is None:
                 from infrastructure.dependency_checker import ensure_dependencies as deps_checker
             if not deps_checker(api._get_config_path()):
-                if hasattr(api, "release_lock"):
-                    api.release_lock()
+                try:
+                    http_client.release_lock()
+                except Exception:
+                    if hasattr(api, "release_lock"):
+                        api.release_lock()
                 return 1
 
-            html_url = self.resolve_html_path()
-            initial_config = api.get_user_config()
+            raw_html = self.resolve_html_path()
+            query_suffix = raw_html.split("?", 1)[1] if "?" in raw_html else ""
+            html_url = f"{flask_server.base_url}/index.html" + (f"?{query_suffix}" if query_suffix else "")
+            initial_config = http_client.get_user_config()
             saved_win_state = initial_config.get("window_state", {})
             init_width = 1280
             init_height = 720
@@ -288,7 +331,6 @@ class WindowManager:
             window = webview_module.create_window(
                 title=f"Pyxis Node Engine {engine_version}",
                 url=html_url,
-                js_api=api,
                 width=init_width,
                 height=init_height,
                 min_size=(680, 420),
@@ -299,7 +341,7 @@ class WindowManager:
 
             if daemon_factory is None:
                 from api.ipc_server import PyxisDaemonServer as daemon_factory
-            daemon_server = daemon_factory(main_api=api, window=window)
+            daemon_server = daemon_factory(main_api=api, window=window, event_sink=composite_sink)
             daemon_server.aegisub_pid = aegisub_pid
             daemon_server.start()
             api._daemon_server = daemon_server
@@ -310,7 +352,7 @@ class WindowManager:
 
             start_kwargs: Dict[str, Any] = {
                 "debug": True,
-                "http_server": True,
+                "http_server": False,
                 "storage_path": storage_path,
                 "private_mode": False,
             }
@@ -330,9 +372,18 @@ class WindowManager:
             return 1
         finally:
             try:
-                if api is not None and hasattr(api, "release_lock"):
+                if http_client is not None:
+                    try:
+                        http_client.release_lock()
+                    except Exception:
+                        if api is not None and hasattr(api, "release_lock"):
+                            api.release_lock()
+                    http_client.close()
+                elif api is not None and hasattr(api, "release_lock"):
                     api.release_lock()
                 elif lock_file and os.path.exists(lock_file):
                     os.remove(lock_file)
             except OSError:
                 pass
+            if flask_server is not None:
+                flask_server.stop()
