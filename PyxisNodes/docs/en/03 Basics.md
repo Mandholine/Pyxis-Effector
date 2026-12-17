@@ -456,30 +456,44 @@ Within the same cycle of the specified iterator, repeated queries return the ide
 ![Basics/Concatenate](img/concatenate.png)
 
 ### 7.1. Input Ports and Dynamic Expansion
-* **`In1`, `In2`, $\dots$, `InN`:** Sequential data input sockets. Clicking the expansion button `(+)` adds additional input slots continuously.
-* **Precedence:** If a port has no connected wire, the node falls back to the value entered manually into its inline text field.
+* **`In1`, `In2`, ..., `InN`:** Sequential data input sockets. Clicking the expansion button `(+)` adds additional input slots continuously.
+* **Precedence and Inline Evaluation:** When a port has a connected wire, the node uses the incoming value directly without re-evaluating it. When unwired, it evaluates ASS tags, variables, and expressions entered in its inline field (e.g. `\pos(ink.center+by.char.Rs(0.4*ink.width),ink.top+0.1*ink.height)`) identically to `Basics/String`.
 
 ### 7.2. Output Ports
-1. **[1.1] String`:** Resulting string after assembling all active inputs according to the selected mode.
+1. **`[1.1] String`:** Resulting string after assembling all active inputs according to the selected mode.
 
 ### 7.3. Main Operational Modes (`mode`)
-Flipping the mode pill button on the right side of the title bar cycles between the 2 unified canonical modes:
+Flipping the mode pill button on the right side of the title bar cycles between the 2 canonical modes:
 
-| Mode (`mode`) | UI Badge | Algorithmic Description |
+| Mode (`mode`) | UI Badge | Description |
 | :--- | :--: | :--- |
 | `basic` | `BASIC` | Linear concatenation of inputs interleaving the delimiter selected in the node body (`separator`). |
 | `zip` | `ZIP` | Element-to-element positional interleaving for producing temporal keyframe lists. |
 
 ### 7.4. Contextual Separator Selector in Basic Mode (`separator`)
-When `basic` mode is active, an interactive cyclic button is drawn at the bottom-right corner (under the *String* output port). Clicking it cycles through the five supported delimiters:
+When `basic` mode is active, an interactive cyclic button is drawn at the bottom-right corner (under the *String* output port). Clicking it cycles through the five canonical delimiters:
 
 | Separator (`separator`) | UI Pill | Injected Character | Typical Use Case |
-| :--- | :--:(��贴���贴���4)���������9=9����9�������ɕ�Ёх�����������������q��̡`�d�q�����pŌ�!������4)�����������MA
-���M����������]�ɐ�͕�Օ���́�ȁ������MM�Ʌ܁��ѡ̸��4)���������������
-��������A�Ʌ��ѕȁ����́�����յ�ɥ����Ʌ�̸��4)��͕�����������퀁�M�����������M��ѥ�����չ��ɥ�́�ȁ͍ɥ�ѥ����хѕ����̸��4)����ݱ�������9QI���9�ݱ�����q����5ձѤ�������х������Չѥѱ�̸��4(4(�9�є訁%�������������ѡ��͕��Ʌѽȁ���ѽ���́��ѽ��ѥ����䁡�������ɽ��ѡ�����م̰��́�Ё������́��́�ݸ�����ɥѡ������������ݥѡ��Ёɕ�եɥ���ѕ��Յ��������ѕ�̸4(4(����ܸԸ�A�Ʌ�����i������ɥѡ����5��������4)]������������͕́ЁѼ�������ѡ��������ɕ��́���������Ё�́��������͕��Ʌѕ�����Ё����ѕ�́��������́ѡ�����ͥѥ�������ͥѥ���4(4(��qѕ���%��|Ā�m|İ�|Ȱ�|�t��q�Յ��qѕ���%��|Ȁ�m	|İ�	|Ȱ�	|�t�q������́qѕ���=����m|ā	|İ�p��|ȁ	|Ȱ�p��|́	|�t��4(4(ĸ�M����́�������ѥٔ�����Ё��Ѽ���͕�Օ�������ѽ���̸4(ȸ�%���������Н́����������������х��́��х���ɕ����������pō����q���ɀ����Ё�ɕ����́�ЁѼ��ٕ�䁥���٥�Յ��ѽ�������ѡ�Ё���и4(̸�A���́�ѕ�́��ͥѥ�������ͥѥ������Ѽ�ѡ������Ѡ����ѡ��͡��ѕ�Ё���ЁݥѠ���ɔ�ѡ��������ѕ�������ѥ�����������͕��Ʌѕ�����Ё�����ɝ������Ʌ��̸4(4(����ܸظ�M幕ɝ��́����	��ЁAɅ�ѥ���4(����
-�����ML�	������͕����訨�U͔������聉�ͥ���ݥѠ��͕��Ʌѽ�聹����Ѽ���ɝ��������́�ɽ���5ձѥQ�����ȁɅ܁��ɥ��́ݥѡ��Ё��͕�ѥ����������х��ݡ�ѕ������ѡ�Ё��䁍�����Ё�����́ɕ���ɥ���4(����Y��ѽɥ͕��-��Ʌ���
-ɕ�ѥ��訨�U͔�����������Ѽ����������������ȁ���Ё�ɽ���չ�ѥ��̽
-���ȁɅ����р�ݥѠ����������䁱��ЁѼ��ɥٔ���ȵ�Ʌ������Ʌ����Ʌ�͙�ɵ�ѥ��̸4(4(���4(
+| :--- | :--: | :--- | :--- |
+| `nil` | `NIL` | *(None)* | Direct continuous joining (e.g. `\pos(X,Y)\blur2\1c&HFFFFFF&`). |
+| `space` | `SPACE` | Space `" "` | Word sequences or simple ASSdraw commands. |
+| `comma` | `,` | Comma `,` | Parameter lists and numeric arrays. |
+| `semicolon` | `;` | Semicolon `;` | Grouping statements or scripting lists. |
+| `newline` | `ENTER` | Line break `\n` | Multi-line stacked dialogue text. |
+
+*Note:* In `zip` mode, the separator button is hidden automatically since keyframe interleaving manages its own delimiters.
+
+### 7.5. Parallel Interleaving (*zip* Mode)
+When `mode` is set to `zip`, the node treats each input as a comma-separated list and combines them position by position:
+1. Splits each active input into a sequence of tokens.
+2. If an unwired or inline field contains a tag prefix (e.g. `\1c`, `\blur`), evaluates any expressions in it and prepends it to each token.
+3. Pairs elements up to the shortest multi-element list and joins the resulting keyframes with commas.
+
+### 7.6. Synergies and Practical Tips
+* **Clean ASS Tag Assembly:** Use `mode: basic` with `separator: nil` to merge `MultiTag` outputs or inline tag expressions without inserting accidental spaces.
+* **Keyframed Sequences:** Use `mode: zip` to pair colour lists from `Functions/Color Gradient` with opacity or scale lists.
+
+---
 
 ## 8. Node `Basics/Dynamic Format` (Dynamic String Formatter)
 
