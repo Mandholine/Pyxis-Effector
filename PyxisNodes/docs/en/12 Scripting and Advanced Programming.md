@@ -110,7 +110,7 @@ All 80 vector shapes bundled in `Shape/Library` use **strictly lowercase names w
 | **Geometry** | `crystal17`, `geometric10`, `diagonal13r`, `diagonal13l` | 4 |
 
 > [!NOTE]
-> **Legacy compatibility functions:** For backwards compatibility with older templates, 11 standalone functions still exist (`shape_circle()`, `shape_square()`, `shape_rectangle()`, `shape_triangle()`, `shape_rhombus()`, `shape_rounded_corners()`, `shape_pentagon()`, `shape_hexagon()`, `shape_octagon()`, `shape_star()`, `shape_heart()`). For new code, always prefer the 80 canonical identifiers via `shape.<name>`, `fx.shape.<name>`, or `resolve_shape("shape.<name>")` (for instance `circangle` instead of `rounded_corners` and `diamond` instead of `rhombus`).
+> **Canonical access to all 80 primitives:** All preset shapes are normalised and centred at `(0, 0)` and are accessed exclusively via `shape.<name>`, `fx.shape.<name>`, `resolve_shape("shape.<name>")`, or `eval_shapes_lib_node(None, shape="<name>")`.
 
 ### Procedural Shape Composition in Code
 
@@ -129,7 +129,7 @@ outline = shape_stroke_node(None, shape=ring, width=3.0, join_mode="round")
 
 ## Section 12.C — Complete Reference for Calling Nodes from Code
 
-This section covers all 69 canonical Pyxis nodes grouped across their 8 categories: the Python function or built-in helper that represents each node, its key arguments, its return structure, and which nodes belong strictly to graph topology.
+This section covers all canonical Pyxis nodes grouped across their 8 categories: the Python function or built-in helper that represents each node, its key arguments, its return structure, and which nodes belong strictly to graph topology.
 
 ---
 

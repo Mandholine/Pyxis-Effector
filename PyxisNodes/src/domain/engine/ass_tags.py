@@ -249,15 +249,23 @@ def merge_ass_tags(return_tags_str: str, port_tags_str: str, context: Optional[D
         s = str(s_raw or "").strip()
         if not s:
             return "", ""
-        if s.startswith("{"):
+        # Split only on an unmatched '}' (drawing closure like '\p1}m 0 0...'),
+        # preserving embedded '{...}' override blocks as part of the tag head.
+        brace_depth = 0
+        for idx, ch in enumerate(s):
+            if ch == "{":
+                brace_depth += 1
+            elif ch == "}":
+                if brace_depth > 0:
+                    brace_depth -= 1
+                else:
+                    return s[:idx].strip(), s[idx:]
+        if s.startswith("{") and s.endswith("}"):
             blocks = re.findall(r"\{([^}]*)\}", s)
             if blocks:
                 clean_tags = "".join(b.strip() for b in blocks if b.strip())
                 return clean_tags, ""
-            return s.lstrip("{").strip(), ""
-        if "}" in s:
-            parts = s.split("}", 1)
-            return parts[0].strip(), "}" + parts[1]
+            return s.lstrip("{").rstrip("}").strip(), ""
         return s, ""
 
     clean_port_tags, port_tail = _extract_head_and_tail(port_tags_str)

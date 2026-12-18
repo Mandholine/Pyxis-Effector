@@ -342,6 +342,179 @@
             node.widgets_up = true;
             setupDynamicInlineNode(node);
 
+            const getImgToShapeLayout = (selfNode) => {
+                const base = getImgNodePreviewLayout(selfNode);
+                const hasTopBar = Boolean(selfNode._totalFrames && selfNode._totalFrames > 1);
+                const topBarH = 24;
+                const barH = 26;
+                const minCardY = hasTopBar ? (topBarH + 12) : 12;
+                const maxCardBottom = base.nodeH - (barH + 28);
+
+                const availW = Math.max(176, base.cardW);
+                const availH = Math.max(80, maxCardBottom - minCardY);
+                const cardSize = Math.floor(Math.min(availW, availH));
+                const cardW = cardSize;
+                const cardH = cardSize;
+                const cardX = Math.floor(base.cardCenterX - cardW / 2);
+                const cardY = Math.max(minCardY, Math.floor(minCardY + (maxCardBottom - minCardY - cardH) / 2));
+
+                // Bottom toolbar: segmented view control (Overlay / Image / Vector) + separator + Open + Refresh
+                const barY = cardY + cardH + 8;
+                const barTotalW = Math.max(178, Math.min(260, cardW));
+                const barStartX = Math.floor(base.cardCenterX - barTotalW / 2);
+                const actionBtnW = 26;
+                const actionGap = 4;
+                const dividerGap = 8;
+                const refreshW = actionBtnW;
+                const refreshX = barStartX + barTotalW - refreshW;
+                const openW = actionBtnW;
+                const openX = refreshX - actionGap - openW;
+                const dividerX = openX - Math.floor(dividerGap / 2);
+                const segGroupX = barStartX;
+                const segGroupW = Math.max(96, openX - dividerGap - segGroupX);
+                const segW = segGroupW / 3;
+
+                const stepBtnW = 24;
+                const topBarY = cardY - topBarH - 6;
+                const trackX = cardX + stepBtnW + 5;
+                const trackW = Math.max(40, cardW - 2 * stepBtnW - 10);
+
+                const cardZoom = (typeof selfNode._cardZoom === "number" && !isNaN(selfNode._cardZoom) && selfNode._cardZoom > 0) ? selfNode._cardZoom : 1.0;
+                const cardPanX = (typeof selfNode._cardPanX === "number" && !isNaN(selfNode._cardPanX)) ? selfNode._cardPanX : 0;
+                const cardPanY = (typeof selfNode._cardPanY === "number" && !isNaN(selfNode._cardPanY)) ? selfNode._cardPanY : 0;
+                const hasZoomReset = (cardZoom > 1.01 || Math.abs(cardPanX) > 1 || Math.abs(cardPanY) > 1);
+                const resetZoomSize = 24;
+                const resetZoomX = cardX + cardW - resetZoomSize - 6;
+                const resetZoomY = cardY + 6;
+
+                return {
+                    nodeW: base.nodeW,
+                    nodeH: base.nodeH,
+                    cardX, cardY, cardW, cardH,
+                    cardCenterX: cardX + cardW / 2,
+                    cardCenterY: cardY + cardH / 2,
+                    barY, barH, btnH: barH,
+                    barStartX, barTotalW,
+                    segGroupX, segGroupW, segW,
+                    dividerX,
+                    openX, openW,
+                    refreshX, refreshW,
+                    btnX: segGroupX, btnW: segGroupW,
+                    hasTopBar, topBarY, topBarH, stepBtnW, trackX, trackW,
+                    hasZoomReset, resetZoomX, resetZoomY, resetZoomSize
+                };
+            };
+
+            const hitTestImgToShape = (layout, lx, ly) => {
+                if (!layout) return null;
+                const pad = 4;
+
+                if (layout.hasTopBar) {
+                    if (ly >= layout.topBarY - pad && ly <= layout.topBarY + layout.topBarH + pad) {
+                        if (lx >= layout.cardX - pad && lx <= layout.cardX + layout.stepBtnW + 2) {
+                            return "prev_frame";
+                        }
+                        if (lx >= layout.cardX + layout.cardW - layout.stepBtnW - 2 && lx <= layout.cardX + layout.cardW + pad) {
+                            return "next_frame";
+                        }
+                        if (lx >= layout.trackX - 2 && lx <= layout.trackX + layout.trackW + 2) {
+                            return "scrub_track";
+                        }
+                    }
+                }
+
+                if (ly >= layout.barY - pad && ly <= layout.barY + layout.barH + pad) {
+                    if (lx >= layout.segGroupX - 2 && lx < layout.segGroupX + layout.segGroupW + 2) {
+                        const relX = lx - layout.segGroupX;
+                        if (relX < layout.segW) return "view_overlay";
+                        if (relX < layout.segW * 2) return "view_image";
+                        return "view_vector";
+                    }
+                    if (lx >= layout.openX - 2 && lx <= layout.openX + layout.openW + 2) {
+                        return "open_btn";
+                    }
+                    if (lx >= layout.refreshX - 2 && lx <= layout.refreshX + layout.refreshW + pad) {
+                        return "refresh_btn";
+                    }
+                }
+
+                if (layout.hasZoomReset) {
+                    if (
+                        lx >= layout.resetZoomX - 2 &&
+                        lx <= layout.resetZoomX + layout.resetZoomSize + 2 &&
+                        ly >= layout.resetZoomY - 2 &&
+                        ly <= layout.resetZoomY + layout.resetZoomSize + 2
+                    ) {
+                        return "reset_zoom_btn";
+                    }
+                }
+
+                if (lx >= layout.cardX && lx <= layout.cardX + layout.cardW && ly >= layout.cardY && ly <= layout.cardY + layout.cardH) {
+                    return "card";
+                }
+
+                return null;
+            };
+
+            const clearPressedOnWindowRelease = (selfNode) => {
+                if (selfNode._boundReleaseCleanup) return;
+                const onRelease = () => {
+                    selfNode._boundReleaseCleanup = false;
+                    window.removeEventListener("pointerup", onRelease, true);
+                    window.removeEventListener("mouseup", onRelease, true);
+                    window.removeEventListener("blur", onRelease);
+                    if (selfNode._pressedTarget) {
+                        selfNode._pressedTarget = null;
+                        if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, false);
+                    }
+                };
+                selfNode._boundReleaseCleanup = true;
+                window.addEventListener("pointerup", onRelease, true);
+                window.addEventListener("mouseup", onRelease, true);
+                window.addEventListener("blur", onRelease);
+            };
+
+            const openImagePickerForNode = (selfNode) => {
+                const updateImagePath = (filePath) => {
+                    if (!filePath) return;
+                    const prev = selfNode.properties["image_path"];
+                    selfNode.properties["image_path"] = filePath;
+                    if (selfNode.widgets) {
+                        selfNode.widgets.forEach(w => {
+                            if (w.property === "image_path" || (w.name && (w.name.includes("Shape") || w.name.includes("Ruta") || w.name.includes("image_path")))) {
+                                w.value = filePath;
+                            }
+                        });
+                    }
+                    if (typeof selfNode.onPropertyChanged === "function") {
+                        selfNode.onPropertyChanged("image_path", filePath, prev);
+                    }
+                    if (selfNode.computeSize) selfNode.size = selfNode.computeSize();
+                    if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, true);
+                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                };
+
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
+                    window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
+                        updateImagePath(filePath);
+                    }).catch(() => {});
+                    return;
+                }
+                const fileInput = document.createElement("input");
+                fileInput.type = "file";
+                fileInput.id = "pyxis-file-input-mesh";
+                fileInput.name = "pyxis-file-input-mesh";
+                fileInput.accept = "image/png, image/jpeg, image/webp, image/gif, image/*";
+                fileInput.onchange = (evt) => {
+                    if (evt.target.files && evt.target.files[0]) {
+                        const fileObj = evt.target.files[0];
+                        const filePath = fileObj.path || fileObj.name;
+                        updateImagePath(filePath);
+                    }
+                };
+                fileInput.click();
+            };
+
             const scheduleImgToShapeFetch = (selfNode, targetFrame) => {
                 if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod('trace_image_api')) return;
                 const imgPath = String(selfNode.properties ? (selfNode.properties.image_path || "") : "").trim();
@@ -426,14 +599,33 @@
                 scheduleImgToShapeFetch(this);
             };
 
+            const clearTooltipDelay = (selfNode) => {
+                if (selfNode._hoverTipTimer) {
+                    clearTimeout(selfNode._hoverTipTimer);
+                    selfNode._hoverTipTimer = null;
+                }
+                selfNode._tooltipReadyTarget = null;
+                selfNode._activeImgTip = null;
+            };
+
             const oldMouseMove = node.onMouseMove;
             node.onMouseMove = function(e, local_pos, canvas) {
-                if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                if (local_pos || e) {
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e);
+                    const layout = getImgToShapeLayout(this);
+                    const target = hitTestImgToShape(layout, lx, ly);
                     if (this._hoverTarget !== target) {
                         this._hoverTarget = target;
+                        clearTooltipDelay(this);
+                        if (target && target !== "card" && target !== "scrub_track") {
+                            this._hoverTipTimer = setTimeout(() => {
+                                this._hoverTipTimer = null;
+                                if (this._hoverTarget === target) {
+                                    this._tooltipReadyTarget = target;
+                                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                                }
+                            }, 1000);
+                        }
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                     }
                     updateImgPreviewCursor(this, canvas, target);
@@ -443,6 +635,7 @@
 
             const oldMouseLeave = node.onMouseLeave;
             node.onMouseLeave = function(e, canvas) {
+                clearTooltipDelay(this);
                 if (this._hoverTarget || this._pressedTarget) {
                     this._hoverTarget = null;
                     this._pressedTarget = null;
@@ -463,13 +656,14 @@
 
             const oldMouseDown = node.onMouseDown;
             node.onMouseDown = function(e, local_pos, canvas) {
-                if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                if (local_pos || e) {
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e);
+                    const layout = getImgToShapeLayout(this);
+                    const target = hitTestImgToShape(layout, lx, ly);
 
-                    if (target) {
+                    if (target && target !== "card") {
                         this._pressedTarget = target;
+                        clearPressedOnWindowRelease(this);
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                     }
 
@@ -514,36 +708,45 @@
                         updateFrameFromEvent(e);
 
                         const onWindowMove = (eMove) => { updateFrameFromEvent(eMove); };
-                        const onWindowUp = (eUp) => {
+                        const onWindowUp = () => {
                             if (selfNode._pressedTarget) {
                                 selfNode._pressedTarget = null;
                                 if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, false);
                             }
-                            window.removeEventListener("pointermove", onWindowMove);
-                            window.removeEventListener("pointerup", onWindowUp);
-                            window.removeEventListener("mousemove", onWindowMove);
-                            window.removeEventListener("mouseup", onWindowUp);
+                            window.removeEventListener("pointermove", onWindowMove, true);
+                            window.removeEventListener("pointerup", onWindowUp, true);
+                            window.removeEventListener("mousemove", onWindowMove, true);
+                            window.removeEventListener("mouseup", onWindowUp, true);
                         };
 
-                        window.addEventListener("pointermove", onWindowMove);
-                        window.addEventListener("pointerup", onWindowUp);
-                        window.addEventListener("mousemove", onWindowMove);
-                        window.addEventListener("mouseup", onWindowUp);
+                        window.addEventListener("pointermove", onWindowMove, true);
+                        window.addEventListener("pointerup", onWindowUp, true);
+                        window.addEventListener("mousemove", onWindowMove, true);
+                        window.addEventListener("mouseup", onWindowUp, true);
 
                         return true;
                     }
 
-                    if (target === "view_btn") {
-                        const VIEW_MODES = ["Overlay", "Image", "Vector"];
-                        let curV = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
-                        if (curV === "Superposición") curV = "Overlay";
-                        if (curV === "Imagen") curV = "Image";
-                        let curIdx = VIEW_MODES.indexOf(curV);
-                        if (curIdx < 0) curIdx = 0;
-                        const nextIdx = (curIdx + 1) % VIEW_MODES.length;
-                        this.properties.view_mode = VIEW_MODES[nextIdx];
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("view_mode-cycle");
+                    if (target === "view_overlay" || target === "view_image" || target === "view_vector") {
+                        const nextMode = target === "view_overlay" ? "Overlay" : (target === "view_image" ? "Image" : "Vector");
+                        if (this.properties.view_mode !== nextMode) {
+                            this.properties.view_mode = nextMode;
+                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("view_mode-select");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(100);
+                        }
+                        return true;
+                    }
+
+                    if (target === "open_btn") {
+                        openImagePickerForNode(this);
+                        return true;
+                    }
+
+                    if (target === "reset_zoom_btn") {
+                        if (typeof resetImgPreviewTransform === "function") {
+                            resetImgPreviewTransform(this, true);
+                        }
                         return true;
                     }
 
@@ -553,35 +756,14 @@
                             this._missingImgFlash = Date.now();
                             if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
                             if (typeof showPyxisToast === "function") {
-                                const isEs = window.PyxisI18n && PyxisI18n.currentLang === "es";
-                                showPyxisToast(isEs ? "Por favor selecciona una imagen primero" : "Please select an image first", "warning");
+                                const msg = (typeof window.t === "function")
+                                    ? window.t("img_shape.missing_image")
+                                    : "Please select an image first";
+                                showPyxisToast(msg, "warning");
                             }
                             return true;
                         }
-                        if (this._isTracing) return true;
-                        this._isTracing = true;
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-
-                        if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('trace_image_api')) {
-                            window.PyxisApiClient.assets.traceImage(this.properties).then(res => {
-                                this._isTracing = false;
-                                if (res) {
-                                    if (res.shape) this._lastTracedShape = res.shape;
-                                    if (res.total_frames) this._totalFrames = res.total_frames;
-                                    if (res.frame_index) this._currentFrame = res.frame_index;
-                                }
-                                if (res && res.preview_image_path) {
-                                    loadPreviewImage(this, res.preview_image_path);
-                                } else if (this.setDirtyCanvas) {
-                                    this.setDirtyCanvas(true, true);
-                                }
-                            }).catch(() => {
-                                this._isTracing = false;
-                                if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                            });
-                        } else {
-                            this._isTracing = false;
-                        }
+                        scheduleImgToShapeFetch(this, this._currentFrame || 1);
                         return true;
                     }
                 }
@@ -597,50 +779,17 @@
             };
 
             node.onDblClick = function(e, local_pos, canvas) {
-                if (!local_pos) return false;
-                const [lx, ly] = getSafeLocalPos(this, local_pos);
-                const layout = getImgNodePreviewLayout(this);
-                const target = hitTestImgPreview(layout, lx, ly);
+                if (!local_pos && !e) return false;
+                const [lx, ly] = getSafeLocalPos(this, local_pos, e);
+                const layout = getImgToShapeLayout(this);
+                const target = hitTestImgToShape(layout, lx, ly);
 
+                // Consume rapid double-clicks on toolbar controls so LiteGraph does not trigger node default dblclick
+                if (target && target !== "card") {
+                    return true;
+                }
                 if (target === "card") {
-                    const updateImagePath = (filePath) => {
-                        if (!filePath) return;
-                        const prev = this.properties["image_path"];
-                        this.properties["image_path"] = filePath;
-                        if (this.widgets) {
-                            this.widgets.forEach(w => {
-                                if (w.property === "image_path" || (w.name && (w.name.includes("Shape") || w.name.includes("Ruta") || w.name.includes("image_path")))) {
-                                    w.value = filePath;
-                                }
-                            });
-                        }
-                        if (typeof this.onPropertyChanged === "function") {
-                            this.onPropertyChanged("image_path", filePath, prev);
-                        }
-                        if (this.computeSize) this.size = this.computeSize();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
-                    };
-
-                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
-                        window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
-                            updateImagePath(filePath);
-                        });
-                        return true;
-                    }
-                    let fileInput = document.createElement("input");
-                    fileInput.type = "file";
-                    fileInput.id = "pyxis-file-input-mesh";
-                    fileInput.name = "pyxis-file-input-mesh";
-                    fileInput.accept = "image/png, image/jpeg, image/webp, image/gif, image/*";
-                    fileInput.onchange = (evt) => {
-                        if (evt.target.files && evt.target.files[0]) {
-                            const fileObj = evt.target.files[0];
-                            const filePath = fileObj.path || fileObj.name;
-                            updateImagePath(filePath);
-                        }
-                    };
-                    fileInput.click();
+                    openImagePickerForNode(this);
                     return true;
                 }
                 return false;
@@ -680,13 +829,14 @@
                 const num_in = this.inputs ? this.inputs.length : 12;
                 const left_box_w = Math.max(70, max_in_text_w + 16);
                 const left_col_end = 22 + left_box_w;
-                const card_w = 150;
+                const card_w = 184;
                 const right_col_w = max_out_w > 0 ? (max_out_w + 38) : 20;
                 const side_margin = 20;
 
                 const titleW = getExactTextWidth(String(this.title || "IMG to Shape"), "bold 12px sans-serif");
-                const req_w = Math.max(380, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 20 + modeW + 14);
-                const req_h = Math.max(280, 11 + num_in * 23 + 24);
+                const req_w = Math.max(410, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 20 + modeW + 14);
+                const extraTopH = (this._totalFrames && this._totalFrames > 1) ? 28 : 0;
+                const req_h = Math.max(296 + extraTopH, 11 + num_in * 23 + 28);
 
                 return [req_w, req_h];
             };
@@ -719,169 +869,52 @@
             const oldDraw = node.onDrawForeground;
             node.onDrawForeground = function(ctx) {
                 if (oldDraw) oldDraw.call(this, ctx);
-                if (this.flags && this.flags.collapsed) return;
+                if (this.flags && this.flags.collapsed) {
+                    this._activeImgTip = null;
+                    return;
+                }
+                ensureImgPreviewTooltipOverlay();
 
                 const isTracing = Boolean(this._isTracing);
                 if (isTracing || (this._missingImgFlash && Date.now() - this._missingImgFlash < 800)) {
                     if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                 }
 
-                const layout = getImgNodePreviewLayout(this);
-                const { nodeW, nodeH, cardX, cardY, cardW, cardH, cardCenterX, cardCenterY, barY, btnH, btnX, btnW, refreshX, refreshW } = layout;
+                const layout = getImgToShapeLayout(this);
+                const {
+                    cardX, cardY, cardW, cardH, cardCenterX, cardCenterY,
+                    barY, barH, segGroupX, segGroupW, segW, dividerX,
+                    openX, openW, refreshX, refreshW,
+                    hasZoomReset, resetZoomX, resetZoomY, resetZoomSize
+                } = layout;
                 let viewMode = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
                 if (viewMode === "Superposición") viewMode = "Overlay";
                 if (viewMode === "Imagen") viewMode = "Image";
 
-                if (layout.hasTopBar) {
-                    ctx.save();
-                    const topBarY = layout.topBarY;
-                    const topBarH = layout.topBarH;
-                    const stepBtnW = layout.stepBtnW;
-                    const trackX = layout.trackX;
-                    const trackW = layout.trackW;
-                    const curF = this._currentFrame || 1;
-                    const totF = this._totalFrames || 1;
-
-                    const isPrevHover = this._hoverTarget === "prev_frame";
-                    const isPrevPressed = this._pressedTarget === "prev_frame";
-                    ctx.fillStyle = isPrevPressed ? "rgba(91, 33, 182, 0.75)" : (isPrevHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isPrevHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.lineWidth = 1.2;
+                const drawRoundedRect = (x, y, w, h, r) => {
                     ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
+                    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+                    else ctx.rect(x, y, w, h);
+                };
 
-                    ctx.fillStyle = totF > 1 ? (isPrevHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowLeftCenterX = cardX + stepBtnW / 2;
-                    const arrowLeftCenterY = topBarY + topBarH / 2 + (isPrevPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowLeftCenterX - 3, arrowLeftCenterY);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY - 4);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
+                const tr = (key, fallbackEn, fallbackEs) => {
+                    if (typeof window.t === "function") {
+                        const val = window.t(key);
+                        if (val && val !== key) return val;
+                    }
+                    const isEs = window.PyxisI18n && PyxisI18n.currentLang === "es";
+                    return isEs ? fallbackEs : fallbackEn;
+                };
 
-                    const isNextHover = this._hoverTarget === "next_frame";
-                    const isNextPressed = this._pressedTarget === "next_frame";
-                    ctx.fillStyle = isNextPressed ? "rgba(91, 33, 182, 0.75)" : (isNextHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isNextHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = totF > 1 ? (isNextHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowRightCenterX = cardX + cardW - stepBtnW / 2;
-                    const arrowRightCenterY = topBarY + topBarH / 2 + (isNextPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowRightCenterX + 3, arrowRightCenterY);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY - 4);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    const isTrackHover = this._hoverTarget === "scrub_track";
-                    ctx.fillStyle = "#12161f";
-                    ctx.strokeStyle = isTrackHover ? "#c084fc" : "#8b5cf6";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX, topBarY, trackW, topBarH, 5);
-                    else ctx.rect(trackX, topBarY, trackW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    const fillRatio = (curF - 1) / Math.max(1, totF - 1);
-                    const fillW = Math.max(6, fillRatio * (trackW - 4));
-                    ctx.fillStyle = "rgba(139, 92, 246, 0.35)";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX + 2, topBarY + 2, fillW, topBarH - 4, 3);
-                    else ctx.rect(trackX + 2, topBarY + 2, fillW, topBarH - 4);
-                    ctx.fill();
-
-                    const knobX = trackX + 2 + fillRatio * Math.max(0, trackW - 10);
-                    ctx.fillStyle = isTrackHover ? "#6ee7b7" : "#34d399";
-                    ctx.beginPath();
-                    ctx.arc(knobX + 3, topBarY + 9, 4, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    ctx.fillStyle = "#e0e7ff";
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText("Frame " + curF + " / " + totF, trackX + trackW / 2, topBarY + 9);
-                    ctx.restore();
-                }
-
-                const isViewHover = this._hoverTarget === "view_btn";
-                const isViewPressed = this._pressedTarget === "view_btn";
-                const viewYOffset = isViewPressed ? 1 : 0;
-
-                ctx.save();
-                ctx.font = "bold 10px monospace";
-                ctx.fillStyle = isViewPressed ? "rgba(91, 33, 182, 0.75)" : (isViewHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                ctx.strokeStyle = isViewHover ? "#c084fc" : "#8b5cf6";
-                ctx.lineWidth = isViewHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnX, barY + viewYOffset, btnW, btnH, 5);
-                else ctx.rect(btnX, barY + viewYOffset, btnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isViewHover ? "#ffffff" : "#a7f3d0";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                const isEs1 = window.PyxisI18n && PyxisI18n.currentLang === "es";
-                let modeText1 = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
-                if (modeText1 === "Superposición" || modeText1 === "Overlay") modeText1 = isEs1 ? "Superposición" : "Overlay";
-                else if (modeText1 === "Imagen" || modeText1 === "Image") modeText1 = isEs1 ? "Imagen" : "Image";
-                else if (modeText1 === "Vector") modeText1 = "Vector";
-                ctx.fillText((isEs1 ? "Vista: " : "View: ") + modeText1, btnX + btnW / 2, barY + btnH / 2 + 1 + viewYOffset);
-
-                const isRefHover = this._hoverTarget === "refresh_btn";
-                const isRefPressed = this._pressedTarget === "refresh_btn";
-                const refYOffset = isRefPressed ? 1 : 0;
-
-                ctx.fillStyle = isRefPressed ? "rgba(91, 33, 182, 0.75)" : (isTracing ? "#2d1f3d" : (isRefHover ? "rgba(139, 92, 246, 0.32)" : "#12161f"));
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#34d399" : "#8b5cf6");
-                ctx.lineWidth = isRefHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(refreshX, barY + refYOffset, refreshW, btnH, 5);
-                else ctx.rect(refreshX, barY + refYOffset, refreshW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                const iconCenterX = refreshX + refreshW / 2;
-                const iconCenterY = barY + btnH / 2 + refYOffset;
-                ctx.save();
-                ctx.translate(iconCenterX, iconCenterY);
-
-                if (isTracing) {
-                    const spinAngle = (Date.now() / 120) % (Math.PI * 2);
-                    ctx.rotate(spinAngle);
-                }
-
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.fillStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.lineWidth = 1.5;
-
-                const endAngle = 1.65 * Math.PI;
-                ctx.beginPath();
-                ctx.arc(0, 0, 4.0, 0.25 * Math.PI, endAngle, false);
-                ctx.stroke();
-
-                const endX = 4.0 * Math.cos(endAngle);
-                const endY = 4.0 * Math.sin(endAngle);
-
-                ctx.beginPath();
-                ctx.moveTo(endX + 3.0, endY - 2.5);
-                ctx.lineTo(endX - 1.5, endY - 3.5);
-                ctx.lineTo(endX - 0.5, endY + 1.0);
-                ctx.closePath();
-                ctx.fill();
-                ctx.restore();
-                ctx.restore();
+                drawUnifiedPreviewTopScrubber(ctx, this, layout);
+                drawUnifiedPreviewBottomBar(ctx, this, layout, {
+                    activeMode: viewMode,
+                    segments: [
+                        { id: "view_overlay", mode: "Overlay", label: tr("img_shape.view_overlay", "Overlay", "Superp."), shortLabel: tr("img_shape.view_overlay_short", "Mix", "Sup") },
+                        { id: "view_image", mode: "Image", label: tr("img_shape.view_image", "Image", "Imagen"), shortLabel: tr("img_shape.view_image_short", "Img", "Img") },
+                        { id: "view_vector", mode: "Vector", label: tr("img_shape.view_vector", "Vector", "Vector"), shortLabel: tr("img_shape.view_vector_short", "Vec", "Vec") }
+                    ]
+                });
 
                 const isCardHover = this._hoverTarget === "card";
                 let cardStroke = "rgba(139, 92, 246, 0.7)";
@@ -1062,6 +1095,18 @@
                     ctx.fillText(isCardHover ? (isEs ? "Doble clic para elegir" : "Double-click to choose") : (isEs ? "Trazado Vectorial" : "Vector Tracing"), cardCenterX, cardCenterY + 10);
                     ctx.restore();
                 }
+
+                drawUnifiedPreviewResetZoomBtn(ctx, this, layout);
+                updateImgPreviewHoverTooltip(this, layout, {
+                    view_overlay: { text: tr("img_shape.tip_overlay", "View: Overlay (Image + Vector)", "Vista: Superposición (Imagen + Vector)"), ax: segGroupX + segW * 0.5, ay: barY + barH + 14 },
+                    view_image:   { text: tr("img_shape.tip_image", "View: Source Image Only", "Vista: Solo Imagen Original"), ax: segGroupX + segW * 1.5, ay: barY + barH + 14 },
+                    view_vector:  { text: tr("img_shape.tip_vector", "View: Traced Vector Only", "Vista: Solo Vector Trazado"), ax: segGroupX + segW * 2.5, ay: barY + barH + 14 },
+                    open_btn:     { text: tr("img_shape.tip_open", "Select Image / Sequence", "Seleccionar Imagen / Secuencia"), ax: openX + openW / 2, ay: barY + barH + 14 },
+                    refresh_btn:  { text: tr("img_shape.tip_refresh", "Retrace Current Frame", "Retrazar Fotograma Actual"), ax: refreshX + refreshW / 2, ay: barY + barH + 14 },
+                    reset_zoom_btn: { text: tr("img_shape.tip_reset_zoom", "Reset Card Zoom & Pan", "Restablecer Zoom y Encuadre"), ax: resetZoomX + resetZoomSize / 2, ay: resetZoomY - 12 },
+                    prev_frame:   { text: tr("img_shape.tip_prev_frame", "Previous Frame", "Fotograma Anterior"), ax: cardX + layout.stepBtnW / 2, ay: layout.topBarY - 12 },
+                    next_frame:   { text: tr("img_shape.tip_next_frame", "Next Frame", "Fotograma Siguiente"), ax: cardX + cardW - layout.stepBtnW / 2, ay: layout.topBarY - 12 }
+                });
                 ctx.restore();
             };
 

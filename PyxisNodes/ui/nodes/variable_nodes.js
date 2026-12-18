@@ -772,6 +772,17 @@
         }
 
         function setupDefineVarsNode(node) {
+            const unlockDefineVarsPorts = (targetNode) => {
+                if (targetNode.inputs && targetNode.inputs[0]) targetNode.inputs[0].type = 0;
+                if (targetNode.outputs && targetNode.outputs[0]) targetNode.outputs[0].type = 0;
+            };
+            unlockDefineVarsPorts(node);
+            const oldConfigurePorts = node.onConfigure;
+            node.onConfigure = function(info) {
+                if (oldConfigurePorts) oldConfigurePorts.call(this, info);
+                unlockDefineVarsPorts(this);
+            };
+
             const varWidget = node.widgets ? node.widgets.find(w => w.property === "variables") : null;
             if (!varWidget) return;
 

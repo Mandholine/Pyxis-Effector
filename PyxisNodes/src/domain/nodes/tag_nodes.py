@@ -513,6 +513,195 @@ def node_color_gradient(context, prog="char.i / char.n", colors_str="#95E648,#3E
 
     return _eval_at_t(pct)
 
+
+def parse_colorset_time_ms(raw_value):
+    """Parse a global video timestamp into milliseconds.
+
+    Accepts canonical ``H:MM:SS.mmm`` timestamps, Aegisub centisecond
+    ``H:MM:SS.cc`` strings, ``MM:SS.mmm``, or raw numeric millisecond values.
+    Returns ``0.0`` for empty or unparseable inputs.
+    """
+    if raw_value is None:
+        return 0.0
+    if isinstance(raw_value, (int, float)):
+        return max(0.0, float(raw_value))
+    text = str(raw_value).strip()
+    if not text:
+        return 0.0
+    match = re.match(r"^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:\.(\d+))?$", text)
+    if match:
+        hours = int(match.group(1)) if match.group(1) is not None else 0
+        minutes = int(match.group(2))
+        seconds = int(match.group(3))
+        frac = match.group(4) or ""
+        if len(frac) == 0:
+            ms = 0.0
+        elif len(frac) == 1:
+            ms = int(frac) * 100.0
+        elif len(frac) == 2:
+            ms = int(frac) * 10.0
+        elif len(frac) == 3:
+            ms = float(int(frac))
+        else:
+            ms = float(int(frac[:3])) + float(f"0.{frac[3:]}")
+        return max(0.0, ((hours * 3600) + (minutes * 60) + seconds) * 1000.0 + ms)
+    try:
+        return max(0.0, float(text))
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _format_colorset_tag(tag_type, ass_color):
+    """Format an ASS colour tag, expanding multi-channel Dark Tags."""
+    clean = str(tag_type or "\\1c").strip()
+    if not clean.startswith("\\"):
+        clean = "\\" + clean
+    lower = clean.lower()
+    if lower == "\\c":
+        return f"\\c{ass_color}"
+    m = re.match(r"^\\([1-4]+)c$", lower)
+    if m:
+        return "".join(f"\\{d}c{ass_color}" for d in m.group(1))
+    return f"{clean}{ass_color}"
+
+
+@pyxis_node("Functions", "Colorset", ["Color 1"])
+def node_colorset(
+    context=None,
+    stops=None,
+    tag_type="\\1c",
+    input_colors=None,
+    output_slot_index=0,
+    **kwargs,
+):
+    """Global video-time colour scheduler with automatic ASS transform injection.
+
+    Evaluates a chronologically ordered list of global video-time colour stops
+    against the active object's lifetime ``[fx_start_time, fx_end_time]``:
+    - Does not inject a base colour tag before ``\\t(...)`` transforms; the
+      downstream ``Output`` node decides the colour active before any transition.
+    - When one or more transitions fall inside ``[fx_start_time, fx_end_time]``,
+      emits only the sequential ``\\t(t1,t2,...)`` transforms. Smooth
+      transitions interpolate linearly across ``[time, time + smooth]`` with
+      exact boundary clamping; zero-smoothing hard cuts emit ``\\t(t,t+1,...)``.
+    - When no transition crosses the object's lifetime: emits the static ASS
+      colour tag if the full lifetime lies under an active stop, or ``""`` if
+      the object ends before the first stop.
+    """
+    ctx = context if isinstance(context, dict) else {}
+    raw_stops = stops if isinstance(stops, list) and len(stops) > 0 else [
+        {"color": "#FFFFFF", "time": "0:00:00.000", "smooth": "0"}
+    ]
+    overrides = input_colors if isinstance(input_colors, list) else []
+
+    resolved = []
+    for idx, item in enumerate(raw_stops):
+        if not isinstance(item, dict):
+            continue
+        wire_val = overrides[idx] if idx < len(overrides) else ""
+        wire_str = str(wire_val).strip() if wire_val is not None else ""
+        raw_color = wire_str if wire_str else str(item.get("color", "#FFFFFF")).strip()
+        if not raw_color:
+            raw_color = "#FFFFFF"
+        rgb = parse_color_to_rgb(raw_color)
+        t_ms = parse_colorset_time_ms(item.get("time", "0:00:00.000"))
+        try:
+            smooth_ms = max(0.0, float(str(item.get("smooth", "0")).strip() or "0"))
+        except (ValueError, TypeError):
+            smooth_ms = 0.0
+        resolved.append((t_ms, idx, rgb, smooth_ms))
+
+    if not resolved:
+        return ""
+
+    # Stable chronological sort preserving row order on equal timestamps.
+    resolved.sort(key=lambda entry: (entry[0], entry[1]))
+
+    def _lerp_rgb(c1, c2, u):
+        u_c = max(0.0, min(1.0, float(u)))
+        return (
+            int(round(c1[0] + (c2[0] - c1[0]) * u_c)),
+            int(round(c1[1] + (c2[1] - c1[1]) * u_c)),
+            int(round(c1[2] + (c2[2] - c1[2]) * u_c)),
+        )
+
+    def _sample_color_at(t_global):
+        if t_global < resolved[0][0]:
+            return None
+        cur_rgb = None
+        for i in range(len(resolved)):
+            t_i, _, target_rgb, s_i = resolved[i]
+            if t_global < t_i:
+                break
+            if s_i > 0.0 and t_global < (t_i + s_i):
+                if cur_rgb is None:
+                    return target_rgb
+                return _lerp_rgb(cur_rgb, target_rgb, (t_global - t_i) / s_i)
+            cur_rgb = target_rgb
+        return cur_rgb
+
+    fx_st_raw = ctx.get("fx_start_time")
+    if fx_st_raw is None:
+        fx_st_raw = ctx.get("line_start_time", 0.0)
+    fx_et_raw = ctx.get("fx_end_time")
+    if fx_et_raw is None:
+        fx_et_raw = ctx.get("line_end_time", fx_st_raw)
+
+    try:
+        fx_st = float(fx_st_raw)
+    except (ValueError, TypeError):
+        fx_st = 0.0
+    try:
+        fx_et = float(fx_et_raw)
+    except (ValueError, TypeError):
+        fx_et = fx_st
+    fx_dur = max(0.0, fx_et - fx_st)
+
+    base_rgb = _sample_color_at(fx_st)
+
+    if output_slot_index == 0:
+        return rgb_to_ass_color(*base_rgb) if base_rgb is not None else ""
+
+    transforms = []
+    if fx_dur > 0.0:
+        for i in range(len(resolved)):
+            t_i, _, target_rgb, s_i = resolved[i]
+            is_hard_cut = (s_i <= 0.0)
+            w_start = t_i
+            w_end = (t_i + 1.0) if is_hard_cut else (t_i + s_i)
+
+            # Skip transitions entirely outside the object's active lifetime.
+            if is_hard_cut and w_start <= fx_st:
+                continue
+            if w_end <= fx_st or w_start >= fx_et:
+                continue
+
+            rel_t1 = max(0, int(round(w_start - fx_st)))
+            if is_hard_cut:
+                rel_t2 = rel_t1 + 1
+                end_rgb = target_rgb
+            else:
+                rel_t2 = min(int(round(fx_dur)), int(round(w_end - fx_st)))
+                if rel_t2 < rel_t1:
+                    rel_t2 = rel_t1
+                if fx_et >= w_end:
+                    end_rgb = target_rgb
+                else:
+                    sampled_end = _sample_color_at(fx_et)
+                    end_rgb = sampled_end if sampled_end is not None else target_rgb
+
+            target_ass = rgb_to_ass_color(*end_rgb)
+            target_tag = _format_colorset_tag(tag_type, target_ass)
+            transforms.append(f"\\t({rel_t1},{rel_t2},{target_tag})")
+
+    if transforms:
+        return "".join(transforms)
+
+    # Full lifetime falls inside a single colour: emit static tag only if a stop is active.
+    if base_rgb is None:
+        return ""
+    return _format_colorset_tag(tag_type, rgb_to_ass_color(*base_rgb))
+
 import random
 
 @pyxis_node("Functions", "Tag Oscillator", [

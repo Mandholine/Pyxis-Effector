@@ -942,31 +942,10 @@ def _get_static_eval_globals():
         return _STATIC_EVAL_GLOBALS
 
     import math
+    from domain.string_evaluator import SAFE_EVAL_BUILTINS
 
-    safe_builtins = {
-        "min": min,
-        "max": max,
-        "abs": abs,
-        "round": round,
-        "int": int,
-        "float": float,
-        "pow": pow,
-        "sum": sum,
-        "len": len,
-        "str": str,
-        "bool": bool,
-        "range": range,
-        "list": list,
-        "dict": dict,
-        "tuple": tuple,
-        "set": set,
-        "true": True,
-        "false": False,
-        "null": None,
-        "nil": None,
-    }
-    g = {"math": math, "__builtins__": safe_builtins}
-    for k, v in safe_builtins.items():
+    g = {"math": math, "__builtins__": SAFE_EVAL_BUILTINS}
+    for k, v in SAFE_EVAL_BUILTINS.items():
         g[k] = v
     for fn in ("sin", "cos", "tan", "sqrt", "ceil", "floor", "atan2", "degrees", "radians", "hypot", "log", "exp", "pi"):
         if hasattr(math, fn):
@@ -1141,34 +1120,10 @@ def _get_static_eval_globals():
         pass
 
     try:
-        from domain.nodes.shape_nodes import (
-            resolve_shape_value,
-            shape_circle,
-            shape_heart,
-            shape_hexagon,
-            shape_octagon,
-            shape_pentagon,
-            shape_rectangle,
-            shape_rhombus,
-            shape_rounded_corners,
-            shape_square,
-            shape_star,
-            shape_triangle,
-        )
+        from domain.nodes.shape_nodes import resolve_shape_value
 
         g.update(
             {
-                "shape_circle": lambda ctx=None: shape_circle(ctx),
-                "shape_square": lambda ctx=None: shape_square(ctx),
-                "shape_rectangle": lambda ctx=None: shape_rectangle(ctx),
-                "shape_triangle": lambda ctx=None: shape_triangle(ctx),
-                "shape_rhombus": lambda ctx=None: shape_rhombus(ctx),
-                "shape_rounded_corners": lambda ctx=None: shape_rounded_corners(ctx),
-                "shape_pentagon": lambda ctx=None: shape_pentagon(ctx),
-                "shape_hexagon": lambda ctx=None: shape_hexagon(ctx),
-                "shape_octagon": lambda ctx=None: shape_octagon(ctx),
-                "shape_star": lambda ctx=None: shape_star(ctx),
-                "shape_heart": lambda ctx=None: shape_heart(ctx),
                 "resolve_shape": lambda name, ctx=None: resolve_shape_value(name, ctx),
             }
         )
@@ -1194,6 +1149,9 @@ class AttrDict(dict):
 
     def __setattr__(self, name, value):
         self[name] = value
+
+
+_EXPR_ERROR_LOGGED: set = set()
 
 
 def _eval_num_expr(val, context=None, default=0.0):
@@ -1276,7 +1234,16 @@ def _eval_num_expr(val, context=None, default=0.0):
         eval_locals = _prepare_eval_locals(context)
         res = eval(code_obj, eval_globals, eval_locals)
         return float(res) if res is not None else float(default)
-    except Exception:
+    except Exception as exc:
+        _warn_key = (val_str, type(exc).__name__)
+        if _warn_key not in _EXPR_ERROR_LOGGED:
+            if len(_EXPR_ERROR_LOGGED) >= 256:
+                _EXPR_ERROR_LOGGED.clear()
+            _EXPR_ERROR_LOGGED.add(_warn_key)
+            print(
+                f"[Pyxis Expr Warning] Failed to evaluate '{val_str}': {type(exc).__name__}: {exc} (fallback={default})",
+                flush=True,
+            )
         return default
 
 

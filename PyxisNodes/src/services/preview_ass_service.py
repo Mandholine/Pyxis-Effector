@@ -798,7 +798,19 @@ class PreviewAssService:
                     engine.target_output_id = output_id_list
                     self._active_preview_engine = engine
 
+                    _last_prog_ts = [0.0]
+
                     def _report_preview_progress(data: Any) -> None:
+                        now_ts = time.perf_counter()
+                        is_milestone = False
+                        try:
+                            pct_chk = int(float(data.get("percent", 0))) if isinstance(data, dict) else int(float(data))
+                            is_milestone = pct_chk in (0, 90, 95, 100)
+                        except Exception:
+                            pass
+                        if not is_milestone and (now_ts - _last_prog_ts[0]) < 0.05:
+                            return
+                        _last_prog_ts[0] = now_ts
                         if isinstance(data, dict):
                             self._event_sink.emit("preview.progress", data)
                         else:

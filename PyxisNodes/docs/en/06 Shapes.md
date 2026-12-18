@@ -12,7 +12,7 @@ The **Shape** category contains nodes for generating, ingesting, manipulating, a
 ## 1. Node `Shape/Library` (Geometric Primitives)
 
 * **Canonical Category:** `Shape` (UI: *Shape / Library*)
-* **Purpose:** Emits precalculated parametric geometric primitives normalised within a base $[0, 100]$ bounding box and centred at the local Cartesian origin `(0, 0)`.
+* **Purpose:** Emits precalculated parametric geometric primitives normalised within a bounding box centred at the local Cartesian origin `(0, 0)` (range `[-50, 50]` on the major axis), ready for rotation and deformation under `\an7` or `\an5`.
 
 ![Shape/Library](img/library.png)
 
@@ -25,7 +25,7 @@ The **Shape** category contains nodes for generating, ingesting, manipulating, a
   Any of these actions opens the **Visual Vector Primitives Modal Catalogue**, allowing users to explore all 80 shapes by category or via instant text filtering.
 
 ### 1.2. Predefined Shape Catalogue (`shape`)
-The catalogue comprises 80 precalculated vector primitives normalised within a base $[0, 100]$ bounding box, classified into 10 canonical categories using standard lowercase identifiers:
+The catalogue comprises 80 precalculated vector primitives normalised and centred at `(0, 0)` within a `[-50, 50]` major-axis envelope, classified into 10 canonical categories using standard lowercase identifiers:
 * **`shapes` (9):** `circle`, `triangle`, `rectangle`, `circangle`, `pixel`, `pentagon`, `hexagon`, `octagon`, `diamond`.
 * **`hearts` (3):** `heart`, `heart2t`, `heartb`.
 * **`shines` (4):** `shine1t`, `shine2t`, `shine3t`, `shine4t`.
@@ -118,8 +118,8 @@ These parameters and configuration buttons apply across all slicing modes:
      * **Vector Path:** Absolute screen coordinates are baked directly into the ASSdraw code via offset `(+parent_x, +parent_y)`.
 5. **`[2.5] Out:` (Vector Output Mode):** Format selector for data emitted on the `Piece` port:
    * **`Shape`:** Emits raw ASSdraw code of the cut fragment (`m ... l ... b ...`).
-   * **`\clip`:** Emits the 2-point rectangular ASS clipping tag `\clip(x1,y1,x2,y2)` whenever the fragment is a single axis-aligned rectangle ($0^\circ, 90^\circ, 180^\circ, 270^\circ$), or `\clip(m ...)` for general polygonal/curved shapes.
-   * **`\iclip`:** Emits the 2-point rectangular inverted ASS clipping tag `\iclip(x1,y1,x2,y2)` when axis-aligned rectangular, or `\iclip(m ...)` for polygonal/curved shapes.
+   * **`\clip`:** Emits the 2-point rectangular ASS clipping tag `\clip(x1,y1,x2,y2)` whenever the fragment is a single axis-aligned rectangle ($0^\circ, 90^\circ, 180^\circ, 270^\circ$), or `\clip(m ...)` for general polygonal/curved shapes. In `\clip`/`\iclip` modes (both `Loops` and `Shape`), the engine automatically translates fragments into absolute screen coordinates matching `origin_align` (`\an5`) without overwriting the `\pos` of text wired to `Output.Return`.
+   * **`\iclip`:** Emits the 2-point rectangular inverted ASS clipping tag `\iclip(x1,y1,x2,y2)` when axis-aligned rectangular, or `\iclip(m ...)` for polygonal/curved shapes in absolute screen coordinates.
 6. **`[2.6] Bleed`:** Perimeter overlap between adjacent fragments. Dilates each piece to eradicate visual hairline rendering seams between touching pieces.
 7. **`[2.7] Order:` (Spatial Piece Ordering):** 9-point numpad iteration order selector:
    * **`79 (TL->BR)`:** Top-Left to Bottom-Right.
@@ -130,7 +130,7 @@ These parameters and configuration buttons apply across all slicing modes:
    * **`17 (BL->TL)`:** Vertical ascending column by column (Left to Right).
    * **`39 (BR->TR)`:** Vertical ascending column by column (Right to Left).
    * **`5 (Centre)`:** Radial expansion from original shape centroid to outer edges.
-8. **`[2.8] s_i, s_n`:** Iteration variables exposed in footer (`s_i` = active piece index $[1 \dots N]$, `s_n` = total pieces generated).
+8. **`[2.8] s_i, s_n, s_x, s_y`:** Context variables exposed during iteration (`s_i` = active piece index $[1 \dots N]$, `s_n` = total pieces generated, `s_x` and `s_y` = screen-space $X$ and $Y$ coordinates of the active piece for conditioning or overriding via expressions and tags).
 
 ---
 
@@ -389,7 +389,7 @@ Evaluates algebraic expressions in real time over each ordered pair $(x_k, y_k)$
 2. **`[2.2] Expr X` (`expr_x`):** Mathematical expression calculating the new horizontal vertex position (default: `x`).
 3. **`[2.3] Expr Y` (`expr_y`):** Mathematical expression calculating the new vertical vertex position (default: `y`).
 4. **`[2.4] Factor (t)` (`t`):** Temporal modulation factor or parametric interpolator ($0.0 \le t \le 1.0$). Smoothly blends between original geometry and calculated targets (default: `1.0`).
-5. **`[2.5] Subdivs` (`subdivs`):** Refinement factor for pre-subdividing Bézier curves and straight line spans prior to expression evaluation (default: `0`).
+5. **`[2.5] Subdivs` (`subdivs`):** Maximum spatial step length in pixels (`step = max(0.5, subdivs)`) for resampling straight line spans and Bézier curves prior to expression evaluation; `0` disables subdivision (default: `0`).
 
 ##### Exhaustive Variable Reference in `Expr X` and `Expr Y`:
 * **Absolute Cartesian Coordinates:**
@@ -442,7 +442,7 @@ Injects uniform stochastic perturbations to each vertex within an elliptical or 
 1. **`[2.1] Shape / Text` (`shape`):** Base ASSdraw path to jitter.
 2. **`[2.2] Radius X` (`radius_x`):** Maximum horizontal random dispersion radius in pixels: $\Delta x \in [-R_x, +R_x]$ (default: `5.0`).
 3. **`[2.3] Radius Y` (`radius_y`):** Maximum vertical random dispersion radius in pixels: $\Delta y \in [-R_y, +R_y]$ (default: `5.0`).
-4. **`[2.4] Subdivs` (`subdivs`):** Pre-subdivision density for Bézier curves and straight lines prior to noise evaluation (default: `2.0`).
+4. **`[2.4] Subdivs` (`subdivs`):** Maximum spatial step length in pixels (`step = max(0.5, subdivs)`) for subdividing straight edges and Bézier curves prior to noise evaluation; `0` disables subdivision (default: `2.0`).
 5. **`[2.5] Seed` (`seed`):** Integer seed for the deterministic pseudo-random generator (default: `0`).
 
 ---
@@ -461,10 +461,13 @@ $$\vec{p}_{\text{final}}(t) = \vec{p} + t \cdot (\vec{p}_{\text{calc}} - \vec{p}
 
 Where $t \in [0.0, 1.0]$. At $t = 0.0$, geometry remains unaffected; at $t = 1.0$, the calculated deformation is fully reached.
 
-#### 4.4.2. Role of the `Subdivs` Parameter (Spatial Frequency Control)
+#### 4.4.2. Role of the `Subdivs` Parameter (Pixel Subdivision Step)
 Standard font outlines and geometric primitives frequently define extended straight spans using only two endpoint vertices (e.g. the vertical stem of an "I" or the edges of a box). Evaluating sine ripples or noise without subdivision only displaces the endpoints, keeping the intermediate line rigid.
-* **$\text{Subdivs} = 0$:** Retains the original vertex count. Best for low-poly faceted deformations.
-* **$\text{Subdivs} \ge 1.0$:** Recursively subdivides each straight segment and cubic Bézier span into $2^{\text{subdivs}}$ pieces while preserving $C^1$ continuity. With higher vertex density, wave equations render as smooth continuous ripples, and `Noise` produces high-frequency organic textures.
+* **$\text{Subdivs} = 0$:** Disables resampling and retains the original vertex count. Best for low-poly faceted deformations.
+* **$\text{Subdivs} > 0$:** Acts as a **maximum step length in pixels** ($\text{step} = \max(0.5, \, \text{subdivs})$) applied via uniform resampling along each straight segment and cubic Bézier span. **Lower values produce higher vertex density** (a 100 px edge yields ~20 segments at `subdivs=5`, ~50 at `subdivs=2`, and ~100 at `subdivs=1`).
+
+> [!TIP]
+> **Performance and Closed Contours:** Avoid very small values (`subdivs <= 1`) on long text lines or frame-by-frame (*FBF*) loops, as vertex counts grow rapidly in the generated ASS drawing. Additionally, subdivision only walks explicitly declared segments (`l`, `b`); if a contour does not explicitly close back to its initial `m` vertex, libass's implicit closing edge will not receive intermediate vertices.
 
 #### 4.4.3. Cumulative Kinematics in `Group` Mode
 For a path segmented into $M$ subpieces indexed by $j \in [0, M - 1]$:
@@ -487,14 +490,14 @@ $$y' = y + \Delta y, \quad \Delta y \sim \mathcal{U}(-R_y, \, +R_y)$$
 ### 4.5. Practical Recipes and Design Patterns
 
 #### Recipe 1: Horizontal Sine Ripple / Floating Banner (`Vertices` Mode)
-Produces a transversal travelling wave across the horizontal axis with subdivision to flex letter stems:
-* **`Subdivs`:** `2`
+Produces a transversal travelling wave across the horizontal axis with 4 px resampling to flex letter stems:
+* **`Subdivs`:** `4`
 * **`Expr X`:** `x`
 * **`Expr Y`:** `y + sin(rad(x * 6 + t * 360)) * 12`
 
 #### Recipe 2: Gravitational Vortex / Polar Twist (`Vertices` Mode)
 Rotates vertices around the centroid with an angle proportional to Euclidean distance $dc$:
-* **`Subdivs`:** `1`
+* **`Subdivs`:** `5`
 * **`Expr X`:** `cx + dc * cos(rad(ac + dc * 1.5 * t))`
 * **`Expr Y`:** `cy - dc * sin(rad(ac + dc * 1.5 * t))`
 
@@ -607,7 +610,7 @@ Continuous 3-stage morph: Start ($t=0.0$) $\to$ Mid ($t=0.5$) $\to$ Target ($t=1
 1. **`[1.1] Concentric Borders`:** Node title identifier.
 2. **`[1.2] Vector Output Mode` (`out_mode`):**
    * **`Shape`:** Emits raw ASSdraw code of the ring (`m ... l ... b ...`).
-   * **`\clip` (`Clip`):** Emits ASS clipping tag `\clip(m ...)` positioned in screen coordinates.
+   * **`\clip` (`Clip`):** Emits ASS clipping tag `\clip(m ...)` (or `\clip(x1,y1,x2,y2)` on axis-aligned rectangles) automatically positioned in absolute screen coordinates matching `Output` `origin_align`.
    * **`\iclip` (`iClip`):** Emits inverted ASS clipping tag `\iclip(m ...)`.
 
 ---
@@ -760,7 +763,7 @@ The node delegates path dilation to Clipper2's bilateral offset engine:
 ## 9. Node `Shape/Union & Divide` (Topological Decomposition and Boolean Union)
 
 * **Canonical Category:** `Shape` (UI: *Shape / Union & Divide*)
-* **Purpose:** Multi-functional vector topology node powered by *Clipper2*, enabling the decomposition of complex drawings into true vector islands via polygon hierarchy analysis (*PolyTree*), separating simple sub-paths, or merging overlapping silhouetes via boolean union. To assemble vector shapes with style overrides and colour gradients in a monolithic stream, canonically use `Basics/Builder` (mode: shape).
+* **Purpose:** Multi-functional vector topology node powered by *Clipper2*, enabling the decomposition of complex drawings into true vector islands via polygon hierarchy analysis (*PolyTree*), separating simple sub-paths, or merging overlapping silhouettes via boolean union. To assemble vector shapes with style overrides and colour gradients in a monolithic stream, canonically use `Basics/Builder` (mode: shape).
 
 ![Shape/Union & Divide](img/union_&_divide.png)
 
@@ -768,10 +771,10 @@ The node delegates path dilation to Clipper2's bilateral offset engine:
 
 ### 9.2. Header and Title Bar
 1. **`[1.1] Union & Divide`:** Node identifier title.
-2. **[1.2] Mode Selector Pill (`mode`):** Switches between the 3 available modal operations:
-   * **[DIVIDE] (`Divide (PolyTree)`)s:** Exact topological dissection into closed, autonomous islands discriminating internal holes.
-   * **[UNION] (`Union (Boolean Union)`)s:** Geometric boolean union of two shapes or path lists.
-   * **[SUB-PATHS] (`Divide (Sub-paths)`):** Immediate direct separation by ASSdraw `m ...` sub-path move commands.
+2. **`[1.2] Mode Selector Pill` (`mode`):** Switches between the 3 available modal operations:
+   * **`[DIVIDE]` (`Divide (PolyTree)`):** Exact topological dissection into closed, autonomous islands discriminating internal holes.
+   * **`[UNION]` (`Union (Merge/Union)`):** Geometric boolean union of two shapes or path lists.
+   * **`[SUB-PATHS]` (`Divide (Sub-paths)`):** Direct separation by ASSdraw `m ...` sub-path move commands.
 
 ---
 
@@ -779,26 +782,35 @@ The node delegates path dilation to Clipper2's bilateral offset engine:
 
 #### 1. `[DIVIDE]` (Divide PolyTree) Mode
 Analyses the nested structure of the data path via the Clipper polygon tree (*PolyTree*). Unlike a naive break by `m` tokens, this mode correctly discriminates between outer perimeters and islands with internal holes (such as in glyphs like "O", "B", "A", "8", or dense kanji), pairing each external boundary with its inner holes as a single, closed, self-contained piece.
-* **`[2.1] Shape In`:** ASSdraw string or text to decompose into islands. Supports pre-fixed ASS tag blocks (such as `\pos(X,Yi\1c...`), which are stripped for geometric computation and reinjected cleanly onto each resulting piece.
-* **`[2.2] Rule:� (`fill_type`)s:** Polygon winding rule (`EvenOdd`, `NonZero`, `Positive`, `Negative`)s.
-* **@[2.3] Clean:` (`clean_self_intersect`):** Automatic pre-cleaning of self-intersecting edges (`Auto (1)` enabled, `Off (0)` disabled).
-* **`[2.4] Anchor` (`Pieces`):** Spatial reference anchor selector (`Pieces` recentres each piece at its local centroid, `Relative` preserves original coordinates, `Center` centres the whole compound at (0, 0), `Origin` aligns the top-left corner at (0, 0), `Parent Org` / `Org Padre`, `Pos`, `Absolute`).
-* **@[2.5] Order:X (`order`):** Spatial iteration sorting criterion (`79 (TL->BR)`, `97 (TR->BL)`, `13 (BL->TR)`, `31 (BR->TL)`, `71 (TL->BL)`, `17 (BL->TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centre)`, `-5 (Inverse)`, `cw` clockwise, `ccw` counterclockwise, `rand` stochastic, `path` native drawing order, `path_inv` reversed).
+* **`[2.1] Shape In`:** ASSdraw string or text to decompose into islands. Supports prefixed ASS tag blocks (such as `{\pos(X,Y)\1c...}`), which are stripped for geometric computation and reinjected cleanly onto each resulting piece.
+* **`[2.2] Rule:` (`fill_type`):** Polygon winding rule (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
+* **`[2.3] Clean:` (`clean_self_intersect`):** Automatic pre-cleaning of self-intersecting edges (`Auto (1)` enabled, `Off (0)` disabled).
+* **`[2.4] Anchor` (`Pieces`):** Piece anchor selector (aligned with `Shape/Slicer` and `Shape/Array`):
+  * **`Pieces` (`pieces`, default):** Recentres each individual piece at `(0, 0)` and places both `\pos` and `\org` at that piece's centre so each piece rotates and scales around itself.
+  * **`Relative` (`relative`):** Keeps each piece's relative position from the parent shape centre intact and sets `\org` at the parent centre for shared rotation.
+  * **`Relative2` (`relative2`):** Same as `Relative`, without injecting the `\org` tag.
+  * **`Parent Org` (`parent_org`):** Recentres each piece at `(0, 0)` with `\pos` at the piece's centre, while keeping `\org` at the parent origin.
+  * **`Pos` (`pos`):** Recentres each piece at `(0, 0)` with `\pos` at the piece's centre, without injecting `\org`.
+  * **`Absolute` (`absolute`):** Converts each piece's coordinates directly into absolute screen coordinates.
+* **`[2.5] Order:` (`order`):** Spatial iteration sorting criterion (`79 (TL->BR)`, `97 (TR->BL)`, `13 (BL->TR)`, `31 (BR->TL)`, `71 (TL->BL)`, `17 (BL->TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centre)`, `-5 (Inverse)`, `cw` clockwise, `ccw` counterclockwise, `rand` stochastic, `path` native drawing order, `path_inv` reversed).
 
 #### 2. `[UNION]` (Union Boolean Union) Mode
-Combines overlapping vector silhouettes into a single, unified path, merging solid areas and eliminating internal boundary seams.
+Combines overlapping vector silhouettes into a single unified monolithic path, merging solid areas and eliminating internal boundary seams.
 * **`[2.1] Shape In (A)`:** Base subject shape (`shape`).
 * **`[2.1b] Shape In (B)`:** Second shape (`shape_b`) to unite with the first.
-* **@[2.2] Rule:�(qfill_type`)s;�* Boolean winding rule (`EvenOdd`, `NonZero`).
-* **@[2.3] Clean:` (`clean_self_intersect`):** Automatic pre-cleaning of self-intersections (`Auto (1)`).
-* **`[2.4] Anchor` (`Pieces`):** Reference anchor for the unified figure.
+* **`[2.2] Rule:` (`fill_type`):** Boolean winding rule (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
+* **`[2.3] Clean:` (`clean_self_intersect`):** Automatic pre-cleaning of self-intersections (`Auto (1)`).
+* **`[2.4] Anchor` (`Center`):** Geometric anchor selector for the resulting monolithic shape (aligned with `Shape/Manipulator`):
+  * **`Center` (`center`, default):** Centres the unified shape around `(0, 0)` using its bounding box.
+  * **`Origin` (`origin`):** Aligns the top-left corner of the unified shape at `(0, 0)`.
+  * **`Relative` (`relative`):** Preserves the unified shape's original coordinates and sets `\org` at the parent centre.
+  * **`Absolute` (`absolute`):** Translates the unified shape vertices into absolute screen coordinates.
 
 #### 3. `[SUB-PATHS]` (Divide Sub-paths) Mode
-Decomposes the path directly by Ynstances of move commands `m ...` without evaluating hole topology. Perfect for open strokes, calligraphic curves, or flat multi-contour drawings.
+Decomposes the path directly by instances of move commands `m ...` without evaluating hole topology. Useful for open strokes, calligraphic curves, or flat multi-contour drawings.
 * **`[2.1] Shape In`:** ASSdraw path with multiple `m` commands.
-* **`[2.2] Anchor` (`Pieces`):** Reference anchor for each sub-path.
-* **`[2.3] Order:� (`order`):** Spatial sorting order (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
-
+* **`[2.2] Anchor` (`Pieces`):** Piece anchor selector with the same 6 modes described under `[DIVIDE]` (`Pieces`, `Relative`, `Relative2`, `Parent Org`, `Pos`, `Absolute`).
+* **`[2.3] Order:` (`order`):** Spatial sorting order (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
 ---
 
 ### 9.4. Output Ports and Footer
@@ -808,7 +820,7 @@ Decomposes the path directly by Ynstances of move commands `m ...` without evalu
 2. **[3.2] Out List`:** Emits a JSON list array containing all generated vector pieces for batch processing or chaining into downstream nodes.
 3. **[3.3] BBox Data`:** Emits a string with the global bounding box metrics (`min_x,min_y,max_x,max_y,cx,cy,width,height`).
 
-* **Node Footer (`d_i, d_n`):** Context variables accessible from the internal loop generated by `Union & Divide` (`d_i` = 1-based index of the active piece $[1 \dots N]$, `d_n` / `d_max` = total number of shapes or islands).
+* **Node Footer (`d_i, d_n, d_x, d_y`):** Context variables accessible from the internal loop generated by `Union & Divide` (`d_i` = 1-based index of the active piece $[1 \dots N]$, `d_n` / `d_max` = total number of shapes or islands, `d_x` and `d_y` = screen-space $X$ and $Y$ coordinates of the active piece).
 
 ---
 
@@ -849,13 +861,13 @@ Decomposes the path directly by Ynstances of move commands `m ...` without evalu
 11. **`[2.11] Simple:` (`strictly_simple`):** Boolean toggle button (`FALSE` / `TRUE`). Enforces strictly simple polygon topology without self-intersections or coincident vertices.
 12. **`[2.12] Rev Subj:` (`reverse_subj`):** Boolean toggle button (`FALSE` / `TRUE`). Inverts clockwise / anti-clockwise winding direction of the subject shape.
 13. **`[2.13] Rev Clip:` (`reverse_clip`):** Boolean toggle button (`FALSE` / `TRUE`). Inverts winding direction of the clipping shape.
-14. **`[2.14] Anchor:` (`anchor`):** Dropdown selector for geometric anchoring (`center`, `origin`, `relative`, `absolute`). In `relative` mode, preserves native coordinates without recentring to ink extremes.
-15. **`[2.15] Out Mode:` (`out_mode`):** Cyclic button for output format (`Shape` plain ASSdraw code, `Clip` `\clip(...)` tag, `iClip` `\iclip(...)` tag).
+14. **`[2.14] Anchor:` (`anchor`):** Dropdown selector for geometric anchoring (`relative` by default, `center`, `origin`, `absolute`). In `relative` mode, preserves native and typographic coordinates without recentring to ink extremes.
+15. **`[2.15] Out Mode:` (`out_mode`):** Cyclic button for output format (`Shape` plain ASSdraw code, `Clip` `\clip(...)` tag, `iClip` `\iclip(...)` tag). In `Clip`/`iClip` modes, automatically translates geometry to absolute screen coordinates matching `origin_align` (`\an5`) and emits bare tags without outer `{}` braces.
 
 ---
 
 ### 10.3. Output Ports (*Outputs*)
-1. **`[1.1] Shape Out`:** Emits the resulting ASSdraw vector path code or formatted `{\clip(...)}` / `{\iclip(...)}` tags.
+1. **`[1.1] Shape Out`:** Emits the resulting ASSdraw vector path code or formatted `\clip(...)` / `\iclip(...)` tags.
 2. **`[1.2] Out List`:** Emits structured list of resulting vector pieces or islands for downstream chaining or loop processing.
 3. **`[1.3] BBox Data`:** Emits dictionary containing spatial bounding box metrics (`x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `w`, `h`).
 
@@ -910,7 +922,7 @@ Decomposes the path directly by Ynstances of move commands `m ...` without evalu
 4. **`[2.8] Anchor`:** Spatial reference (`Piece`, `Relative`, `Parent Org`, `Pos`, `Absolute`). In `Formation` mode, `Relative` preserves the native typographic origin `(0, 0)` without ink-box recentring, guaranteeing 1:1 pixel-perfect alignment over text.
 5. **`[2.9] Order:`:** Spatial ordering (`79`, `97`, `13`, `31`, `71`, `17`, `5`, `cw`, `ccw`).
 6. **`[2.10] Tags`:** ASS tag string for tag fusion in `SHAPE` mode.
-7. **`[2.11] a_i, a_n`:** Footer iteration variables ($a\_i \in [1 \dots N]$).
+7. **`[2.11] a_i, a_n, a_x, a_y`:** Context iteration and position variables ($a\_i \in [1 \dots N]$, `a_x` and `a_y` = screen-space $X$ and $Y$ coordinates of the active element).
 
 ---
 
@@ -1073,10 +1085,10 @@ The node incorporates 10 dedicated geometric algorithms:
 6. **`Anchor` (`anchor`):** Spatial reference frame:
    * **`center`:** Centres compound generated geometry by its ink bounding box or canonical centre at Cartesian origin `(0, 0)`.
    * **`origin`:** Aligns top-left corner of bounding box at `(0, 0)`.
-   * **`relative`:** Preserves original relative coordinates intact relative to `(0, 0)`. Essential for overlays on `\an5` typographic text or pre-centred shapes, ensuring exact 1:1 alignment without font descent or bearing offsets.
-   * **`absolute`:** Positions geometry directly at screen coordinates `(fx.pos_x, fx.pos_y)`.
-7. **`Tags` (`tags`):** ASS tags or color attributes to interleave in emitted vector code.
-8. **`Out Mode` (`out_mode`):** Emitted format (`Shape`, `\clip`, `\iclip`).
+   * **`relative` / `relative2`:** Preserves relative coordinates around `(0, 0)` (`relative` binds `\org` to the parent origin; `relative2` omits `\org`). In `Loops` mode with `out_mode: Shape`, coherent piece-by-piece reconstruction under `\an5` is achieved with `pieces`, `pos`, or `parent_org` (each piece is centred at `(0, 0)` and its offset is placed in `\pos`).
+   * **`absolute`:** Centres geometry by its canonical centre and translates it once to absolute screen coordinates resolved from the `Output` alignment crosshair (`origin_align`, e.g. `\an5`).
+7. **`Tags` (`tags`):** ASS tags or colour attributes to interleave in emitted vector code.
+8. **`Out Mode` (`out_mode`):** Emitted format (`Shape`, `\clip`, `\iclip`). In `\clip` / `\iclip` modes (both `Shape` and `Loops`), the engine automatically translates the centred geometry into absolute screen coordinates matching the active unit's resolved origin (`origin_align` / `\an5`) without overwriting the `\pos` of text wired to `Output.Return`, emitting bare `\clip(...)` / `\iclip(...)` tags without outer `{}` braces for direct concatenation into `Tags`.
 9. **`Loop Mode` (`loop_mode`):** Toggles between monolithic unified drawing (`Shape`) and piece-by-piece iteration (`Loops`, exposing footer variables `m_i` and `m_n`).
 10. **`Order` (`order`):** Procedural calculation, appearance progression under temporal factor `t`, and loop sequence for multi-piece geometries. Dynamically adapts according to the active mode:
     * **`concentric_squares` / `concentric_rings`:** Concentric `["normal", "invert", "odd_even", "rand"]`.

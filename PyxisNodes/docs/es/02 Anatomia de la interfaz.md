@@ -41,7 +41,7 @@ Ubicada de forma fija en el margen superior de la ventana:
 ```
 
 1. **Identificador de Versión:**
-   * Nombre del motor y distintivo de versión activa (`v1.1.4`).
+   * Nombre del motor y distintivo de versión activa.
 
 2. **Guardar (`Save` / `Ctrl+S`):**
    * Guarda los cambios directamente sobre la plantilla o archivo actualmente abierto.
@@ -135,7 +135,7 @@ Estructura estándar de las cajas de nodos en el lienzo:
 
 ## 5. Clasificación de Nodos por Categoría y Código de Color
 
-Pyxis organiza sus 67 nodos en 8 categorías funcionales identificables mediante colores temáticos:
+Pyxis organiza sus nodos en 8 categorías funcionales identificables mediante colores temáticos:
 
 | Categoría Canónica | Nombre en UI | Rol Funcional | Ejemplos de Nodos | Color Distintivo |
 | :--- | :--- | :--- | :--- | :--- |

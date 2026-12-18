@@ -138,24 +138,27 @@ class FontVectorEngine:
 
     @classmethod
     def _get_freetype_face(cls, font_path: str, font_size: float):
-        """Returns a cached FreeType Face configured for the target 26.6 character size."""
+        """Returns a cached FreeType Face configured for ASS cell-height 26.6 size."""
         import freetype
+        from infrastructure.font_engine import read_sfnt_ass_scale
 
-        target_sz = int(round(float(font_size) * 64.0))
         entry = cls._ft_face_cache.get(font_path)
         if entry is not None:
-            face, last_sz = entry
+            face, ass_scale, last_sz = entry
+            target_sz = int(round(float(font_size) * ass_scale * 64.0))
             cls._ft_face_cache.move_to_end(font_path)
             if last_sz != target_sz:
                 face.set_char_size(target_sz)
-                cls._ft_face_cache[font_path] = (face, target_sz)
+                cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
             return face
 
         face = freetype.Face(font_path)
+        ass_scale = read_sfnt_ass_scale(font_path)
+        target_sz = int(round(float(font_size) * ass_scale * 64.0))
         face.set_char_size(target_sz)
         while len(cls._ft_face_cache) >= cls.MAX_FT_FACE_CACHE:
             cls._ft_face_cache.popitem(last=False)
-        cls._ft_face_cache[font_path] = (face, target_sz)
+        cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
         return face
 
     @classmethod
@@ -612,17 +615,10 @@ to the ASS renderer to prevent compounding scale distortion).
 
         gdi32.SetBkMode(hdc, 1)
 
-        calib = 1.0
-        try:
-            from infrastructure.font_engine import FontEngine
-            calib = FontEngine.get_font_calibration_ratio(font_name, font_size)
-        except Exception:
-            pass
-
         FW_BOLD = 700
         FW_NORMAL = 400
         weight = FW_BOLD if bold else FW_NORMAL
-        height = abs(int(float(font_size) * 64))
+        height = abs(int(round(float(font_size) * 64.0)))
 
         hfont = gdi32.CreateFontW(
             height, 0, 0, 0, weight, 1 if italic else 0, 0, 0,
@@ -700,26 +696,24 @@ to the ASS renderer to prevent compounding scale distortion).
                 pass
 
         if not used_shaped_glyphs:
-            if len(text_w) > 1:
+            if len(text_w) > 1 and abs(spacing) >= 1e-4:
                 dx_list = []
-                total_adv = 0.0
+                cum_adv = 0.0
+                prev_int = 0
                 for idx, c in enumerate(text_w):
                     gdi32.GetTextExtentPoint32W(hdc, c, 1, ctypes.byref(sz_c))
                     adv_64 = float(sz_c.cx)
-                    if idx < len(text_w) - 1:
-                        sp_term = (sp_subpixel / calib) if calib > 0 else sp_subpixel
-                        adv_with_sp = adv_64 + sp_term
-                    else:
-                        adv_with_sp = adv_64
-                    adv_int = int(round(adv_with_sp))
-                    dx_list.append(adv_int)
-                    total_adv += adv_with_sp
+                    adv_with_sp = (adv_64 + sp_subpixel) if idx < len(text_w) - 1 else adv_64
+                    cum_adv += adv_with_sp
+                    next_int = int(round(cum_adv))
+                    dx_list.append(next_int - prev_int)
+                    prev_int = next_int
                 dx_array = (ctypes.c_int * len(text_w))(*dx_list)
-                total_cx = total_adv
+                total_cx = cum_adv
             else:
-                sz_single = SIZE()
-                gdi32.GetTextExtentPoint32W(hdc, text_w, len(text_w), ctypes.byref(sz_single))
-                total_cx = float(sz_single.cx)
+                sz_full = SIZE()
+                gdi32.GetTextExtentPoint32W(hdc, text_w, len(text_w), ctypes.byref(sz_full))
+                total_cx = float(sz_full.cx)
 
             gdi32.BeginPath(hdc)
             gdi32.ExtTextOutW(hdc, 0, 0, 0, None, text_w, len(text_w), dx_array)
@@ -729,8 +723,8 @@ to the ASS renderer to prevent compounding scale distortion).
         gdi32.GetTextExtentPoint32W(hdc, text_w, len(text_w), ctypes.byref(sz))
 
         num_points = gdi32.GetPath(hdc, None, None, 0)
-        scale_factor_x = (1.0 / 64.0) * float(scale) * (float(scale_x) / 100.0) * calib * float(video_x_correct_factor)
-        scale_factor_y = (1.0 / 64.0) * float(scale) * (float(scale_y) / 100.0) * calib
+        scale_factor_x = (1.0 / 64.0) * float(scale) * (float(scale_x) / 100.0) * float(video_x_correct_factor)
+        scale_factor_y = (1.0 / 64.0) * float(scale) * (float(scale_y) / 100.0)
 
         adv_w = round(total_cx * scale_factor_x, 3)
         cell_h = round(tm.tmHeight * scale_factor_y, 3)
@@ -950,7 +944,7 @@ to the ASS renderer to prevent compounding scale distortion).
 
             for idx, ch in enumerate(text_w):
                 try:
-                    face.load_char(ch, freetype.FT_LOAD_NO_BITMAP | freetype.FT_LOAD_DEFAULT)
+                    face.load_char(ch, freetype.FT_LOAD_NO_BITMAP | freetype.FT_LOAD_NO_HINTING)
                 except Exception:
                     continue
 

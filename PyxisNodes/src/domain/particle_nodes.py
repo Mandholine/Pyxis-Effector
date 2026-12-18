@@ -501,11 +501,8 @@ def particle_text_node(context, shape="", particle_shape="", density=10.0, redra
         context['tp_loop_count'] = total_pts
         context['maxloop'] = total_pts
 
-    parent_x = float(getattr(unit, 'center', getattr(unit, 'x', getattr(line, 'center', getattr(line, 'x', 0))))) if (unit or line) else 0.0
-    parent_y = float(getattr(unit, 'middle', getattr(unit, 'y', getattr(line, 'middle', getattr(line, 'y', 0))))) if (unit or line) else 0.0
-    if isinstance(context, dict) and context.get('pos_overridden'):
-        parent_x = float(context.get('pos_x', parent_x))
-        parent_y = float(context.get('pos_y', parent_y))
+    from domain.nodes.shape_nodes import resolve_unit_origin
+    parent_x, parent_y = resolve_unit_origin(context)
 
     tp_val = int(context.get('tp_i', context.get('p_i', context.get('text_p_i', context.get('fx_i', context.get('i', context.get('j', 1))))))) if isinstance(context, dict) else 1
     idx = max(0, min(tp_val - 1, total_pts - 1))
@@ -601,11 +598,8 @@ def particle_image_node(context, image_path="", particle_shape="", frame="1", st
     unit = context.get('active_unit') if isinstance(context, dict) else (context.get('syl') if isinstance(context, dict) else None)
     line = context.get('active_line') if isinstance(context, dict) else (context.get('line') if isinstance(context, dict) else None)
 
-    parent_x = float(getattr(unit, 'center', getattr(unit, 'x', getattr(line, 'center', getattr(line, 'x', 0))))) if (unit or line) else 0.0
-    parent_y = float(getattr(unit, 'middle', getattr(unit, 'y', getattr(line, 'middle', getattr(line, 'y', 0))))) if (unit or line) else 0.0
-    if isinstance(context, dict) and context.get('pos_overridden'):
-        parent_x = float(context.get('pos_x', parent_x))
-        parent_y = float(context.get('pos_y', parent_y))
+    from domain.nodes.shape_nodes import resolve_unit_origin
+    parent_x, parent_y = resolve_unit_origin(context)
 
     path_str = str(image_path or "").strip()
     st = max(1, int(_eval_num_expr(step, context, 2.0)))

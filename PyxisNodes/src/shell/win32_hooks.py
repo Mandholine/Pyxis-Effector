@@ -113,9 +113,13 @@ def apply_pyxis_window_icon(hwnd: Optional[int] = None, script_dir: Optional[str
             h_icon_small = user32.LoadImageW(None, ico_path, image_icon, sm_cx, sm_cy, lr_loadfromfile)
 
             if h_icon_big:
-                user32.SendMessageW(hwnd, wm_seticon, icon_big, h_icon_big)
+                prev_big = user32.SendMessageW(hwnd, wm_seticon, icon_big, h_icon_big)
+                if prev_big and prev_big != h_icon_big:
+                    user32.DestroyIcon(prev_big)
             if h_icon_small:
-                user32.SendMessageW(hwnd, wm_seticon, icon_small, h_icon_small)
+                prev_small = user32.SendMessageW(hwnd, wm_seticon, icon_small, h_icon_small)
+                if prev_small and prev_small != h_icon_small:
+                    user32.DestroyIcon(prev_small)
             return True
     except Exception as e:
         print(f"[Pyxis Apply Icon Error] {e}", flush=True)

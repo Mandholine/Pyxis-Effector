@@ -54,12 +54,18 @@ def eval_get_var(self, node_id, node, props, context, output_slot_index=0):
 
 
 def eval_define_vars(self, node_id, node, props, context, output_slot_index=0):
-    """Evaluate ``Variables/Define Vars`` variable injection into active context."""
+    """Evaluate ``Variables/Define Vars`` variable injection and typed pass-through."""
     input_val = self.get_input_value(node, 0, context)
     vars_str = str(_get_prop_value(props, "variables", "")).strip()
     if vars_str:
-        self._apply_set_vars_to_context(vars_str, context, context.get("active_unit"))
-    return str(input_val) if input_val is not None else ""
+        if isinstance(context, dict):
+            active_vars = list(context.get("_active_set_vars", []))
+            entry = (node_id, vars_str)
+            if entry not in active_vars:
+                active_vars.append(entry)
+                context["_active_set_vars"] = active_vars
+        self._apply_set_vars_to_context(vars_str, context, context.get("active_unit"), node_id=node_id)
+    return input_val if input_val is not None else ""
 
 
 def eval_memory(self, node_id, node, props, context, output_slot_index=0):

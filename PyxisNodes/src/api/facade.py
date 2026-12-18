@@ -918,9 +918,9 @@ class PyxisAPI:
             payload,
             temp_ass=getattr(self, "temp_ass", None),
             result_file=getattr(self, "result_file", None),
+            session_service=session_svc,
+            on_engine_active=_on_engine,
             cached_parsed=getattr(self, "_cached_aegisub_parsed", None),
-            on_release_lock=self.release_lock,
-            on_engine_created=_on_engine,
         )
         self.lock_file = session_svc.lock_file
         return res

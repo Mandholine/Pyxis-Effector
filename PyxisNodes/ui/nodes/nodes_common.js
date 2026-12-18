@@ -1357,15 +1357,12 @@
             }
         }
 
-        function getSafeLocalPos(node, raw_pos) {
-            if (!raw_pos) return [0, 0];
-            let lx = raw_pos[0];
-            let ly = raw_pos[1];
-            if (node && node.pos && (lx > node.pos[0] + (node.size ? node.size[0] : 0) || ly > node.pos[1] + (node.size ? node.size[1] : 0))) {
-                lx = lx - node.pos[0];
-                ly = ly - node.pos[1];
+        function getSafeLocalPos(node, raw_pos, e) {
+            if (e && typeof e.canvasX === "number" && typeof e.canvasY === "number" && node && node.pos) {
+                return [e.canvasX - node.pos[0], e.canvasY - node.pos[1]];
             }
-            return [lx, ly];
+            if (!raw_pos) return [0, 0];
+            return [raw_pos[0], raw_pos[1]];
         }
 
         function getImgNodePreviewLayout(node) {
@@ -1491,13 +1488,566 @@
             }
 
             const isAnimNode = Boolean(node && (node.type === "Functions/Animation" || node.title === "Animation"));
-            if (target === "view_btn" || target === "refresh_btn" || target === "prev_frame" || target === "next_frame" || target === "scrub_track" || (target === "card" && !isAnimNode)) {
+            if (
+                target === "view_btn" ||
+                target === "view_overlay" ||
+                target === "view_image" ||
+                target === "view_vector" ||
+                target === "view_particles" ||
+                target === "play_btn" ||
+                target === "open_btn" ||
+                target === "refresh_btn" ||
+                target === "reset_zoom_btn" ||
+                target === "prev_frame" ||
+                target === "next_frame" ||
+                target === "scrub_track" ||
+                (target === "card" && !isAnimNode)
+            ) {
                 cElem.style.cursor = "pointer";
             } else {
                 if (cElem.style.cursor === "pointer" || cElem.style.cursor === "grabbing") {
                     cElem.style.cursor = "default";
                 }
             }
+        }
+
+        function ensureImgPreviewTooltipOverlay() {
+            const cObj = (window.LGraphCanvas && window.LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
+            if (!cObj || cObj._pyxisImgTooltipOverlayHooked) return;
+            cObj._pyxisImgTooltipOverlayHooked = true;
+            const prevCanvasDrawFg = cObj.onDrawForeground;
+            cObj.onDrawForeground = function(ctx, visibleRect) {
+                if (prevCanvasDrawFg) prevCanvasDrawFg.call(this, ctx, visibleRect);
+                const g = this.graph;
+                if (!g || !Array.isArray(g._nodes)) return;
+                for (let i = 0; i < g._nodes.length; i++) {
+                    const n = g._nodes[i];
+                    if (!n || !n._activeImgTip || (n.flags && n.flags.collapsed)) continue;
+                    const tip = n._activeImgTip;
+                    ctx.save();
+                    ctx.font = "600 9.5px sans-serif";
+                    const tw = ctx.measureText(tip.text).width;
+                    const pillW = Math.ceil(tw + 14);
+                    const pillH = 18;
+                    const minX = n.pos[0] + 6;
+                    const maxX = n.pos[0] + tip.nodeW - pillW - 6;
+                    const pillX = Math.max(minX, Math.min(maxX, Math.round(n.pos[0] + tip.ax - pillW / 2)));
+                    const pillY = Math.round(n.pos[1] + tip.ay - pillH / 2);
+                    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+                    ctx.shadowBlur = 8;
+                    ctx.shadowOffsetY = 2;
+                    ctx.fillStyle = "rgba(9, 13, 22, 0.97)";
+                    ctx.strokeStyle = "rgba(139, 92, 246, 0.65)";
+                    ctx.lineWidth = 1.0;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+                    else ctx.rect(pillX, pillY, pillW, pillH);
+                    ctx.fill();
+                    ctx.shadowColor = "transparent";
+                    ctx.stroke();
+                    ctx.fillStyle = "#f1f5f9";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(tip.text, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+                    ctx.restore();
+                }
+            };
+        }
+
+        function clearImgPreviewTooltipDelay(node) {
+            if (!node) return;
+            if (node._hoverTipTimer) {
+                clearTimeout(node._hoverTipTimer);
+                node._hoverTipTimer = null;
+            }
+            node._tooltipReadyTarget = null;
+            node._activeImgTip = null;
+        }
+
+        function scheduleImgPreviewTooltip(node, target, delayMs = 1000) {
+            clearImgPreviewTooltipDelay(node);
+            if (!node || !target || target === "card" || target === "scrub_track") return;
+            node._hoverTipTimer = setTimeout(() => {
+                node._hoverTipTimer = null;
+                if (node._hoverTarget === target) {
+                    node._tooltipReadyTarget = target;
+                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
+                }
+            }, delayMs);
+        }
+
+        function bindImgPreviewReleaseCleanup(node) {
+            if (!node || node._boundReleaseCleanup) return;
+            const onRelease = () => {
+                node._boundReleaseCleanup = false;
+                window.removeEventListener("pointerup", onRelease, true);
+                window.removeEventListener("mouseup", onRelease, true);
+                window.removeEventListener("blur", onRelease);
+                if (node._pressedTarget) {
+                    node._pressedTarget = null;
+                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
+                }
+            };
+            node._boundReleaseCleanup = true;
+            window.addEventListener("pointerup", onRelease, true);
+            window.addEventListener("mouseup", onRelease, true);
+            window.addEventListener("blur", onRelease);
+        }
+
+        function getUnifiedPreviewCardLayout(node, options) {
+            const opts = options || {};
+            const barMode = opts.mode || "segmented";
+            const thirdSegId = opts.thirdSegId || "view_vector";
+            const base = getImgNodePreviewLayout(node);
+            const hasTopBar = Boolean(node._totalFrames && node._totalFrames > 1);
+            const topBarH = 24;
+            const barH = 26;
+            const minCardY = hasTopBar ? (topBarH + 12) : 12;
+            const maxCardBottom = base.nodeH - (barH + 28);
+
+            const availW = Math.max(176, base.cardW);
+            const availH = Math.max(80, maxCardBottom - minCardY);
+            const cardSize = Math.floor(Math.min(availW, availH));
+            const cardW = cardSize;
+            const cardH = cardSize;
+            const cardX = Math.floor(base.cardCenterX - cardW / 2);
+            const cardY = Math.max(minCardY, Math.floor(minCardY + (maxCardBottom - minCardY - cardH) / 2));
+
+            const barY = cardY + cardH + 8;
+            const barTotalW = Math.max(178, Math.min(260, cardW));
+            const barStartX = Math.floor(base.cardCenterX - barTotalW / 2);
+            const actionBtnW = 26;
+            const actionGap = 4;
+            const dividerGap = 8;
+            const refreshW = actionBtnW;
+            const refreshX = barStartX + barTotalW - refreshW;
+
+            let openX = 0, openW = 0, dividerX = 0, segGroupX = barStartX, segGroupW = 0, segW = 0;
+            let playX = barStartX, playW = 0;
+            if (barMode === "segmented") {
+                openW = actionBtnW;
+                openX = refreshX - actionGap - openW;
+                dividerX = openX - Math.floor(dividerGap / 2);
+                segGroupX = barStartX;
+                segGroupW = Math.max(96, openX - dividerGap - segGroupX);
+                segW = segGroupW / 3;
+            } else {
+                dividerX = refreshX - Math.floor(dividerGap / 2);
+                playX = barStartX;
+                playW = Math.max(96, refreshX - dividerGap - playX);
+            }
+
+            const stepBtnW = 24;
+            const topBarY = cardY - topBarH - 6;
+            const trackX = cardX + stepBtnW + 5;
+            const trackW = Math.max(40, cardW - 2 * stepBtnW - 10);
+
+            const cardZoom = (typeof node._cardZoom === "number" && !isNaN(node._cardZoom) && node._cardZoom > 0) ? node._cardZoom : 1.0;
+            const cardPanX = (typeof node._cardPanX === "number" && !isNaN(node._cardPanX)) ? node._cardPanX : 0;
+            const cardPanY = (typeof node._cardPanY === "number" && !isNaN(node._cardPanY)) ? node._cardPanY : 0;
+            const hasZoomReset = (cardZoom > 1.01 || Math.abs(cardPanX) > 1 || Math.abs(cardPanY) > 1);
+            const resetZoomSize = 24;
+            const resetZoomX = cardX + cardW - resetZoomSize - 6;
+            const resetZoomY = cardY + 6;
+
+            return {
+                barMode, thirdSegId,
+                nodeW: base.nodeW,
+                nodeH: base.nodeH,
+                cardX, cardY, cardW, cardH,
+                cardCenterX: cardX + cardW / 2,
+                cardCenterY: cardY + cardH / 2,
+                barY, barH, btnH: barH,
+                barStartX, barTotalW,
+                segGroupX, segGroupW, segW,
+                playX, playW,
+                dividerX,
+                openX, openW,
+                refreshX, refreshW,
+                btnX: barMode === "segmented" ? segGroupX : playX,
+                btnW: barMode === "segmented" ? segGroupW : playW,
+                hasTopBar, topBarY, topBarH, stepBtnW, trackX, trackW,
+                hasZoomReset, resetZoomX, resetZoomY, resetZoomSize
+            };
+        }
+
+        function hitTestUnifiedPreviewCard(layout, lx, ly) {
+            if (!layout) return null;
+            const pad = 4;
+
+            if (layout.hasTopBar) {
+                if (ly >= layout.topBarY - pad && ly <= layout.topBarY + layout.topBarH + pad) {
+                    if (lx >= layout.cardX - pad && lx <= layout.cardX + layout.stepBtnW + 2) {
+                        return "prev_frame";
+                    }
+                    if (lx >= layout.cardX + layout.cardW - layout.stepBtnW - 2 && lx <= layout.cardX + layout.cardW + pad) {
+                        return "next_frame";
+                    }
+                    if (lx >= layout.trackX - 2 && lx <= layout.trackX + layout.trackW + 2) {
+                        return "scrub_track";
+                    }
+                }
+            }
+
+            if (ly >= layout.barY - pad && ly <= layout.barY + layout.barH + pad) {
+                if (layout.barMode === "segmented") {
+                    if (lx >= layout.segGroupX - 2 && lx < layout.segGroupX + layout.segGroupW + 2) {
+                        const relX = lx - layout.segGroupX;
+                        if (relX < layout.segW) return "view_overlay";
+                        if (relX < layout.segW * 2) return "view_image";
+                        return layout.thirdSegId;
+                    }
+                    if (lx >= layout.openX - 2 && lx <= layout.openX + layout.openW + 2) {
+                        return "open_btn";
+                    }
+                } else {
+                    if (lx >= layout.playX - 2 && lx <= layout.playX + layout.playW + 2) {
+                        return "play_btn";
+                    }
+                }
+                if (lx >= layout.refreshX - 2 && lx <= layout.refreshX + layout.refreshW + pad) {
+                    return "refresh_btn";
+                }
+            }
+
+            if (layout.hasZoomReset) {
+                if (
+                    lx >= layout.resetZoomX - 2 &&
+                    lx <= layout.resetZoomX + layout.resetZoomSize + 2 &&
+                    ly >= layout.resetZoomY - 2 &&
+                    ly <= layout.resetZoomY + layout.resetZoomSize + 2
+                ) {
+                    return "reset_zoom_btn";
+                }
+            }
+
+            if (lx >= layout.cardX && lx <= layout.cardX + layout.cardW && ly >= layout.cardY && ly <= layout.cardY + layout.cardH) {
+                return "card";
+            }
+
+            return null;
+        }
+
+        function _drawPreviewRoundedRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+            else ctx.rect(x, y, w, h);
+        }
+
+        function drawUnifiedPreviewTopScrubber(ctx, node, layout) {
+            if (!layout || !layout.hasTopBar) return;
+            ctx.save();
+            const { cardX, cardW, topBarY, topBarH, stepBtnW, trackX, trackW } = layout;
+            const curF = node._currentFrame || 1;
+            const totF = node._totalFrames || 1;
+
+            const drawStepBtn = (x, isNext, isHover, isPressed) => {
+                const yOff = isPressed ? 1 : 0;
+                ctx.fillStyle = isPressed
+                    ? "rgba(109, 40, 217, 0.85)"
+                    : (isHover ? "rgba(139, 92, 246, 0.28)" : "rgba(15, 20, 32, 0.94)");
+                ctx.strokeStyle = totF > 1
+                    ? (isPressed ? "#ddd6fe" : (isHover ? "#c4b5fd" : "rgba(148, 163, 184, 0.32)"))
+                    : "rgba(71, 85, 105, 0.45)";
+                ctx.lineWidth = isHover ? 1.3 : 1.0;
+                _drawPreviewRoundedRect(ctx, x, topBarY + yOff, stepBtnW, topBarH, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                const cx = x + stepBtnW / 2;
+                const cy = topBarY + topBarH / 2 + yOff;
+                ctx.strokeStyle = totF > 1 ? (isHover || isPressed ? "#ffffff" : "#cbd5e1") : "#475569";
+                ctx.lineWidth = 1.75;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                if (isNext) {
+                    ctx.moveTo(cx - 2.5, cy - 4);
+                    ctx.lineTo(cx + 2.5, cy);
+                    ctx.lineTo(cx - 2.5, cy + 4);
+                } else {
+                    ctx.moveTo(cx + 2.5, cy - 4);
+                    ctx.lineTo(cx - 2.5, cy);
+                    ctx.lineTo(cx + 2.5, cy + 4);
+                }
+                ctx.stroke();
+            };
+
+            drawStepBtn(cardX, false, node._hoverTarget === "prev_frame", node._pressedTarget === "prev_frame");
+            drawStepBtn(cardX + cardW - stepBtnW, true, node._hoverTarget === "next_frame", node._pressedTarget === "next_frame");
+
+            const isTrackHover = node._hoverTarget === "scrub_track";
+            const isTrackPressed = node._pressedTarget === "scrub_track";
+            ctx.fillStyle = "rgba(15, 20, 32, 0.94)";
+            ctx.strokeStyle = (isTrackHover || isTrackPressed) ? "#c4b5fd" : "rgba(148, 163, 184, 0.3)";
+            ctx.lineWidth = (isTrackHover || isTrackPressed) ? 1.3 : 1.0;
+            _drawPreviewRoundedRect(ctx, trackX, topBarY, trackW, topBarH, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            const fillRatio = (curF - 1) / Math.max(1, totF - 1);
+            const innerPad = 3;
+            const innerW = Math.max(4, trackW - innerPad * 2);
+            const fillW = Math.max(6, fillRatio * innerW);
+            ctx.fillStyle = (isTrackHover || isTrackPressed) ? "rgba(139, 92, 246, 0.45)" : "rgba(139, 92, 246, 0.3)";
+            _drawPreviewRoundedRect(ctx, trackX + innerPad, topBarY + innerPad, fillW, topBarH - innerPad * 2, 4);
+            ctx.fill();
+
+            const knobX = trackX + innerPad + fillRatio * Math.max(0, innerW - 6) + 3;
+            const knobR = (isTrackHover || isTrackPressed) ? 4.5 : 3.5;
+            ctx.fillStyle = (isTrackHover || isTrackPressed) ? "#6ee7b7" : "#34d399";
+            ctx.beginPath();
+            ctx.arc(knobX, topBarY + topBarH / 2, knobR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.font = "bold 10px monospace";
+            ctx.fillStyle = "#f1f5f9";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const frameLabel = trackW >= 95 ? ("Frame " + curF + " / " + totF) : (curF + "/" + totF);
+            ctx.fillText(frameLabel, trackX + trackW / 2, topBarY + topBarH / 2 + 0.5);
+            ctx.restore();
+        }
+
+        function drawUnifiedPreviewBottomBar(ctx, node, layout, config) {
+            const cfg = config || {};
+            const isTracing = Boolean(node._isTracing);
+            const { barY, barH, dividerX, refreshX, refreshW } = layout;
+
+            ctx.save();
+            if (layout.barMode === "segmented") {
+                const { segGroupX, segGroupW, segW, openX, openW } = layout;
+                const activeMode = cfg.activeMode || "Overlay";
+                const segments = cfg.segments || [];
+
+                ctx.fillStyle = "rgba(15, 20, 32, 0.94)";
+                ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+                ctx.lineWidth = 1.0;
+                _drawPreviewRoundedRect(ctx, segGroupX, barY, segGroupW, barH, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                const isCompactSeg = segW < 42;
+                ctx.font = isCompactSeg ? "bold 9px sans-serif" : "600 9.5px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+
+                segments.forEach((seg, idx) => {
+                    const sx = segGroupX + idx * segW;
+                    const isActive = activeMode === seg.mode;
+                    const isHover = node._hoverTarget === seg.id;
+                    const isPressed = node._pressedTarget === seg.id;
+                    const yOff = isPressed ? 1 : 0;
+
+                    if (isActive || isHover || isPressed) {
+                        const inset = 2;
+                        ctx.fillStyle = isActive
+                            ? (isPressed ? "#6d28d9" : "#7c3aed")
+                            : (isPressed ? "rgba(139, 92, 246, 0.38)" : "rgba(139, 92, 246, 0.2)");
+                        _drawPreviewRoundedRect(ctx, sx + inset, barY + inset + yOff, segW - inset * 2, barH - inset * 2, 4);
+                        ctx.fill();
+                        if (isActive) {
+                            ctx.strokeStyle = "rgba(221, 214, 254, 0.45)";
+                            ctx.lineWidth = 1.0;
+                            ctx.stroke();
+                        }
+                    }
+
+                    if (idx > 0 && !isActive && activeMode !== segments[idx - 1].mode) {
+                        ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+                        ctx.lineWidth = 1.0;
+                        ctx.beginPath();
+                        ctx.moveTo(sx, barY + 5);
+                        ctx.lineTo(sx, barY + barH - 5);
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = isActive ? "#ffffff" : (isHover ? "#f1f5f9" : "#94a3b8");
+                    ctx.fillText(isCompactSeg ? seg.shortLabel : seg.label, sx + segW / 2, barY + barH / 2 + 0.5 + yOff);
+                });
+
+                ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.moveTo(dividerX, barY + 4);
+                ctx.lineTo(dividerX, barY + barH - 4);
+                ctx.stroke();
+
+                const isOpenHover = node._hoverTarget === "open_btn";
+                const isOpenPressed = node._pressedTarget === "open_btn";
+                const openYOff = isOpenPressed ? 1 : 0;
+                ctx.fillStyle = isOpenPressed
+                    ? "rgba(16, 185, 129, 0.35)"
+                    : (isOpenHover ? "rgba(52, 211, 153, 0.2)" : "rgba(15, 20, 32, 0.94)");
+                ctx.strokeStyle = isOpenPressed
+                    ? "#6ee7b7"
+                    : (isOpenHover ? "#34d399" : "rgba(148, 163, 184, 0.3)");
+                ctx.lineWidth = isOpenHover ? 1.3 : 1.0;
+                _drawPreviewRoundedRect(ctx, openX, barY + openYOff, openW, barH, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(openX + openW / 2, barY + barH / 2 + openYOff);
+                ctx.strokeStyle = (isOpenHover || isOpenPressed) ? "#ffffff" : "#cbd5e1";
+                ctx.lineWidth = 1.4;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(-5.5, -3.5);
+                ctx.lineTo(-1.5, -3.5);
+                ctx.lineTo(0, -1.8);
+                ctx.lineTo(5.5, -1.8);
+                ctx.lineTo(5.5, 4.2);
+                ctx.lineTo(-5.5, 4.2);
+                ctx.closePath();
+                ctx.stroke();
+                ctx.restore();
+            } else {
+                const { playX, playW } = layout;
+                const isPlaying = Boolean(cfg.isPlaying);
+                const isPlayHover = node._hoverTarget === "play_btn";
+                const isPlayPressed = node._pressedTarget === "play_btn";
+                const playYOff = isPlayPressed ? 1 : 0;
+
+                ctx.fillStyle = isPlayPressed
+                    ? (isPlaying ? "rgba(5, 150, 105, 0.85)" : "rgba(109, 40, 217, 0.85)")
+                    : (isPlaying
+                        ? (isPlayHover ? "rgba(16, 185, 129, 0.34)" : "rgba(16, 185, 129, 0.22)")
+                        : (isPlayHover ? "rgba(139, 92, 246, 0.28)" : "rgba(15, 20, 32, 0.94)"));
+                ctx.strokeStyle = isPlaying
+                    ? (isPlayHover ? "#6ee7b7" : "#34d399")
+                    : (isPlayPressed ? "#ddd6fe" : (isPlayHover ? "#c4b5fd" : "rgba(148, 163, 184, 0.32)"));
+                ctx.lineWidth = (isPlayHover || isPlaying) ? 1.3 : 1.0;
+                _drawPreviewRoundedRect(ctx, playX, barY + playYOff, playW, barH, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                const labelText = cfg.playLabel || (isPlaying ? "Pause" : "Play");
+                ctx.font = "600 10px sans-serif";
+                const labelW = ctx.measureText(labelText).width;
+                const iconW = 9;
+                const gap = 6;
+                const contentStartX = playX + (playW - (iconW + gap + labelW)) / 2;
+                const cy = barY + barH / 2 + playYOff;
+                const fgColor = isPlaying ? "#6ee7b7" : ((isPlayHover || isPlayPressed) ? "#ffffff" : "#e2e8f0");
+
+                ctx.fillStyle = fgColor;
+                if (isPlaying) {
+                    _drawPreviewRoundedRect(ctx, contentStartX + 1, cy - 4.5, 2.5, 9, 1);
+                    ctx.fill();
+                    _drawPreviewRoundedRect(ctx, contentStartX + 5.5, cy - 4.5, 2.5, 9, 1);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(contentStartX + 1.5, cy - 4.8);
+                    ctx.lineTo(contentStartX + 8.5, cy);
+                    ctx.lineTo(contentStartX + 1.5, cy + 4.8);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.textAlign = "left";
+                ctx.textBaseline = "middle";
+                ctx.fillText(labelText, contentStartX + iconW + gap, cy + 0.5);
+
+                ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.moveTo(dividerX, barY + 4);
+                ctx.lineTo(dividerX, barY + barH - 4);
+                ctx.stroke();
+            }
+
+            const isRefHover = node._hoverTarget === "refresh_btn";
+            const isRefPressed = node._pressedTarget === "refresh_btn";
+            const refYOffset = isRefPressed ? 1 : 0;
+
+            ctx.fillStyle = isRefPressed
+                ? "rgba(109, 40, 217, 0.8)"
+                : (isTracing ? "rgba(245, 158, 11, 0.18)" : (isRefHover ? "rgba(52, 211, 153, 0.2)" : "rgba(15, 20, 32, 0.94)"));
+            ctx.strokeStyle = isTracing
+                ? "#fbbf24"
+                : (isRefPressed ? "#ddd6fe" : (isRefHover ? "#34d399" : "rgba(148, 163, 184, 0.3)"));
+            ctx.lineWidth = (isRefHover || isTracing) ? 1.3 : 1.0;
+            _drawPreviewRoundedRect(ctx, refreshX, barY + refYOffset, refreshW, barH, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(refreshX + refreshW / 2, barY + barH / 2 + refYOffset);
+            if (isTracing) {
+                const spinAngle = (Date.now() / 120) % (Math.PI * 2);
+                ctx.rotate(spinAngle);
+            }
+            ctx.strokeStyle = isTracing ? "#fbbf24" : ((isRefHover || isRefPressed) ? "#ffffff" : "#a7f3d0");
+            ctx.fillStyle = isTracing ? "#fbbf24" : ((isRefHover || isRefPressed) ? "#ffffff" : "#a7f3d0");
+            ctx.lineWidth = 1.6;
+            ctx.lineCap = "round";
+
+            const endAngle = 1.65 * Math.PI;
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.6, 0.25 * Math.PI, endAngle, false);
+            ctx.stroke();
+
+            const endX = 4.6 * Math.cos(endAngle);
+            const endY = 4.6 * Math.sin(endAngle);
+            ctx.beginPath();
+            ctx.moveTo(endX + 3.2, endY - 2.6);
+            ctx.lineTo(endX - 1.6, endY - 3.6);
+            ctx.lineTo(endX - 0.6, endY + 1.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            ctx.restore();
+        }
+
+        function drawUnifiedPreviewResetZoomBtn(ctx, node, layout) {
+            if (!layout || !layout.hasZoomReset) return;
+            const { resetZoomX, resetZoomY, resetZoomSize } = layout;
+            const isRzHover = node._hoverTarget === "reset_zoom_btn";
+            const isRzPressed = node._pressedTarget === "reset_zoom_btn";
+            const rzYOff = isRzPressed ? 1 : 0;
+            ctx.save();
+            ctx.fillStyle = isRzPressed
+                ? "rgba(109, 40, 217, 0.9)"
+                : (isRzHover ? "rgba(139, 92, 246, 0.85)" : "rgba(15, 20, 32, 0.86)");
+            ctx.strokeStyle = isRzHover ? "#ddd6fe" : "rgba(148, 163, 184, 0.4)";
+            ctx.lineWidth = 1.1;
+            _drawPreviewRoundedRect(ctx, resetZoomX, resetZoomY + rzYOff, resetZoomSize, resetZoomSize, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            const rcx = resetZoomX + resetZoomSize / 2;
+            const rcy = resetZoomY + resetZoomSize / 2 + rzYOff;
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.4;
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            ctx.moveTo(rcx - 4.5, rcy - 2);
+            ctx.lineTo(rcx - 4.5, rcy - 4.5);
+            ctx.lineTo(rcx - 2, rcy - 4.5);
+            ctx.moveTo(rcx + 2, rcy - 4.5);
+            ctx.lineTo(rcx + 4.5, rcy - 4.5);
+            ctx.lineTo(rcx + 4.5, rcy - 2);
+            ctx.moveTo(rcx + 4.5, rcy + 2);
+            ctx.lineTo(rcx + 4.5, rcy + 4.5);
+            ctx.lineTo(rcx + 2, rcy + 4.5);
+            ctx.moveTo(rcx - 2, rcy + 4.5);
+            ctx.lineTo(rcx - 4.5, rcy + 4.5);
+            ctx.lineTo(rcx - 4.5, rcy + 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function updateImgPreviewHoverTooltip(node, layout, tipMap) {
+            const activeTip = (node._hoverTarget && node._tooltipReadyTarget === node._hoverTarget && tipMap)
+                ? tipMap[node._hoverTarget]
+                : null;
+            node._activeImgTip = (activeTip && activeTip.text)
+                ? { text: activeTip.text, ax: activeTip.ax, ay: activeTip.ay, nodeW: layout.nodeW }
+                : null;
         }
 
         function resetImgPreviewTransform(node, animated = true) {
@@ -4856,6 +5406,20 @@
                         }
                     }
                 }
+                if (nodeKey === "Union & Divide" || nodeKey === "Shape/Union & Divide" || title.includes("Union & Divide") || title.includes("Unir y Dividir")) {
+                    if (!node.properties) node.properties = {};
+                    const curModeLower = String(curMode || "").toLowerCase();
+                    const curAnchorLower = String(node.properties.anchor || "").trim().toLowerCase();
+                    if (curModeLower.includes("union")) {
+                        if (!["center", "origin", "relative", "absolute"].includes(curAnchorLower)) {
+                            node.properties.anchor = "center";
+                        }
+                    } else {
+                        if (!["pieces", "relative", "relative2", "parent_org", "pos", "absolute"].includes(curAnchorLower)) {
+                            node.properties.anchor = "pieces";
+                        }
+                    }
+                }
                 if (nodeKey === "Move Tag" || title.includes("Move Tag")) {
                     if (node.outputs && node.outputs.length > 0) {
                         node.outputs[0].name = "Data";
@@ -5345,9 +5909,20 @@
                                 }
                                 return { list: ANCHOR_PROFILES.shape, def: "center" };
                             }
-                            const isSlicerLike = t.includes("Slicer") || t.includes("Array") || t.includes("Union & Divide") || t.includes("Unir y Dividir") || t.includes("Concentric Borders") || t.includes("Particles") || (targetNode.type && (String(targetNode.type).includes("Slicer") || String(targetNode.type).includes("Array") || String(targetNode.type).includes("Union & Divide") || String(targetNode.type).includes("Unir y Dividir") || String(targetNode.type).includes("Concentric Borders") || String(targetNode.type).includes("Particles")));
+                            const isUnionDivide = t.includes("Union & Divide") || t.includes("Unir y Dividir") || (targetNode.type && (String(targetNode.type).includes("Union & Divide") || String(targetNode.type).includes("Unir y Dividir")));
+                            if (isUnionDivide) {
+                                const isUnionMode = String((targetNode.properties && targetNode.properties.mode) || "").toLowerCase().includes("union");
+                                if (isUnionMode) {
+                                    return { list: ANCHOR_PROFILES.shape, def: "center" };
+                                }
+                                return { list: ANCHOR_PROFILES.piece, def: "pieces" };
+                            }
+                            const isSlicerLike = t.includes("Slicer") || t.includes("Array") || t.includes("Concentric Borders") || t.includes("Particles") || (targetNode.type && (String(targetNode.type).includes("Slicer") || String(targetNode.type).includes("Array") || String(targetNode.type).includes("Concentric Borders") || String(targetNode.type).includes("Particles")));
                             if (isSlicerLike) {
                                 return { list: ANCHOR_PROFILES.piece, def: t.includes("Concentric") ? "relative" : "pieces" };
+                            }
+                            if (t.includes("Clipper") || (targetNode.type && String(targetNode.type).includes("Clipper"))) {
+                                return { list: ANCHOR_PROFILES.shape, def: "relative" };
                             }
                             // Monolithic shapes (Manipulator, Transform, Filter, Multi in Shape mode, IMG to Shape)
                             return { list: ANCHOR_PROFILES.shape, def: "center" };
@@ -7422,6 +7997,8 @@
                     setupImgToPixelsNode(this);
                 } else if (node_name === "Animation" || node_name === "Functions/Animation") {
                     setupAnimationNode(this);
+                } else if (node_name === "Colorset") {
+                    setupColorsetNode(this);
                 } else if (node_name === "MultiRandom" || node_name.includes("MultiRandom")) {
                     setupRandomMasterNode(this);
                 } else if (category === "Audio" || category === "Shape" || category === "Functions" || (category === "Math" && node_name !== "MultiRandom") || node_name === "Math" || node_name === "Text" || node_name === "Text on Path" || node_name === "Bezier Curve" || node_name === "Particles" || node_name === "Concentric Borders" || node_name === "Clip Gradient" || node_name === "Tag Oscillator" || node_name === "Tag Manipulator" || node_name === "Retime" || node_name === "Color Gradient" || node_name === "MultiTag" || node_name === "Move Tag" || node_name.includes("Move Tag") || node_name === "Sys Var" || node_name === "Module" || node_name === "Time to Frame" || node_name === "Frame to Time" || node_name === "Tiempo a Frame" || node_name === "Frame a Tiempo" || node_name === "Synced" || node_name === "Interpolator" || node_name === "Benchmark Math") {
@@ -7668,6 +8245,11 @@
                 "Color Gradient": {
                     "node_kind": "data", "inputs": ["Progress (0-1)", "Color List", "Total (N)", "Accel"], "outputs": ["ASS Color", "Color List", "Tags"], "color": "#8B5CF6",
                     "properties": { "prog": "char.i / char.n", "colors_str": "#95E648,#3E750C,#ED38CA", "total": "1", "accel": "1.0", "tag_type": "\\1c" },
+                    "widgets": []
+                },
+                "Colorset": {
+                    "node_kind": "data", "inputs": ["Color 1"], "outputs": ["ASS Color", "Tags"], "color": "#8B5CF6",
+                    "properties": { "tag_type": "\\1c", "stops": [{ "color": "#FFFFFF", "time": "", "smooth": "" }] },
                     "widgets": []
                 },
                 "Bezier Curve": {

@@ -2855,20 +2855,6 @@
                         box.addEventListener('mouseenter', onMouseEnter);
                         box.addEventListener('mouseleave', onMouseLeave);
 
-                        const onKeyDown = (e) => {
-                            if (!isMouseOver) return;
-                            const activeEl = document.activeElement;
-                            if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) {
-                                return;
-                            }
-                            if (e.key === 'r' || e.key === 'R') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                resetTransform(true);
-                            }
-                        };
-                        window.addEventListener('keydown', onKeyDown);
-
                         box.addEventListener('wheel', onWheel, { passive: false });
                         box.addEventListener('pointerdown', onPointerDown);
                         box.addEventListener('pointermove', onPointerMove);
@@ -2900,7 +2886,6 @@
                             activePlayers[nodeIdStr].getNativeResolution = getNativeResolution;
                             activePlayers[nodeIdStr].destroyZoomPan = () => {
                                 cancelResetAnimation();
-                                window.removeEventListener('keydown', onKeyDown);
                                 box.removeEventListener('mouseenter', onMouseEnter);
                                 box.removeEventListener('mouseleave', onMouseLeave);
                             };
@@ -4680,8 +4665,8 @@
                     ].filter(Boolean);
                     btns.forEach(b => {
                         b.classList.remove('is-refreshing');
-                        const tipKey = b.getAttribute('data-i18n-title') || 'preview.refresh_tooltip';
-                        b.setAttribute('title', window.t ? window.t(tipKey) : 'Refresh subtitle preview');
+                        b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                        b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                     });
                     const p = activePlayers[targetId];
                     const isSourceSwitchCancel = (customToastKey === "preview.source_switch_cancelled");
@@ -4962,7 +4947,8 @@
                 ].filter(Boolean);
                 refBtns.forEach(b => {
                     b.classList.add('is-refreshing');
-                    b.setAttribute('title', window.t ? window.t('preview.cancel_refresh') : 'Click to cancel generation');
+                    b.setAttribute('data-i18n-aria-label', 'preview.cancel_refresh');
+                    b.setAttribute('aria-label', window.t ? window.t('preview.cancel_refresh') : 'Cancel preview generation');
                 });
                 setPlayerLoading(nodeIdStr, true, "preview.generating");
                 if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("check_ffmpeg_status")) {
@@ -4979,7 +4965,8 @@
                             setPlayerLoading(nodeIdStr, false);
                             refBtns.forEach(b => {
                                 b.classList.remove('is-refreshing');
-                                b.setAttribute('title', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
+                                b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                                b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                             });
                             window.__pyxis_is_preview_running = false;
                             window.__pyxis_is_preview_or_hardsub_running = false;
@@ -5242,8 +5229,8 @@
                 } finally {
                     refBtns.forEach(b => {
                         b.classList.remove('is-refreshing');
-                        const tipKey = b.getAttribute('data-i18n-title') || 'preview.refresh_tooltip';
-                        b.setAttribute('title', window.t ? window.t(tipKey) : 'Refresh subtitle preview');
+                        b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                        b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                     });
                     setPlayerLoading(nodeIdStr, false);
                     window.__pyxis_is_preview_running = false;
@@ -6517,6 +6504,36 @@
                 });
             }
             window.addEventListener('resize', clampFloatingPlayersToViewport, { passive: true });
+
+            // Global shortcut (Ctrl+E) to reset zoom, pan, and native aspect ratio on all active Previewers
+            window.addEventListener('keydown', function (e) {
+                const isCtrl = e.ctrlKey || e.metaKey;
+                if (!isCtrl || e.altKey || e.shiftKey || e.repeat) return;
+                if (e.key !== 'e' && e.key !== 'E' && e.code !== 'KeyE') return;
+                if (window.PyxisTelemetry && window.PyxisTelemetry.isOpen) return;
+
+                const activeEl = document.activeElement;
+                if (activeEl && (
+                    (activeEl.tagName === 'INPUT' && !['range', 'button', 'submit', 'reset', 'checkbox', 'radio'].includes(String(activeEl.type || '').toLowerCase())) ||
+                    activeEl.tagName === 'TEXTAREA' ||
+                    activeEl.isContentEditable ||
+                    (activeEl.classList && activeEl.classList.contains('ace_text-input'))
+                )) {
+                    return;
+                }
+
+                const players = Object.values(activePlayers).filter(p => p && typeof p.resetTransform === 'function');
+                if (players.length === 0) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
+                players.forEach(p => {
+                    try { p.resetTransform(true); } catch (err) {}
+                });
+            }, true);
 
             window.PyxisNodePlayerManager = {
                 updateInNodePlayersPosition: updateInNodePlayersPosition,

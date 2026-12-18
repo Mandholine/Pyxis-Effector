@@ -795,16 +795,73 @@
                 scheduleSampling(this);
             };
 
+            const PIXEL_LAYOUT_OPTS = { mode: "segmented", thirdSegId: "view_particles" };
+
+            const openImagePickerForPixels = (selfNode) => {
+                const updateImagePath = (filePath) => {
+                    if (!filePath) return;
+                    const prev = selfNode.properties["image_path"];
+                    selfNode.properties["image_path"] = filePath;
+                    if (selfNode.widgets) {
+                        selfNode.widgets.forEach(w => {
+                            if (w.property === "image_path" || (w.name && (w.name.includes("Shape") || w.name.includes("Ruta") || w.name.includes("image_path")))) {
+                                w.value = filePath;
+                            }
+                        });
+                    }
+                    selfNode._currentFrame = 1;
+                    selfNode._totalFrames = 1;
+                    if (selfNode.properties) {
+                        selfNode.properties._current_frame = 1;
+                        selfNode.properties._total_frames = 1;
+                    }
+                    if (typeof resetImgPreviewTransform === "function") {
+                        resetImgPreviewTransform(selfNode, false);
+                    }
+                    if (typeof selfNode.onPropertyChanged === "function") {
+                        selfNode.onPropertyChanged("image_path", filePath, prev);
+                    } else {
+                        scheduleSampling(selfNode);
+                    }
+                    if (selfNode.computeSize) selfNode.size = selfNode.computeSize();
+                    if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, true);
+                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                };
+
+                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
+                    window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
+                        updateImagePath(filePath);
+                    });
+                    return true;
+                }
+                const fileInput = document.createElement("input");
+                fileInput.type = "file";
+                fileInput.id = "pyxis-file-input-shape";
+                fileInput.name = "pyxis-file-input-shape";
+                fileInput.accept = "image/png, image/jpeg, image/webp, image/gif, image/*";
+                fileInput.onchange = (evt) => {
+                    if (evt.target.files && evt.target.files[0]) {
+                        const fileObj = evt.target.files[0];
+                        const filePath = fileObj.path || fileObj.name;
+                        updateImagePath(filePath);
+                    }
+                };
+                fileInput.click();
+                return true;
+            };
+
             const oldMouseMove = node.onMouseMove;
             node.onMouseMove = function(e, local_pos, canvas) {
                 if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e, canvas);
+                    const layout = getUnifiedPreviewCardLayout(this, PIXEL_LAYOUT_OPTS);
+                    const target = hitTestUnifiedPreviewCard(layout, lx, ly, PIXEL_LAYOUT_OPTS);
                     if (this._hoverTarget !== target) {
                         this._hoverTarget = target;
+                        this._tooltipReady = false;
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                     }
+                    scheduleImgPreviewTooltip(this, e);
                     updateImgPreviewCursor(this, canvas, target);
                 }
                 if (oldMouseMove) return oldMouseMove.call(this, e, local_pos, canvas);
@@ -812,6 +869,7 @@
 
             const oldMouseLeave = node.onMouseLeave;
             node.onMouseLeave = function(e, canvas) {
+                clearImgPreviewTooltipDelay(this);
                 if (this._hoverTarget || this._pressedTarget) {
                     this._hoverTarget = null;
                     this._pressedTarget = null;
@@ -833,13 +891,27 @@
             const oldMouseDown = node.onMouseDown;
             node.onMouseDown = function(e, local_pos, canvas) {
                 if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e, canvas);
+                    const layout = getUnifiedPreviewCardLayout(this, PIXEL_LAYOUT_OPTS);
+                    const target = hitTestUnifiedPreviewCard(layout, lx, ly, PIXEL_LAYOUT_OPTS);
+                    clearImgPreviewTooltipDelay(this);
 
                     if (target) {
                         this._pressedTarget = target;
+                        bindImgPreviewReleaseCleanup(this);
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                    }
+
+                    if (target === "open_btn") {
+                        openImagePickerForPixels(this);
+                        return true;
+                    }
+
+                    if (target === "reset_zoom_btn") {
+                        if (typeof resetImgPreviewTransform === "function") {
+                            resetImgPreviewTransform(this, true);
+                        }
+                        return true;
                     }
 
                     if (target === "prev_frame") {
@@ -883,7 +955,7 @@
                         updateFrameFromEvent(e);
 
                         const onWindowMove = (eMove) => { updateFrameFromEvent(eMove); };
-                        const onWindowUp = (eUp) => {
+                        const onWindowUp = () => {
                             if (selfNode._pressedTarget) {
                                 selfNode._pressedTarget = null;
                                 if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, false);
@@ -902,18 +974,19 @@
                         return true;
                     }
 
-                    if (target === "view_btn") {
-                        const VIEW_MODES = ["Overlay", "Image", "Particles"];
-                        let curV = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
-                        if (curV === "Superposición") curV = "Overlay";
-                        if (curV === "Imagen") curV = "Image";
-                        if (curV === "Partículas") curV = "Particles";
-                        let curIdx = VIEW_MODES.indexOf(curV);
-                        if (curIdx < 0) curIdx = 0;
-                        const nextIdx = (curIdx + 1) % VIEW_MODES.length;
-                        this.properties.view_mode = VIEW_MODES[nextIdx];
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("view_mode-cycle-pixels");
+                    if (target === "view_overlay" || target === "view_image" || target === "view_particles") {
+                        const modeMap = {
+                            "view_overlay": "Overlay",
+                            "view_image": "Image",
+                            "view_particles": "Particles"
+                        };
+                        const nextMode = modeMap[target] || "Overlay";
+                        if (!this.properties) this.properties = {};
+                        if (this.properties.view_mode !== nextMode) {
+                            this.properties.view_mode = nextMode;
+                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("view_mode-select-pixels");
+                        }
                         return true;
                     }
 
@@ -948,7 +1021,7 @@
                         this._currentFrame = Number(this.properties._current_frame) || 1;
                     }
                 }
-                const sz = this.computeSize ? this.computeSize() : [380, 280];
+                const sz = this.computeSize ? this.computeSize() : [410, 296];
                 if (info && info.size && Array.isArray(info.size)) {
                     this._customSize = [info.size[0], info.size[1]];
                     this.size = [Math.max(info.size[0], sz[0]), Math.max(info.size[1], sz[1])];
@@ -969,50 +1042,12 @@
 
             node.onDblClick = function(e, local_pos, canvas) {
                 if (!local_pos) return false;
-                const [lx, ly] = getSafeLocalPos(this, local_pos);
-                const layout = getImgNodePreviewLayout(this);
-                const target = hitTestImgPreview(layout, lx, ly);
+                const [lx, ly] = getSafeLocalPos(this, local_pos, e, canvas);
+                const layout = getUnifiedPreviewCardLayout(this, PIXEL_LAYOUT_OPTS);
+                const target = hitTestUnifiedPreviewCard(layout, lx, ly, PIXEL_LAYOUT_OPTS);
 
                 if (target === "card") {
-                    const updateImagePath = (filePath) => {
-                        if (!filePath) return;
-                        const prev = this.properties["image_path"];
-                        this.properties["image_path"] = filePath;
-                        if (this.widgets) {
-                            this.widgets.forEach(w => {
-                                if (w.property === "image_path" || (w.name && (w.name.includes("Shape") || w.name.includes("Ruta") || w.name.includes("image_path")))) {
-                                    w.value = filePath;
-                                }
-                            });
-                        }
-                        if (typeof this.onPropertyChanged === "function") {
-                            this.onPropertyChanged("image_path", filePath, prev);
-                        }
-                        if (this.computeSize) this.size = this.computeSize();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
-                    };
-
-                    if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('select_image_dialog')) {
-                        window.PyxisApiClient.assets.selectImageDialog().then(filePath => {
-                            updateImagePath(filePath);
-                        });
-                        return true;
-                    }
-                    let fileInput = document.createElement("input");
-                    fileInput.type = "file";
-                    fileInput.id = "pyxis-file-input-shape";
-                    fileInput.name = "pyxis-file-input-shape";
-                    fileInput.accept = "image/png, image/jpeg, image/webp, image/gif, image/*";
-                    fileInput.onchange = (evt) => {
-                        if (evt.target.files && evt.target.files[0]) {
-                            const fileObj = evt.target.files[0];
-                            const filePath = fileObj.path || fileObj.name;
-                            updateImagePath(filePath);
-                        }
-                    };
-                    fileInput.click();
-                    return true;
+                    return openImagePickerForPixels(this);
                 }
                 return false;
             };
@@ -1042,13 +1077,14 @@
                 const num_in = this.inputs ? this.inputs.length : 8;
                 const left_box_w = Math.max(70, max_in_text_w + 16);
                 const left_col_end = 22 + left_box_w;
-                const card_w = 150;
+                const card_w = 184;
                 const right_col_w = max_out_w > 0 ? (max_out_w + 38) : 20;
                 const side_margin = 20;
 
                 const titleW = getExactTextWidth(String(this.title || "IMG to pixels"), "bold 12px sans-serif");
-                const req_w = Math.max(380, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 40);
-                const req_h = Math.max(280, 11 + num_in * 23 + 24);
+                const req_w = Math.max(410, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 40);
+                const extraTopH = (this._totalFrames && this._totalFrames > 1) ? 28 : 0;
+                const req_h = Math.max(296 + extraTopH, 11 + num_in * 23 + 28);
 
                 return [req_w, req_h];
             };
@@ -1056,169 +1092,35 @@
             const oldDraw = node.onDrawForeground;
             node.onDrawForeground = function(ctx) {
                 if (oldDraw) oldDraw.call(this, ctx);
-                if (this.flags && this.flags.collapsed) return;
+                if (this.flags && this.flags.collapsed) {
+                    this._activeImgTip = null;
+                    return;
+                }
+                ensureImgPreviewTooltipOverlay();
 
                 const isTracing = Boolean(this._isTracing);
                 if (isTracing || (this._missingImgFlash && Date.now() - this._missingImgFlash < 800)) {
                     if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                 }
 
-                const layout = getImgNodePreviewLayout(this);
-                const { nodeW, nodeH, cardX, cardY, cardW, cardH, cardCenterX, cardCenterY, barY, btnH, btnX, btnW, refreshX, refreshW } = layout;
+                const layout = getUnifiedPreviewCardLayout(this, PIXEL_LAYOUT_OPTS);
+                const { cardX, cardY, cardW, cardH, cardCenterX, cardCenterY } = layout;
                 let viewMode = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
                 if (viewMode === "Superposición") viewMode = "Overlay";
                 if (viewMode === "Imagen") viewMode = "Image";
+                if (viewMode === "Partículas") viewMode = "Particles";
 
-                if (layout.hasTopBar) {
-                    ctx.save();
-                    const topBarY = layout.topBarY;
-                    const topBarH = layout.topBarH;
-                    const stepBtnW = layout.stepBtnW;
-                    const trackX = layout.trackX;
-                    const trackW = layout.trackW;
-                    const curF = this._currentFrame || 1;
-                    const totF = this._totalFrames || 1;
+                const tFn = (k, fallback) => (window.PyxisI18n && PyxisI18n.t) ? PyxisI18n.t(k, fallback) : fallback;
 
-                    const isPrevHover = this._hoverTarget === "prev_frame";
-                    const isPrevPressed = this._pressedTarget === "prev_frame";
-                    ctx.fillStyle = isPrevPressed ? "rgba(91, 33, 182, 0.75)" : (isPrevHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isPrevHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = totF > 1 ? (isPrevHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowLeftCenterX = cardX + stepBtnW / 2;
-                    const arrowLeftCenterY = topBarY + topBarH / 2 + (isPrevPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowLeftCenterX - 3, arrowLeftCenterY);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY - 4);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    const isNextHover = this._hoverTarget === "next_frame";
-                    const isNextPressed = this._pressedTarget === "next_frame";
-                    ctx.fillStyle = isNextPressed ? "rgba(91, 33, 182, 0.75)" : (isNextHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isNextHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = totF > 1 ? (isNextHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowRightCenterX = cardX + cardW - stepBtnW / 2;
-                    const arrowRightCenterY = topBarY + topBarH / 2 + (isNextPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowRightCenterX + 3, arrowRightCenterY);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY - 4);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    const isTrackHover = this._hoverTarget === "scrub_track";
-                    ctx.fillStyle = "#12161f";
-                    ctx.strokeStyle = isTrackHover ? "#c084fc" : "#8b5cf6";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX, topBarY, trackW, topBarH, 5);
-                    else ctx.rect(trackX, topBarY, trackW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    const fillRatio = (curF - 1) / Math.max(1, totF - 1);
-                    const fillW = Math.max(6, fillRatio * (trackW - 4));
-                    ctx.fillStyle = "rgba(139, 92, 246, 0.35)";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX + 2, topBarY + 2, fillW, topBarH - 4, 3);
-                    else ctx.rect(trackX + 2, topBarY + 2, fillW, topBarH - 4);
-                    ctx.fill();
-
-                    const knobX = trackX + 2 + fillRatio * Math.max(0, trackW - 10);
-                    ctx.fillStyle = isTrackHover ? "#6ee7b7" : "#34d399";
-                    ctx.beginPath();
-                    ctx.arc(knobX + 3, topBarY + 9, 4, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    ctx.fillStyle = "#e0e7ff";
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText("Frame " + curF + " / " + totF, trackX + trackW / 2, topBarY + 9);
-                    ctx.restore();
-                }
-
-                const isViewHover = this._hoverTarget === "view_btn";
-                const isViewPressed = this._pressedTarget === "view_btn";
-                const viewYOffset = isViewPressed ? 1 : 0;
-
-                ctx.save();
-                ctx.font = "bold 10px monospace";
-                ctx.fillStyle = isViewPressed ? "rgba(91, 33, 182, 0.75)" : (isViewHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                ctx.strokeStyle = isViewHover ? "#c084fc" : "#8b5cf6";
-                ctx.lineWidth = isViewHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnX, barY + viewYOffset, btnW, btnH, 5);
-                else ctx.rect(btnX, barY + viewYOffset, btnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isViewHover ? "#ffffff" : "#a7f3d0";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                const isEs1 = window.PyxisI18n && PyxisI18n.currentLang === "es";
-                let modeText1 = (this.properties && this.properties.view_mode) ? this.properties.view_mode : "Overlay";
-                if (modeText1 === "Superposición" || modeText1 === "Overlay") modeText1 = isEs1 ? "Superposición" : "Overlay";
-                else if (modeText1 === "Imagen" || modeText1 === "Image") modeText1 = isEs1 ? "Imagen" : "Image";
-                else if (modeText1 === "Partículas" || modeText1 === "Particles") modeText1 = isEs1 ? "Partículas" : "Particles";
-                ctx.fillText((isEs1 ? "Vista: " : "View: ") + modeText1, btnX + btnW / 2, barY + btnH / 2 + 1 + viewYOffset);
-
-                const isRefHover = this._hoverTarget === "refresh_btn";
-                const isRefPressed = this._pressedTarget === "refresh_btn";
-                const refYOffset = isRefPressed ? 1 : 0;
-
-                ctx.fillStyle = isRefPressed ? "rgba(91, 33, 182, 0.75)" : (isTracing ? "#2d1f3d" : (isRefHover ? "rgba(139, 92, 246, 0.32)" : "#12161f"));
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#34d399" : "#8b5cf6");
-                ctx.lineWidth = isRefHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(refreshX, barY + refYOffset, refreshW, btnH, 5);
-                else ctx.rect(refreshX, barY + refYOffset, refreshW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                const iconCenterX = refreshX + refreshW / 2;
-                const iconCenterY = barY + btnH / 2 + refYOffset;
-                ctx.save();
-                ctx.translate(iconCenterX, iconCenterY);
-
-                if (isTracing) {
-                    const spinAngle = (Date.now() / 120) % (Math.PI * 2);
-                    ctx.rotate(spinAngle);
-                }
-
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.fillStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.lineWidth = 1.5;
-
-                const endAngle = 1.65 * Math.PI;
-                ctx.beginPath();
-                ctx.arc(0, 0, 4.0, 0.25 * Math.PI, endAngle, false);
-                ctx.stroke();
-
-                const endX = 4.0 * Math.cos(endAngle);
-                const endY = 4.0 * Math.sin(endAngle);
-
-                ctx.beginPath();
-                ctx.moveTo(endX + 3.0, endY - 2.5);
-                ctx.lineTo(endX - 1.5, endY - 3.5);
-                ctx.lineTo(endX - 0.5, endY + 1.0);
-                ctx.closePath();
-                ctx.fill();
-                ctx.restore();
-                ctx.restore();
+                drawUnifiedPreviewTopScrubber(ctx, this, layout);
+                drawUnifiedPreviewBottomBar(ctx, this, layout, {
+                    activeMode: viewMode,
+                    segments: [
+                        { id: "view_overlay", mode: "Overlay", label: tFn("img_shape.view_overlay", "Overlay"), shortLabel: tFn("img_shape.view_overlay_short", "Mix") },
+                        { id: "view_image", mode: "Image", label: tFn("img_shape.view_image", "Image"), shortLabel: tFn("img_shape.view_image_short", "Img") },
+                        { id: "view_particles", mode: "Particles", label: tFn("img_pixels.view_particles", "Pixels"), shortLabel: tFn("img_pixels.view_particles_short", "Pts") }
+                    ]
+                });
 
                 const isCardHover = this._hoverTarget === "card";
                 let cardStroke = "rgba(139, 92, 246, 0.7)";
@@ -1397,6 +1299,8 @@
                     ctx.fillText(isCardHover ? (isEs ? "Doble clic para elegir" : "Double-click to choose") : (isEs ? "Muestreador Partículas" : "Particle Sampler"), cardCenterX, cardCenterY + 10);
                     ctx.restore();
                 }
+                drawUnifiedPreviewResetZoomBtn(ctx, this, layout);
+                updateImgPreviewHoverTooltip(this, layout, PIXEL_LAYOUT_OPTS);
                 ctx.restore();
             };
 
@@ -3238,16 +3142,20 @@
                 }
             };
 
+            const ANIM_LAYOUT_OPTS = { mode: "playback" };
+
             const oldMouseMove = node.onMouseMove;
             node.onMouseMove = function(e, local_pos, canvas) {
                 if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e, canvas);
+                    const layout = getUnifiedPreviewCardLayout(this, ANIM_LAYOUT_OPTS);
+                    const target = hitTestUnifiedPreviewCard(layout, lx, ly, ANIM_LAYOUT_OPTS);
                     if (this._hoverTarget !== target) {
                         this._hoverTarget = target;
+                        this._tooltipReady = false;
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                     }
+                    scheduleImgPreviewTooltip(this, e);
                     updateImgPreviewCursor(this, canvas, target);
                 }
                 if (oldMouseMove) return oldMouseMove.call(this, e, local_pos, canvas);
@@ -3255,6 +3163,7 @@
 
             const oldMouseLeave = node.onMouseLeave;
             node.onMouseLeave = function(e, canvas) {
+                clearImgPreviewTooltipDelay(this);
                 if (this._hoverTarget || this._pressedTarget) {
                     this._hoverTarget = null;
                     this._pressedTarget = null;
@@ -3276,13 +3185,22 @@
             const oldMouseDown = node.onMouseDown;
             node.onMouseDown = function(e, local_pos, canvas) {
                 if (local_pos) {
-                    const [lx, ly] = getSafeLocalPos(this, local_pos);
-                    const layout = getImgNodePreviewLayout(this);
-                    const target = hitTestImgPreview(layout, lx, ly);
+                    const [lx, ly] = getSafeLocalPos(this, local_pos, e, canvas);
+                    const layout = getUnifiedPreviewCardLayout(this, ANIM_LAYOUT_OPTS);
+                    const target = hitTestUnifiedPreviewCard(layout, lx, ly, ANIM_LAYOUT_OPTS);
+                    clearImgPreviewTooltipDelay(this);
 
                     if (target) {
                         this._pressedTarget = target;
+                        bindImgPreviewReleaseCleanup(this);
                         if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                    }
+
+                    if (target === "reset_zoom_btn") {
+                        if (typeof resetImgPreviewTransform === "function") {
+                            resetImgPreviewTransform(this, true);
+                        }
+                        return true;
                     }
 
                     if (target === "prev_frame") {
@@ -3348,7 +3266,7 @@
                         return true;
                     }
 
-                    if (target === "view_btn") {
+                    if (target === "play_btn") {
                         if (this._isPlaying) {
                             stopPlaybackLoop(this);
                             this._startPlayWhenReady = false;
@@ -3454,14 +3372,15 @@
                 const num_in = this.inputs ? this.inputs.length : 5;
                 const left_box_w = Math.max(70, max_in_text_w + 16);
                 const left_col_end = 22 + left_box_w;
-                const card_w = 150;
+                const card_w = 184;
                 const right_col_w = max_out_w > 0 ? (max_out_w + 38) : 20;
                 const side_margin = 20;
 
                 const titleW = getExactTextWidth(String(this.title || "Animation"), "bold 12px sans-serif");
-                const base_w = Math.max(380, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 20 + modeW + 14);
+                const base_w = Math.max(410, left_col_end + side_margin + card_w + side_margin + right_col_w, 25 + titleW + 20 + modeW + 14);
                 const req_w = Math.round(base_w * 1.1);
-                const req_h = Math.max(245, 11 + num_in * 23 + 32);
+                const extraTopH = (this._totalFrames && this._totalFrames > 1) ? 28 : 0;
+                const req_h = Math.max(264 + extraTopH, 11 + num_in * 23 + 32);
 
                 if (isResizingThis) {
                     return [req_w, req_h];
@@ -3516,7 +3435,11 @@
             const oldDraw = node.onDrawForeground;
             node.onDrawForeground = function(ctx) {
                 if (oldDraw) oldDraw.call(this, ctx);
-                if (this.flags && this.flags.collapsed) return;
+                if (this.flags && this.flags.collapsed) {
+                    this._activeImgTip = null;
+                    return;
+                }
+                ensureImgPreviewTooltipOverlay();
 
                 // Auto-resolve if source changed or not yet resolved (including when cleared to empty)
                 const payloadCheck = buildAnimationPreviewPayload(this, this._currentFrame || 1);
@@ -3530,166 +3453,23 @@
                 }
 
                 const isTracing = Boolean(this._isTracing);
-                const totF = this._totalFrames || 1;
 
                 if (isTracing) {
                     if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
                 }
 
-                const layout = getImgNodePreviewLayout(this);
-                const { cardX, cardY, cardW, cardH, cardCenterX, cardCenterY, barY, btnH, btnX, btnW, refreshX, refreshW } = layout;
+                const layout = getUnifiedPreviewCardLayout(this, ANIM_LAYOUT_OPTS);
+                const { cardX, cardY, cardW, cardH, cardCenterX, cardCenterY } = layout;
                 const curF = this._currentFrame || 1;
-
-                if (layout.hasTopBar) {
-                    ctx.save();
-                    const topBarY = layout.topBarY;
-                    const topBarH = layout.topBarH;
-                    const stepBtnW = layout.stepBtnW;
-                    const trackX = layout.trackX;
-                    const trackW = layout.trackW;
-
-                    const isPrevHover = this._hoverTarget === "prev_frame";
-                    const isPrevPressed = this._pressedTarget === "prev_frame";
-                    ctx.fillStyle = isPrevPressed ? "rgba(91, 33, 182, 0.75)" : (isPrevHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isPrevHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = totF > 1 ? (isPrevHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowLeftCenterX = cardX + stepBtnW / 2;
-                    const arrowLeftCenterY = topBarY + topBarH / 2 + (isPrevPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowLeftCenterX - 3, arrowLeftCenterY);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY - 4);
-                    ctx.lineTo(arrowLeftCenterX + 2.5, arrowLeftCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    const isNextHover = this._hoverTarget === "next_frame";
-                    const isNextPressed = this._pressedTarget === "next_frame";
-                    ctx.fillStyle = isNextPressed ? "rgba(91, 33, 182, 0.75)" : (isNextHover ? "rgba(139, 92, 246, 0.32)" : "#12161f");
-                    ctx.strokeStyle = totF > 1 ? (isNextHover ? "#c084fc" : "#8b5cf6") : "#334155";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH, 4);
-                    else ctx.rect(cardX + cardW - stepBtnW, topBarY, stepBtnW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = totF > 1 ? (isNextHover ? "#ffffff" : "#a7f3d0") : "#475569";
-                    const arrowRightCenterX = cardX + cardW - stepBtnW / 2;
-                    const arrowRightCenterY = topBarY + topBarH / 2 + (isNextPressed ? 1 : 0);
-                    ctx.beginPath();
-                    ctx.moveTo(arrowRightCenterX + 3, arrowRightCenterY);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY - 4);
-                    ctx.lineTo(arrowRightCenterX - 2.5, arrowRightCenterY + 4);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    const isTrackHover = this._hoverTarget === "scrub_track";
-                    ctx.fillStyle = "#12161f";
-                    ctx.strokeStyle = isTrackHover ? "#c084fc" : "#8b5cf6";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX, topBarY, trackW, topBarH, 5);
-                    else ctx.rect(trackX, topBarY, trackW, topBarH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    const fillRatio = (curF - 1) / Math.max(1, totF - 1);
-                    const fillW = Math.max(6, fillRatio * (trackW - 4));
-                    ctx.fillStyle = "rgba(139, 92, 246, 0.35)";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(trackX + 2, topBarY + 2, fillW, topBarH - 4, 3);
-                    else ctx.rect(trackX + 2, topBarY + 2, fillW, topBarH - 4);
-                    ctx.fill();
-
-                    const knobX = trackX + 2 + fillRatio * Math.max(0, trackW - 10);
-                    ctx.fillStyle = isTrackHover ? "#6ee7b7" : "#34d399";
-                    ctx.beginPath();
-                    ctx.arc(knobX + 3, topBarY + 9, 4, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    ctx.fillStyle = "#e0e7ff";
-                    ctx.font = "bold 10px monospace";
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText("Frame " + curF + " / " + totF, trackX + trackW / 2, topBarY + 9);
-                    ctx.restore();
-                }
-
-                // Bottom Bar: Play / Pause toggle button + Refresh button
-                const isViewHover = this._hoverTarget === "view_btn";
-                const isViewPressed = this._pressedTarget === "view_btn";
-                const viewYOffset = isViewPressed ? 1 : 0;
-                const isPlaying = Boolean(this._isPlaying);
-
-                ctx.save();
-                ctx.font = "bold 10px monospace";
-                ctx.fillStyle = isViewPressed
-                    ? "rgba(91, 33, 182, 0.75)"
-                    : (isPlaying ? "rgba(16, 185, 129, 0.25)" : (isViewHover ? "rgba(139, 92, 246, 0.32)" : "#12161f"));
-                ctx.strokeStyle = isPlaying ? "#34d399" : (isViewHover ? "#c084fc" : "#8b5cf6");
-                ctx.lineWidth = isViewHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnX, barY + viewYOffset, btnW, btnH, 5);
-                else ctx.rect(btnX, barY + viewYOffset, btnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isPlaying ? "#6ee7b7" : (isViewHover ? "#ffffff" : "#a7f3d0");
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
                 const isEs = window.PyxisI18n && PyxisI18n.currentLang === "es";
-                const playLabel = isPlaying ? (isEs ? "⏸ Pausa" : "⏸ Pause") : (isEs ? "▶ Reproducir" : "▶ Play");
-                ctx.fillText(playLabel, btnX + btnW / 2, barY + btnH / 2 + 1 + viewYOffset);
+                const isPlaying = Boolean(this._isPlaying);
+                const tFn = (k, fallback) => (window.PyxisI18n && PyxisI18n.t) ? PyxisI18n.t(k, fallback) : fallback;
 
-                const isRefHover = this._hoverTarget === "refresh_btn";
-                const isRefPressed = this._pressedTarget === "refresh_btn";
-                const refYOffset = isRefPressed ? 1 : 0;
-
-                ctx.fillStyle = isRefPressed ? "rgba(91, 33, 182, 0.75)" : (isTracing ? "#2d1f3d" : (isRefHover ? "rgba(139, 92, 246, 0.32)" : "#12161f"));
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#34d399" : "#8b5cf6");
-                ctx.lineWidth = isRefHover ? 1.6 : 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(refreshX, barY + refYOffset, refreshW, btnH, 5);
-                else ctx.rect(refreshX, barY + refYOffset, refreshW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                const iconCenterX = refreshX + refreshW / 2;
-                const iconCenterY = barY + btnH / 2 + refYOffset;
-                ctx.save();
-                ctx.translate(iconCenterX, iconCenterY);
-
-                if (isTracing) {
-                    const spinAngle = (Date.now() / 120) % (Math.PI * 2);
-                    ctx.rotate(spinAngle);
-                }
-
-                ctx.strokeStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.fillStyle = isTracing ? "#fbbf24" : (isRefHover ? "#ffffff" : "#a7f3d0");
-                ctx.lineWidth = 1.5;
-
-                const endAngle = 1.65 * Math.PI;
-                ctx.beginPath();
-                ctx.arc(0, 0, 4.0, 0.25 * Math.PI, endAngle, false);
-                ctx.stroke();
-
-                const endX = 4.0 * Math.cos(endAngle);
-                const endY = 4.0 * Math.sin(endAngle);
-
-                ctx.beginPath();
-                ctx.moveTo(endX + 3.0, endY - 2.5);
-                ctx.lineTo(endX - 1.5, endY - 3.5);
-                ctx.lineTo(endX - 0.5, endY + 1.0);
-                ctx.closePath();
-                ctx.fill();
-                ctx.restore();
-                ctx.restore();
+                drawUnifiedPreviewTopScrubber(ctx, this, layout);
+                drawUnifiedPreviewBottomBar(ctx, this, layout, {
+                    isPlaying,
+                    playLabel: isPlaying ? tFn("anim_preview.pause", "Pause") : tFn("anim_preview.play", "Play")
+                });
 
                 const isCardHover = this._hoverTarget === "card";
                 let cardStroke = "rgba(139, 92, 246, 0.7)";
@@ -3816,6 +3596,8 @@
                     ctx.restore();
                 }
 
+                drawUnifiedPreviewResetZoomBtn(ctx, this, layout);
+                updateImgPreviewHoverTooltip(this, layout, ANIM_LAYOUT_OPTS);
                 ctx.restore();
             };
 
@@ -3832,10 +3614,559 @@
             scheduleAnimationPreview(node);
         }
 
+        const COLORSET_TAG_OPTIONS = [
+            "\\1c", "\\2c", "\\3c", "\\4c",
+            "\\12c", "\\13c", "\\14c", "\\23c", "\\24c", "\\34c",
+            "\\123c", "\\124c", "\\134c", "\\234c", "\\1234c", "\\c"
+        ];
+
+        function getColorsetPlaceholder(colType) {
+            const tFn = (window.PyxisI18n && typeof window.PyxisI18n.t === "function")
+                ? window.PyxisI18n.t
+                : null;
+            if (colType === "time") {
+                return tFn ? tFn("nodes.colorset.hint_time", null, "global time") : "global time";
+            }
+            return tFn ? tFn("nodes.colorset.hint_smooth", null, "t dur") : "t dur";
+        }
+
+        function formatColorsetTimeDisplay(rawVal) {
+            const text = String(rawVal === undefined || rawVal === null ? "" : rawVal).trim();
+            if (!text) return "";
+            let totalMs = null;
+            const m = text.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:\.(\d+))?$/);
+            if (m) {
+                const hours = m[1] !== undefined ? parseInt(m[1], 10) : 0;
+                const mins = parseInt(m[2], 10);
+                const secs = parseInt(m[3], 10);
+                const frac = m[4] || "";
+                let ms = 0;
+                if (frac.length === 1) ms = parseInt(frac, 10) * 100;
+                else if (frac.length === 2) ms = parseInt(frac, 10) * 10;
+                else if (frac.length >= 3) ms = parseInt(frac.slice(0, 3), 10);
+                totalMs = ((hours * 3600) + (mins * 60) + secs) * 1000 + ms;
+            } else if (/^\d+(?:\.\d+)?$/.test(text)) {
+                totalMs = Math.round(parseFloat(text));
+            }
+            if (totalMs === null || !Number.isFinite(totalMs) || totalMs < 0) return text;
+            const h = Math.floor(totalMs / 3600000);
+            const rem1 = totalMs % 3600000;
+            const mi = Math.floor(rem1 / 60000);
+            const rem2 = rem1 % 60000;
+            const s = Math.floor(rem2 / 1000);
+            const msOut = Math.floor(rem2 % 1000);
+            return `${h}:${String(mi).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(msOut).padStart(3, "0")}`;
+        }
+
+        function openColorsetInlineEditor(node, rowIndex, colType) {
+            const existing = document.getElementById("pyxis-inline-text-editor");
+            if (existing) {
+                if (typeof existing._saveAndClose === "function") existing._saveAndClose();
+                else existing.remove();
+            }
+
+            const canvas = LGraphCanvas.active_canvas;
+            if (!canvas || !canvas.canvas) return;
+            const stops = Array.isArray(node.properties.stops) ? node.properties.stops : [];
+            const stop = stops[rowIndex];
+            if (!stop) return;
+
+            const curVal = String(colType === "time" ? (stop.time !== undefined ? stop.time : "") : (stop.smooth !== undefined ? stop.smooth : ""));
+            const placeholder = getColorsetPlaceholder(colType);
+
+            node._editing_cell = { row: rowIndex, col: colType };
+            if (canvas.draw) canvas.draw(true, true);
+
+            const boxCoords = node.getColorsetBoxCoords(rowIndex, colType);
+            const rect = canvas.canvas.getBoundingClientRect();
+            const scale = canvas.ds ? canvas.ds.scale : 1.0;
+            const offset = canvas.ds ? canvas.ds.offset : [0, 0];
+
+            const inputEl = document.createElement("input");
+            inputEl.id = "pyxis-inline-text-editor";
+            inputEl.name = "pyxis-colorset-text-editor";
+            inputEl.type = "text";
+            inputEl.value = curVal;
+            inputEl.placeholder = placeholder;
+            inputEl.style.position = "fixed";
+            inputEl.style.boxSizing = "border-box";
+            inputEl.style.background = "#12161f";
+            inputEl.style.color = "#a7f3d0";
+            inputEl.style.zIndex = "90000";
+            inputEl.style.outline = "none";
+            inputEl.style.textAlign = "center";
+            inputEl.style.boxShadow = "0 0 10px rgba(139, 92, 246, 0.6)";
+            inputEl.style.overflow = "hidden";
+
+            const syncGeometry = (coords, curRect, curScale, curOffset) => {
+                const screenX = curRect.left + (node.pos[0] + coords.x + curOffset[0]) * curScale;
+                const screenY = curRect.top + (node.pos[1] + coords.y + curOffset[1]) * curScale;
+                const screenW = coords.w * curScale;
+                const screenH = coords.h * curScale;
+                inputEl.style.left = screenX + "px";
+                inputEl.style.top = screenY + "px";
+                inputEl.style.width = screenW + "px";
+                inputEl.style.height = screenH + "px";
+                inputEl.style.borderRadius = (5 * curScale) + "px";
+                inputEl.style.border = (1.5 * curScale) + "px solid #8b5cf6";
+                inputEl.style.font = "bold " + Math.max(9, Math.round(11 * curScale)) + "px Consolas, monospace";
+                inputEl.style.padding = "0 " + Math.max(2, Math.round(6 * curScale)) + "px";
+                inputEl.style.lineHeight = (screenH - 3 * curScale) + "px";
+            };
+            syncGeometry(boxCoords, rect, scale, offset);
+
+            document.body.appendChild(inputEl);
+            let isMounting = true;
+            setTimeout(() => {
+                isMounting = false;
+                inputEl.focus();
+                inputEl.select();
+            }, 10);
+
+            let closed = false;
+            const saveAndClose = (cancel) => {
+                if (closed) return;
+                closed = true;
+                if (!cancel) {
+                    const raw = inputEl.value.trim();
+                    if (colType === "time") {
+                        stop.time = formatColorsetTimeDisplay(raw);
+                    } else if (!raw) {
+                        stop.smooth = "";
+                    } else {
+                        const parsed = parseFloat(raw);
+                        stop.smooth = (Number.isFinite(parsed) && parsed >= 0) ? String(Math.round(parsed)) : "";
+                    }
+                    if (node.syncColorsetPorts) node.syncColorsetPorts();
+                    if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("colorset-edit-cell");
+                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                }
+                node._editing_cell = null;
+                if (inputEl.parentNode) inputEl.remove();
+                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                if (canvas.draw) canvas.draw(true, true);
+            };
+            inputEl._saveAndClose = () => saveAndClose(false);
+
+            inputEl.addEventListener("keydown", (ev) => {
+                ev.stopPropagation();
+                if (ev.key === "Enter") {
+                    ev.preventDefault();
+                    saveAndClose(false);
+                } else if (ev.key === "Escape") {
+                    ev.preventDefault();
+                    saveAndClose(true);
+                }
+            });
+            inputEl.addEventListener("blur", () => {
+                if (!isMounting) saveAndClose(false);
+            });
+        }
+
+        function setupColorsetNode(node) {
+            if (!node.properties) node.properties = {};
+            if (!Array.isArray(node.properties.stops) || node.properties.stops.length === 0) {
+                node.properties.stops = [{ color: "#FFFFFF", time: "", smooth: "" }];
+            }
+            if (typeof node.properties.tag_type !== "string" || !node.properties.tag_type.trim()) {
+                node.properties.tag_type = "\\1c";
+            }
+
+            const ROW_START_Y = 8;
+            const ROW_STEP_Y = 24;
+            const BOX_H = 20;
+            const SWATCH_X = 24;
+            const SWATCH_W = 20;
+
+            node.getColorsetWidths = function() {
+                const stops = Array.isArray(this.properties.stops) && this.properties.stops.length > 0
+                    ? this.properties.stops
+                    : [{ color: "#FFFFFF", time: "", smooth: "" }];
+                const timeHint = getColorsetPlaceholder("time");
+                const smoothHint = getColorsetPlaceholder("smooth");
+                let maxTimeW = Math.max(92, Math.ceil(getExactTextWidth(timeHint, "bold 11px Consolas, monospace") + 18));
+                let maxSmoothW = Math.max(52, Math.ceil(getExactTextWidth(smoothHint, "bold 11px Consolas, monospace") + 18));
+                for (let i = 0; i < stops.length; i++) {
+                    const tRaw = String(stops[i].time !== undefined ? stops[i].time : "").trim();
+                    const sRaw = String(stops[i].smooth !== undefined ? stops[i].smooth : "").trim();
+                    const tText = tRaw || timeHint;
+                    const sText = sRaw || smoothHint;
+                    const tw = Math.ceil(getExactTextWidth(tText, "bold 11px Consolas, monospace") + 18);
+                    const sw = Math.ceil(getExactTextWidth(sText, "bold 11px Consolas, monospace") + 18);
+                    if (tw > maxTimeW) maxTimeW = tw;
+                    if (sw > maxSmoothW) maxSmoothW = sw;
+                }
+                return { timeW: maxTimeW, smoothW: maxSmoothW };
+            };
+
+            node.getColorsetBoxCoords = function(rowIndex, colType) {
+                const widths = this.getColorsetWidths();
+                const y = ROW_START_Y + rowIndex * ROW_STEP_Y;
+                const timeX = SWATCH_X + SWATCH_W + 6;
+                const smoothX = timeX + widths.timeW + 6;
+                if (colType === "swatch") return { x: SWATCH_X, y: y, w: SWATCH_W, h: BOX_H };
+                if (colType === "time") return { x: timeX, y: y, w: widths.timeW, h: BOX_H };
+                return { x: smoothX, y: y, w: widths.smoothW, h: BOX_H };
+            };
+
+            node.getColorsetHeaderButtons = function(nodeWOverride) {
+                // Place Color Picker style '+' / '-' buttons in the title bar (right-aligned)
+                const nodeW = nodeWOverride || (this.size ? this.size[0] : 260);
+                const btnW = 30;
+                const btnH = 20;
+                const btnY = -25;
+                const remX = nodeW - 8 - btnW;
+                const addX = remX - 6 - btnW;
+                return {
+                    add: { x: addX, y: btnY, w: btnW, h: btnH },
+                    rem: { x: remX, y: btnY, w: btnW, h: btnH }
+                };
+            };
+
+            node.getColorsetTagPillCoords = function() {
+                const stops = Array.isArray(this.properties.stops) && this.properties.stops.length > 0
+                    ? this.properties.stops : [{}];
+                const footerY = ROW_START_Y + stops.length * ROW_STEP_Y + 6;
+                const tagLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot)
+                    ? window.PyxisI18n.translateSlot("Tag:")
+                    : "Tag:";
+                const labelX = 34;
+                const labelW = Math.ceil(getExactTextWidth(tagLabel, "bold 11px monospace"));
+                const pillX = labelX + labelW + 8;
+                const pillW = 58;
+                const pillH = 18;
+                return { labelX, footerY, pillX, pillY: footerY, pillW, pillH, tagLabel };
+            };
+
+            node.syncColorsetPorts = function() {
+                if (!Array.isArray(this.properties.stops) || this.properties.stops.length === 0) {
+                    this.properties.stops = [{ color: "#FFFFFF", time: "0:00:00.000", smooth: "0" }];
+                }
+                const numRows = this.properties.stops.length;
+
+                if (!this.inputs) this.inputs = [];
+                while (this.inputs.length < numRows) {
+                    this.addInput("Color " + (this.inputs.length + 1), "data");
+                }
+                while (this.inputs.length > numRows) {
+                    this.removeInput(this.inputs.length - 1);
+                }
+                for (let i = 0; i < numRows; i++) {
+                    this.inputs[i].name = "Color " + (i + 1);
+                    this.inputs[i].label = " ";
+                    this.inputs[i].pos = [10, ROW_START_Y + i * ROW_STEP_Y + BOX_H / 2];
+                }
+
+                const tagsLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot)
+                    ? window.PyxisI18n.translateSlot("Tags") : "Tags";
+
+                if (!this.outputs) this.outputs = [];
+                while (this.outputs.length < 2) {
+                    this.addOutput(this.outputs.length === 0 ? "ASS Color" : "Tags", "data");
+                }
+                while (this.outputs.length > 2) {
+                    this.removeOutput(this.outputs.length - 1);
+                }
+                this.outputs[0].name = "ASS Color";
+                this.outputs[0].label = "Color";
+                this.outputs[1].name = "Tags";
+                this.outputs[1].label = tagsLabel;
+
+                const sz = this.computeSize();
+                this.size = [sz[0], sz[1]];
+                this.outputs[0].pos = [sz[0] - 10, ROW_START_Y + BOX_H / 2];
+                this.outputs[1].pos = [sz[0] - 10, ROW_START_Y + BOX_H / 2 + 20];
+
+                if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+            };
+
+            node.computeSize = function() {
+                const stops = Array.isArray(this.properties.stops) && this.properties.stops.length > 0
+                    ? this.properties.stops
+                    : [{ color: "#FFFFFF", time: "0:00:00.000", smooth: "0" }];
+                const numRows = stops.length;
+                const widths = this.getColorsetWidths();
+
+                const tagsLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot)
+                    ? window.PyxisI18n.translateSlot("Tags") : "Tags";
+                const maxOutW = Math.max(
+                    getExactTextWidth("Color", "11px sans-serif"),
+                    getExactTextWidth(tagsLabel, "11px sans-serif")
+                );
+                const outColW = Math.ceil(maxOutW + 26);
+
+                const rowWithOutW = SWATCH_X + SWATCH_W + 6 + widths.timeW + 6 + widths.smoothW + 10 + outColW;
+                const titleTextW = getExactTextWidth(String(this.title || "Colorset"), "bold 12px sans-serif");
+                const titleMinW = Math.ceil(36 + titleTextW + 16 + 30 + 6 + 30 + 10);
+
+                const tagCoords = this.getColorsetTagPillCoords();
+                const footerMinW = tagCoords.pillX + tagCoords.pillW + 10 + outColW;
+
+                const reqW = Math.max(260, rowWithOutW, titleMinW, footerMinW);
+                // Match Color Gradient / Color Picker bottom clearance for the '?' help button
+                const reqH = ROW_START_Y + numRows * ROW_STEP_Y + 50;
+                return [reqW, reqH];
+            };
+
+            const oldOnConfigure = node.onConfigure;
+            node.onConfigure = function(info) {
+                if (oldOnConfigure) oldOnConfigure.call(this, info);
+                this.syncColorsetPorts();
+            };
+
+            const oldOnDrawForeground = node.onDrawForeground;
+            node.onDrawForeground = function(ctx) {
+                if (oldOnDrawForeground) oldOnDrawForeground.call(this, ctx);
+                if (this.flags && this.flags.collapsed) return;
+
+                const stops = Array.isArray(this.properties.stops) && this.properties.stops.length > 0
+                    ? this.properties.stops
+                    : [{ color: "#FFFFFF", time: "0:00:00.000", smooth: "0" }];
+                const numRows = stops.length;
+                const nodeW = this.size ? this.size[0] : 260;
+
+                for (let i = 0; i < numRows; i++) {
+                    if (this.inputs && this.inputs[i]) {
+                        this.inputs[i].pos = [10, ROW_START_Y + i * ROW_STEP_Y + BOX_H / 2];
+                        this.inputs[i].label = " ";
+                    }
+                }
+                if (this.outputs && this.outputs[0]) {
+                    this.outputs[0].pos = [nodeW - 10, ROW_START_Y + BOX_H / 2];
+                    this.outputs[0].label = "Color";
+                }
+                if (this.outputs && this.outputs[1]) {
+                    this.outputs[1].pos = [nodeW - 10, ROW_START_Y + BOX_H / 2 + 20];
+                }
+
+                const btns = this.getColorsetHeaderButtons(nodeW);
+                const canMinus = numRows > 1;
+
+                ctx.save();
+
+                // Draw '+' button (Color Picker standard)
+                ctx.fillStyle = "#1e293b";
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(btns.add.x, btns.add.y, btns.add.w, btns.add.h, 4);
+                else ctx.rect(btns.add.x, btns.add.y, btns.add.w, btns.add.h);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = "bold 14px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("+", btns.add.x + btns.add.w / 2, btns.add.y + btns.add.h / 2);
+
+                // Draw '-' button (Color Picker standard)
+                ctx.fillStyle = canMinus ? "#1e293b" : "#0f172a";
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(btns.rem.x, btns.rem.y, btns.rem.w, btns.rem.h, 4);
+                else ctx.rect(btns.rem.x, btns.rem.y, btns.rem.w, btns.rem.h);
+                ctx.fill();
+                ctx.strokeStyle = canMinus ? "rgba(255, 255, 255, 0.25)" : "rgba(255, 255, 255, 0.1)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.fillStyle = canMinus ? "#f43f5e" : "#475569";
+                ctx.font = "bold 14px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("-", btns.rem.x + btns.rem.w / 2, btns.rem.y + btns.rem.h / 2);
+
+                // Draw dynamic colour stop rows (Pyxis standard #12161f / #8b5cf6 / #a7f3d0)
+                for (let i = 0; i < numRows; i++) {
+                    const stop = stops[i];
+                    const sw = this.getColorsetBoxCoords(i, "swatch");
+                    const tm = this.getColorsetBoxCoords(i, "time");
+                    const sm = this.getColorsetBoxCoords(i, "smooth");
+                    const isConnected = Boolean(this.inputs && this.inputs[i] && this.inputs[i].link != null);
+
+                    // Swatch
+                    ctx.fillStyle = stop.color || "#FFFFFF";
+                    ctx.strokeStyle = isConnected ? "#8b5cf6" : "rgba(255, 255, 255, 0.25)";
+                    ctx.lineWidth = isConnected ? 1.8 : 1.2;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(sw.x, sw.y, sw.w, sw.h, 4);
+                    else ctx.rect(sw.x, sw.y, sw.w, sw.h);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Time box (standard Pyxis inline input)
+                    const editingTime = this._editing_cell && this._editing_cell.row === i && this._editing_cell.col === "time";
+                    ctx.fillStyle = "#12161f";
+                    ctx.strokeStyle = "#8b5cf6";
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(tm.x, tm.y, tm.w, tm.h, 5);
+                    else ctx.rect(tm.x, tm.y, tm.w, tm.h);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (!editingTime) {
+                        const rawTime = String(stop.time !== undefined ? stop.time : "").trim();
+                        const hasTime = rawTime.length > 0;
+                        ctx.save();
+                        ctx.beginPath();
+                        if (ctx.roundRect) ctx.roundRect(tm.x + 2, tm.y + 2, tm.w - 4, tm.h - 4, 3);
+                        else ctx.rect(tm.x + 2, tm.y + 2, tm.w - 4, tm.h - 4);
+                        ctx.clip();
+                        ctx.font = "bold 11px Consolas, monospace";
+                        ctx.fillStyle = hasTime ? "#a7f3d0" : "#64748b";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(hasTime ? rawTime : getColorsetPlaceholder("time"), tm.x + tm.w / 2, tm.y + tm.h / 2);
+                        ctx.restore();
+                    }
+
+                    // Smoothing box (standard Pyxis inline input)
+                    const editingSmooth = this._editing_cell && this._editing_cell.row === i && this._editing_cell.col === "smooth";
+                    ctx.fillStyle = "#12161f";
+                    ctx.strokeStyle = "#8b5cf6";
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(sm.x, sm.y, sm.w, sm.h, 5);
+                    else ctx.rect(sm.x, sm.y, sm.w, sm.h);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (!editingSmooth) {
+                        const rawSmooth = String(stop.smooth !== undefined ? stop.smooth : "").trim();
+                        const hasSmooth = rawSmooth.length > 0;
+                        ctx.save();
+                        ctx.beginPath();
+                        if (ctx.roundRect) ctx.roundRect(sm.x + 2, sm.y + 2, sm.w - 4, sm.h - 4, 3);
+                        else ctx.rect(sm.x + 2, sm.y + 2, sm.w - 4, sm.h - 4);
+                        ctx.clip();
+                        ctx.font = "bold 11px Consolas, monospace";
+                        ctx.fillStyle = hasSmooth ? "#a7f3d0" : "#64748b";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(hasSmooth ? rawSmooth : getColorsetPlaceholder("smooth"), sm.x + sm.w / 2, sm.y + sm.h / 2);
+                        ctx.restore();
+                    }
+                }
+
+                // Draw footer Tag selector (exact Color Gradient standard)
+                const tagCoords = this.getColorsetTagPillCoords();
+                ctx.font = "bold 11px monospace";
+                ctx.fillStyle = "#94a3b8";
+                ctx.textAlign = "left";
+                ctx.textBaseline = "middle";
+                ctx.fillText(tagCoords.tagLabel, tagCoords.labelX, tagCoords.pillY + tagCoords.pillH / 2);
+
+                ctx.fillStyle = "#12161f";
+                ctx.strokeStyle = "#8b5cf6";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(tagCoords.pillX, tagCoords.pillY, tagCoords.pillW, tagCoords.pillH, 5);
+                else ctx.rect(tagCoords.pillX, tagCoords.pillY, tagCoords.pillW, tagCoords.pillH);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = "bold 11px monospace";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(String(this.properties.tag_type || "\\1c"), tagCoords.pillX + tagCoords.pillW / 2, tagCoords.pillY + tagCoords.pillH / 2);
+
+                ctx.restore();
+            };
+
+            const oldMouseDown = node.onMouseDown;
+            node.onMouseDown = function(e, local_pos, canvas) {
+                if (e.button === 0 && !(this.flags && this.flags.collapsed)) {
+                    const pos = (typeof getSafeLocalPos === "function") ? getSafeLocalPos(this, local_pos, e, canvas) : local_pos;
+                    const lx = pos[0];
+                    const ly = pos[1];
+                    const btns = this.getColorsetHeaderButtons();
+
+                    // Add row '+'
+                    if (lx >= btns.add.x && lx <= btns.add.x + btns.add.w && ly >= btns.add.y && ly <= btns.add.y + btns.add.h) {
+                        this.properties.stops.push({ color: "#FFFFFF", time: "", smooth: "" });
+                        this.syncColorsetPorts();
+                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("colorset-add-row");
+                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        return true;
+                    }
+
+                    // Remove row '-'
+                    if (lx >= btns.rem.x && lx <= btns.rem.x + btns.rem.w && ly >= btns.rem.y && ly <= btns.rem.y + btns.rem.h) {
+                        if (this.properties.stops.length > 1) {
+                            this.properties.stops.pop();
+                            this.syncColorsetPorts();
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("colorset-rem-row");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        }
+                        return true;
+                    }
+
+                    // Per-row interactive targets
+                    const stops = this.properties.stops;
+                    for (let i = 0; i < stops.length; i++) {
+                        const sw = this.getColorsetBoxCoords(i, "swatch");
+                        if (lx >= sw.x && lx <= sw.x + sw.w && ly >= sw.y && ly <= sw.y + sw.h) {
+                            if (typeof showProColorPickerModal === "function") {
+                                const curColor = stops[i].color || "#FFFFFF";
+                                showProColorPickerModal(
+                                    curColor,
+                                    null,
+                                    "Colorset #" + (i + 1),
+                                    (newHex) => {
+                                        stops[i].color = newHex;
+                                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("colorset-color-pick");
+                                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                                    },
+                                    e,
+                                    (liveHex) => {
+                                        stops[i].color = liveHex;
+                                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                                    }
+                                );
+                            }
+                            return true;
+                        }
+
+                        const tm = this.getColorsetBoxCoords(i, "time");
+                        if (lx >= tm.x && lx <= tm.x + tm.w && ly >= tm.y && ly <= tm.y + tm.h) {
+                            openColorsetInlineEditor(this, i, "time");
+                            return true;
+                        }
+
+                        const sm = this.getColorsetBoxCoords(i, "smooth");
+                        if (lx >= sm.x && lx <= sm.x + sm.w && ly >= sm.y && ly <= sm.y + sm.h) {
+                            openColorsetInlineEditor(this, i, "smooth");
+                            return true;
+                        }
+                    }
+
+                    // Tag selector pill (cyclic button matching Color Gradient)
+                    const tagCoords = this.getColorsetTagPillCoords();
+                    if (lx >= tagCoords.pillX && lx <= tagCoords.pillX + tagCoords.pillW && ly >= tagCoords.pillY && ly <= tagCoords.pillY + tagCoords.pillH) {
+                        let curTag = String((this.properties && this.properties.tag_type) ? this.properties.tag_type : "\\1c").trim();
+                        if (!curTag.startsWith("\\")) curTag = "\\" + curTag;
+                        const curIdx = COLORSET_TAG_OPTIONS.findIndex(t => t.toLowerCase() === curTag.toLowerCase());
+                        const nextIdx = (curIdx === -1) ? 0 : ((curIdx + 1) % COLORSET_TAG_OPTIONS.length);
+                        this.properties.tag_type = COLORSET_TAG_OPTIONS[nextIdx];
+                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                        if (canvas && canvas.draw) canvas.draw(true, true);
+                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("colorset-tag-change");
+                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        return true;
+                    }
+                }
+                if (oldMouseDown) return oldMouseDown.call(this, e, local_pos, canvas);
+            };
+
+            node.syncColorsetPorts();
+        }
+
         window.setupCondicionadorNode = setupConditionerNode;
         window.setupConditionerNode = setupConditionerNode;
         window.setupPolaresNode = setupPolarToCartesianNode;
         window.setupPolarToCartesianNode = setupPolarToCartesianNode;
         window.setupAnimationNode = setupAnimationNode;
+        window.setupColorsetNode = setupColorsetNode;
 
 

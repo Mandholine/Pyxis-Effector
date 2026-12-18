@@ -11,7 +11,7 @@ from typing import Optional
 
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 from werkzeug.exceptions import HTTPException
-from werkzeug.serving import make_server
+from werkzeug.serving import WSGIRequestHandler, make_server
 
 from api.contracts import TRANSPORT_POLICY
 from api.routes import ALL_V1_BLUEPRINTS
@@ -218,6 +218,23 @@ def create_flask_app(
     return app
 
 
+_QUIET_POLLING_PATHS = (
+    "/api/v1/diagnostics/logs",
+    "/api/v1/health",
+)
+
+
+class _QuietPollingRequestHandler(WSGIRequestHandler):
+    """Suppresses noisy HTTP 200 access logs for high-frequency polling endpoints."""
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        if str(code) == "200" and getattr(self, "command", "") == "GET":
+            raw_path = (getattr(self, "path", "") or "").split("?", 1)[0]
+            if raw_path in _QUIET_POLLING_PATHS:
+                return
+        super().log_request(code, size)
+
+
 class FlaskAPIServer:
     """Threaded loopback Werkzeug server hosting the Pyxis Flask REST + SSE API."""
 
@@ -243,9 +260,21 @@ class FlaskAPIServer:
         if self.running:
             return self.base_url
         try:
-            self._server = make_server(self.host, self.requested_port, self.app, threaded=True)
+            self._server = make_server(
+                self.host,
+                self.requested_port,
+                self.app,
+                threaded=True,
+                request_handler=_QuietPollingRequestHandler,
+            )
         except OSError:
-            self._server = make_server(self.host, 0, self.app, threaded=True)
+            self._server = make_server(
+                self.host,
+                0,
+                self.app,
+                threaded=True,
+                request_handler=_QuietPollingRequestHandler,
+            )
         self.actual_port = int(self._server.server_port)
         self.running = True
         self._thread = threading.Thread(

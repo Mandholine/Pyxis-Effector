@@ -1365,7 +1365,8 @@ body {
 /* Tooltip alineado a la derecha para botones en el extremo derecho (evita cortes en pantalla) */
 .top-bar-right [data-tooltip]::after,
 .pyxis-floating-header-actions [data-tooltip]::after,
-.pyxis-help-topbar-actions [data-tooltip]::after {
+.pyxis-help-topbar-actions [data-tooltip]::after,
+.pyxis-debug-console-toolbar [data-tooltip]::after {
     left: auto;
     right: 0;
     transform: translateY(-3px);
@@ -1373,7 +1374,8 @@ body {
 
 .top-bar-right [data-tooltip]:hover::after,
 .pyxis-floating-header-actions [data-tooltip]:hover::after,
-.pyxis-help-topbar-actions [data-tooltip]:hover::after {
+.pyxis-help-topbar-actions [data-tooltip]:hover::after,
+.pyxis-debug-console-toolbar [data-tooltip]:hover::after {
     transform: translateY(0);
 }
 
@@ -4873,7 +4875,6 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 35px var(--accent-glow, rgba(34, 133, 140, 0.25));
     display: flex;
     flex-direction: column;
-    overflow: hidden;
     font-family: var(--font-sans, system-ui);
     transform: scale(0.97);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
@@ -4884,12 +4885,15 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 }
 
 .pyxis-debug-console-header {
+    position: relative;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 10px 18px;
     background: var(--bg-topbar, rgba(12, 23, 29, 0.95));
     border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+    border-radius: 12px 12px 0 0;
     gap: 14px;
     flex-shrink: 0;
 }
@@ -5015,10 +5019,12 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 
 .pyxis-debug-console-body-wrap {
     position: relative;
+    z-index: 1;
     flex: 1;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    border-radius: 0 0 12px 12px;
 }
 
 .pyxis-debug-scroll-btn {
@@ -5174,7 +5180,6 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     background: var(--bg-panel, rgba(15, 23, 42, 0.98)) !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75), 0 0 14px var(--accent-glow, rgba(34, 133, 140, 0.35)) !important;
     overflow: visible !important;
-    display: flex !important;
     align-items: center !important;
     padding: 0 !important;
     box-sizing: border-box !important;

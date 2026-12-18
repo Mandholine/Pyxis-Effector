@@ -455,9 +455,9 @@ Dentro del mismo ciclo del iterador indicado, las llamadas repetidas devuelven e
 
 ![Basics/Concatenate](img/concatenate.png)
 
-### 7.1. Puertos de Entrada y Expansión Dinőmica
-* **`In1`, `In2`, $\dots$, `InN`:** Puertos de entrada secuenciales. Al conectar o añadir puertos mediante el botón `(+)`, el nodo agrega ranuras adicionales de forma continua.
-* **Precedencia:** Si un puerto no tiene cable de enlace conectado, el nodo toma el valor escrito manualmente en su campo de texto inline.
+### 7.1. Puertos de Entrada y Expansión Dinámica
+* **`In1`, `In2`, ..., `InN`:** Puertos de entrada secuenciales. Al conectar o añadir puertos mediante el botón `(+)`, el nodo agrega ranuras adicionales de forma continua.
+* **Precedencia y Evaluación Inline:** Si un puerto tiene un cable conectado, usa directamente el valor recibido sin volver a evaluarlo. Si no tiene cable conectado, evalúa las etiquetas ASS, variables y expresiones escritas en su campo inline (ej. `\pos(ink.center+by.char.Rs(0.4*ink.width),ink.top+0.1*ink.height)`) de forma idéntica a `Basics/String`.
 
 ### 7.2. Puertos de Salida (*Outputs*)
 1. **`[1.1] String`:** Cadena de texto resultante tras ensamblar las entradas activas según el modo seleccionado.

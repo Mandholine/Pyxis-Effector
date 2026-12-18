@@ -19,7 +19,7 @@ The **System** category comprises master nodes for terminal event assembly, real
 
 ### 1.2. Input Ports (*Inputs*)
 1. **`Loop / Domain`:** Primary execution flow signal originating from the terminal node of the active branch (`Main Loop`, `MaxLoop`, `Script Code`).
-2. **`Layer`:** Target ASS layer number where the generated dialogue line will be placed (e.g. `0`, `1`, `5`). If unwired, inherits the original dialogue line layer.
+2. **`Layer`:** Target ASS layer number where the generated dialogue line will be placed (e.g. `0`, `1`, `5`). If unwired and not overridden in `Define Vars`, defaults to `0`.
 3. **`Start Time`:** Start timestamp of the ASS event in milliseconds ($ms$). If unwired, adopts the canonical default start time resolved according to the active `Main Loop` iterator:
    * `line` mode: $\text{line.start\_time}$
    * `syl` mode: $\text{line.start\_time} + \text{syl.start\_time}$
@@ -131,7 +131,7 @@ During compilation:
 ### 2.4. Viewport Navigation (Zoom and Pan)
 1. **Mouse Wheel Focal Zoom:** Zooms in or out centring on the pointer position (from $1.0\times$ to $8.0\times$).
 2. **Middle Mouse Button Pan:** Dragging with the middle button navigates the magnified viewport.
-3. **'R' Key Reset:** Pressing `R` over the player resets zoom to $1.0\times$ and centres the viewport.
+3. **Global Reset (`Ctrl + E`):** Pressing `Ctrl + E` anywhere in the interface resets zoom to $1.0\times$, centres the viewport, and restores the native video aspect ratio on active previewers without needing to hover over the player.
 4. **Border and Shadow Fidelity (`ScaledBorderAndShadow`):** When zooming or resizing the player, libass inspects the active script header to scale borders (`\bord`), shadows (`\shad`), and blurs (`\blur`) faithfully, matching the configuration defined in Aegisub or `preview_base.ass`.
 
 ### 2.5. Docking with the `Telemetry` Panel

@@ -36,6 +36,40 @@ except ImportError:
 _MAX_CACHE_SIZE = 1024
 _SLICE_GRID_CACHE = OrderedDict()
 _PARSE_ASSDRAW_CACHE = OrderedDict()
+_MAX_VORONOI_CELL_CACHE = 4096
+_VORONOI_CELL_CACHE = OrderedDict()
+
+
+def _clip_convex_poly_halfplane(poly, mx, my, nx, ny):
+    """Clip a 2D convex polygon against the half-plane (x - mx)*nx + (y - my)*ny >= 0.
+
+    Implements exact Sutherland-Hodgman half-plane clipping in pure Python floats,
+    avoiding ASSDraw string round-trips and Clipper2 invocations for Voronoi cells.
+    """
+    n_pts = len(poly)
+    if n_pts < 3:
+        return []
+    out = []
+    prev_x, prev_y = poly[-1]
+    prev_d = (prev_x - mx) * nx + (prev_y - my) * ny
+    prev_in = prev_d >= 0.0
+    for cur_x, cur_y in poly:
+        cur_d = (cur_x - mx) * nx + (cur_y - my) * ny
+        cur_in = cur_d >= 0.0
+        if cur_in:
+            if not prev_in:
+                denom = prev_d - cur_d
+                if abs(denom) > 1e-12:
+                    t = prev_d / denom
+                    out.append((prev_x + t * (cur_x - prev_x), prev_y + t * (cur_y - prev_y)))
+            out.append((cur_x, cur_y))
+        elif prev_in:
+            denom = prev_d - cur_d
+            if abs(denom) > 1e-12:
+                t = prev_d / denom
+                out.append((prev_x + t * (cur_x - prev_x), prev_y + t * (cur_y - prev_y)))
+        prev_x, prev_y, prev_d, prev_in = cur_x, cur_y, cur_d, cur_in
+    return out
 
 class PyxisShapeStr(str):
     """String subclass retaining pre-parsed Clipper polygons, vector contours, and bounding box metrics.
@@ -113,6 +147,7 @@ class ClipperEngine:
     def clear_cache():
         """Clears all in-memory cache stores in ClipperEngine."""
         _SLICE_GRID_CACHE.clear()
+        _VORONOI_CELL_CACHE.clear()
         _PARSE_ASSDRAW_CACHE.clear()
 
     @staticmethod
@@ -1425,38 +1460,69 @@ class ClipperEngine:
 
         elif mode_key in ["voronoi", "vor"]:
             cell_size = max(8.0, float(size_x) if (size_x and float(size_x) > 0) else 20.0)
+            cell_size_key = round(cell_size, 4)
             c_start = int(math.floor(min_x / cell_size)) - 1
             c_end = int(math.ceil(max_x / cell_size)) + 1
             r_start = int(math.floor(min_y / cell_size)) - 1
             r_end = int(math.ceil(max_y / cell_size)) + 1
-            pts = []
-            for c in range(c_start - 2, c_end + 3):
-                for r in range(r_start - 2, r_end + 3):
-                    rx = ClipperEngine.hash_rand(c, r, 777)
-                    ry = ClipperEngine.hash_rand(r, c, 888)
-                    p_x = c * cell_size + rx * cell_size
-                    p_y = r * cell_size + ry * cell_size
-                    pts.append({"x": p_x, "y": p_y, "c": c, "r": r})
-            for p1 in pts:
-                if c_start <= p1["c"] <= c_end and r_start <= p1["r"] <= r_end:
-                    P = cell_size * 2.5
-                    cell_code = f"m {p1['x'] - P:.3f} {p1['y'] - P:.3f} l {p1['x'] + P:.3f} {p1['y'] - P:.3f} l {p1['x'] + P:.3f} {p1['y'] + P:.3f} l {p1['x'] - P:.3f} {p1['y'] + P:.3f} l {p1['x'] - P:.3f} {p1['y'] - P:.3f}"
-                    for p2 in pts:
-                        if p1 is not p2:
-                            dc, dr = abs(p1["c"] - p2["c"]), abs(p1["r"] - p2["r"])
-                            if dc <= 2 and dr <= 2:
-                                mx, my = (p1["x"] + p2["x"])/2.0, (p1["y"] + p2["y"])/2.0
-                                nx, ny = p1["x"] - p2["x"], p1["y"] - p2["y"]
-                                length = math.sqrt(nx*nx + ny*ny)
-                                if length > 0.001:
-                                    nx, ny = nx / length, ny / length
-                                    tx, ty = -ny, nx
-                                    L = P * 4.0
-                                    hp_code = f"m {mx + tx*L:.3f} {my + ty*L:.3f} l {mx - tx*L:.3f} {my - ty*L:.3f} l {mx - tx*L + nx*L:.3f} {my - ty*L + ny*L:.3f} l {mx + tx*L + nx*L:.3f} {my + ty*L + ny*L:.3f} l {mx + tx*L:.3f} {my + ty*L:.3f}"
-                                    res = ClipperEngine.boolean_intersection(cell_code, hp_code)
-                                    if res and res.strip():
-                                        cell_code = res
-                    masks.append({"code": cell_code, "cx": p1["x"], "cy": p1["y"], "col": p1["c"], "row": p1["r"]})
+
+            pt_map = None
+            P = cell_size * 2.5
+
+            for c in range(c_start, c_end + 1):
+                for r in range(r_start, r_end + 1):
+                    v_key = (cell_size_key, c, r)
+                    cached_cell = _VORONOI_CELL_CACHE.get(v_key)
+                    if cached_cell is not None:
+                        _VORONOI_CELL_CACHE.move_to_end(v_key)
+                        cell_code, p1x, p1y = cached_cell
+                        masks.append({"code": cell_code, "cx": p1x, "cy": p1y, "col": c, "row": r})
+                        continue
+
+                    if pt_map is None:
+                        pt_map = {}
+                        for pc in range(c_start - 2, c_end + 3):
+                            for pr in range(r_start - 2, r_end + 3):
+                                rx = ClipperEngine.hash_rand(pc, pr, 777)
+                                ry = ClipperEngine.hash_rand(r=pr, c=pc, seed=888) if False else ClipperEngine.hash_rand(pr, pc, 888)
+                                pt_map[(pc, pr)] = (pc * cell_size + rx * cell_size, pr * cell_size + ry * cell_size)
+
+                    p1x, p1y = pt_map[(c, r)]
+                    poly = [
+                        (p1x - P, p1y - P),
+                        (p1x + P, p1y - P),
+                        (p1x + P, p1y + P),
+                        (p1x - P, p1y + P),
+                    ]
+                    for dc in (-2, -1, 0, 1, 2):
+                        for dr in (-2, -1, 0, 1, 2):
+                            if dc == 0 and dr == 0:
+                                continue
+                            p2x, p2y = pt_map[(c + dc, r + dr)]
+                            nx = p1x - p2x
+                            ny = p1y - p2y
+                            length = math.hypot(nx, ny)
+                            if length > 0.001:
+                                inv_len = 1.0 / length
+                                clipped = _clip_convex_poly_halfplane(
+                                    poly,
+                                    (p1x + p2x) * 0.5,
+                                    (p1y + p2y) * 0.5,
+                                    nx * inv_len,
+                                    ny * inv_len,
+                                )
+                                if len(clipped) >= 3:
+                                    poly = clipped
+
+                    cell_code = (
+                        f"m {poly[0][0]:.3f} {poly[0][1]:.3f} "
+                        + " ".join(f"l {vx:.3f} {vy:.3f}" for vx, vy in poly[1:])
+                        + f" l {poly[0][0]:.3f} {poly[0][1]:.3f}"
+                    )
+                    if len(_VORONOI_CELL_CACHE) >= _MAX_VORONOI_CELL_CACHE:
+                        _VORONOI_CELL_CACHE.popitem(last=False)
+                    _VORONOI_CELL_CACHE[v_key] = (cell_code, p1x, p1y)
+                    masks.append({"code": cell_code, "cx": p1x, "cy": p1y, "col": c, "row": r})
 
         elif mode_key == "ashlar":
             min_w = max(2.0, float(size_x) if (size_x and float(size_x) > 0) else 10.0)

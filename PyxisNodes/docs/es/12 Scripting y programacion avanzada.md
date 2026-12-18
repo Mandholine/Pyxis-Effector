@@ -110,7 +110,7 @@ Las 80 formas vectoriales incluidas en `Shape/Library` siguen una **nomenclatura
 | **Geometry** | `crystal17`, `geometric10`, `diagonal13r`, `diagonal13l` | 4 |
 
 > [!NOTE]
-> **Funciones heredadas en desuso:** Por compatibilidad con plantillas antiguas siguen existiendo 11 funciones sin prefijo de librería (`shape_circle()`, `shape_square()`, `shape_rectangle()`, `shape_triangle()`, `shape_rhombus()`, `shape_rounded_corners()`, `shape_pentagon()`, `shape_hexagon()`, `shape_octagon()`, `shape_star()`, `shape_heart()`). Para código nuevo utilice siempre los 80 nombres canónicos mediante `shape.<nombre>`, `fx.shape.<nombre>` o `resolve_shape("shape.<nombre>")` (por ejemplo `circangle` en lugar de `rounded_corners` y `diamond` en lugar de `rhombus`).
+> **Acceso canónico a las 80 primitivas:** Todas las formas predefinidas están normalizadas y centradas en `(0, 0)` y se consultan exclusivamente mediante `shape.<nombre>`, `fx.shape.<nombre>`, `resolve_shape("shape.<nombre>")` o `eval_shapes_lib_node(None, shape="<nombre>")`.
 
 ### Composición Procedural de Formas en Código
 
@@ -129,7 +129,7 @@ borde = shape_stroke_node(None, shape=anillo, width=3.0, join_mode="round")
 
 ## Sección 12.C — Catálogo Completo de Uso de Nodos desde Código
 
-Esta sección cubre los 69 nodos canónicos de Pyxis agrupados en sus 8 categorías: qué función Python o helper directo los representa, sus parámetros clave, su formato de retorno y cuándo un nodo pertenece exclusivamente a la topología visual del grafo.
+Esta sección cubre los nodos canónicos de Pyxis agrupados en sus 8 categorías: qué función Python o helper directo los representa, sus parámetros clave, su formato de retorno y cuándo un nodo pertenece exclusivamente a la topología visual del grafo.
 
 ---
 

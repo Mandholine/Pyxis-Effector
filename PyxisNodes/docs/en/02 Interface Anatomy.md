@@ -41,7 +41,7 @@ Fixed permanently along the top edge of the window:
 ```
 
 1. **Version Identifier:**
-   * Engine brand name and active version badge (`v1.1.4`).
+   * Engine brand name and active version badge.
 
 2. **Save (`Save` / `Ctrl+S`):**
    * Saves changes directly to the currently opened template or project file.
@@ -135,7 +135,7 @@ Standard structure of node elements on the canvas:
 
 ## 5. Categories and Thematic Colour Coding
 
-Pyxis organises its 67 nodes across 8 functional categories, each identified by a distinctive theme colour:
+Pyxis organises its nodes across 8 functional categories, each identified by a distinctive theme colour:
 
 | Category | Functional Role | Example Nodes | Distinctive Colour |
 | :--- | :--- | :--- | :--- |

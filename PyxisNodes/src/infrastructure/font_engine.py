@@ -22,10 +22,88 @@ Supports Win32 GDI on Windows with FreeType 26.6 sub-pixel normalization and hig
 from collections import OrderedDict
 import ctypes
 from ctypes import wintypes
+import functools
+import os
 import platform
 import struct
 import threading
 from typing import Dict, Any, Tuple, List, Optional
+
+
+@functools.lru_cache(maxsize=256)
+def read_sfnt_ass_scale(font_path: str, face_index: int = 0) -> float:
+    """Computes the ASS cell-height scale ratio (unitsPerEm / (usWinAscent + usWinDescent)) from SFNT tables.
+
+    Reads the binary `head`, `OS/2`, and `hhea` tables directly from TrueType/OpenType/TTC font files
+    so FreeType and PIL measurement paths match Win32 GDI and libass cell-height scaling identically
+    across Windows, macOS, and Linux.
+
+    Args:
+        font_path: Filesystem path to a .ttf, .otf, or .ttc font file.
+        face_index: Zero-based face index for TrueType Collection (.ttc) files.
+
+    Returns:
+        Scale ratio ``unitsPerEm / cell_height`` (or ``1.0`` if the file cannot be parsed).
+    """
+    if not font_path or not os.path.isfile(font_path):
+        return 1.0
+    try:
+        with open(font_path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return 1.0
+
+    if len(data) < 12:
+        return 1.0
+
+    table_base = 0
+    if data[:4] == b"ttcf":
+        if len(data) < 12:
+            return 1.0
+        num_fonts = struct.unpack_from(">I", data, 8)[0]
+        if num_fonts <= 0 or len(data) < 12 + num_fonts * 4:
+            return 1.0
+        idx = face_index if 0 <= face_index < num_fonts else 0
+        table_base = struct.unpack_from(">I", data, 12 + idx * 4)[0]
+
+    if table_base + 12 > len(data):
+        return 1.0
+
+    num_tables = struct.unpack_from(">H", data, table_base + 4)[0]
+    dir_start = table_base + 12
+    if dir_start + num_tables * 16 > len(data):
+        return 1.0
+
+    tables: Dict[bytes, Tuple[int, int]] = {}
+    for i in range(num_tables):
+        rec_off = dir_start + i * 16
+        tag = data[rec_off:rec_off + 4]
+        if tag in (b"head", b"OS/2", b"hhea"):
+            tbl_off, tbl_len = struct.unpack_from(">II", data, rec_off + 8)
+            tables[tag] = (tbl_off, tbl_len)
+
+    head_info = tables.get(b"head")
+    if not head_info or head_info[1] < 20 or head_info[0] + 20 > len(data):
+        return 1.0
+    upem = float(struct.unpack_from(">H", data, head_info[0] + 18)[0])
+    if upem <= 0.0:
+        return 1.0
+
+    cell = 0.0
+    os2_info = tables.get(b"OS/2")
+    if os2_info and os2_info[1] >= 78 and os2_info[0] + 78 <= len(data):
+        win_asc, win_desc = struct.unpack_from(">HH", data, os2_info[0] + 74)
+        if win_asc + win_desc > 0:
+            cell = float(win_asc + win_desc)
+
+    if cell <= 0.0:
+        hhea_info = tables.get(b"hhea")
+        if hhea_info and hhea_info[1] >= 8 and hhea_info[0] + 8 <= len(data):
+            h_asc, h_desc = struct.unpack_from(">hh", data, hhea_info[0] + 4)
+            if h_asc - h_desc > 0:
+                cell = float(h_asc - h_desc)
+
+    return (upem / cell) if cell > 0.0 else 1.0
 
 class SIZE(ctypes.Structure):
     _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
@@ -164,6 +242,9 @@ class FontEngine:
         gdi32.SelectObject(hdc, old_font)
 
         if len(cls._font_cache) >= 512:
+            for cached_hfont, _ in cls._font_cache.values():
+                if cached_hfont:
+                    gdi32.DeleteObject(cached_hfont)
             cls._font_cache.clear()
 
         cls._font_cache[key] = (hfont, tm)
@@ -344,7 +425,6 @@ class FontEngine:
                 cItems = wintypes.INT()
                 hr = usp10.ScriptItemize(text, cInChars, cInChars + 2, None, None, items, ctypes.byref(cItems))
                 if hr == 0 and cItems.value > 0:
-                    calib = cls.get_font_calibration_ratio(font_name, font_size)
                     sc = ctypes.c_void_p()
                     char_advances = [0.0] * cInChars
                     char_isolated = [0.0] * cInChars
@@ -369,7 +449,7 @@ class FontEngine:
                             for k in range(l):
                                 sz = SIZE()
                                 gdi32.GetTextExtentPoint32W(hdc, it[k], 1, ctypes.byref(sz))
-                                w_k = (float(sz.cx) / 64.0) * calib
+                                w_k = float(sz.cx) / 64.0
                                 char_advances[sc_pos + k] = w_k
                                 char_isolated[sc_pos + k] = w_k
                             continue
@@ -389,13 +469,13 @@ class FontEngine:
 
                         for g_idx, c_indices in cluster_chars.items():
                             if g_idx < pg.value:
-                                w = (float(gw[g_idx]) / 64.0) * calib
+                                w = float(gw[g_idx]) / 64.0
                                 if len(c_indices) > 1:
                                     w_isos = []
                                     for ci in c_indices:
                                         sz_i = SIZE()
                                         gdi32.GetTextExtentPoint32W(hdc, it[ci], 1, ctypes.byref(sz_i))
-                                        w_isos.append((float(sz_i.cx) / 64.0) * calib)
+                                        w_isos.append(float(sz_i.cx) / 64.0)
                                     w_last = w_isos[-1]
                                     if w >= w_last:
                                         lead_w = w - w_last
@@ -456,83 +536,6 @@ class FontEngine:
         return res
 
     @classmethod
-    def get_font_calibration_ratio(cls, font_name: str, font_size: float) -> float:
-        """
-        Calculates the selective FreeType-to-GDI calibration ratio.
-
-        For standard fonts where cell height equals typographic box height (cell == hhea),
-        returns strictly 1.0 (zero alteration). For fonts with metric divergence (e.g. Joan,
-        Calibri), calculates FreeType's continuous ppem quantization ratio to match libass rendering.
-
-        Args:
-            font_name: Typographic font family name.
-            font_size: Typographic point size.
-
-        Returns:
-            Multiplicative calibration ratio for text advances (strictly 1.0 for standard fonts).
-        """
-        fs_key = round(float(font_size), 2)
-        key = (str(font_name).lower(), fs_key)
-        if key in cls._font_ratio_cache:
-            return cls._font_ratio_cache[key]
-
-        if platform.system() != "Windows":
-            cls._font_ratio_cache[key] = 1.0
-            return 1.0
-
-        try:
-            gdi32 = ctypes.windll.gdi32
-            hdc = cls._get_dc()
-            hfont, _ = cls._get_scaled_font(font_name, font_size, False, False, False, False)
-            old_font = gdi32.SelectObject(hdc, hfont)
-
-            tag_os2 = int.from_bytes(b'2/SO', 'big')
-            tag_head = int.from_bytes(b'daeh', 'big')
-            tag_hhea = int.from_bytes(b'aehh', 'big')
-
-            sz_os2 = gdi32.GetFontData(hdc, tag_os2, 0, None, 0)
-            sz_head = gdi32.GetFontData(hdc, tag_head, 0, None, 0)
-            sz_hhea = gdi32.GetFontData(hdc, tag_hhea, 0, None, 0)
-
-            if sz_os2 >= 78 and sz_head >= 20 and sz_hhea >= 8:
-                buf_os2 = ctypes.create_string_buffer(sz_os2)
-                buf_head = ctypes.create_string_buffer(sz_head)
-                buf_hhea = ctypes.create_string_buffer(sz_hhea)
-
-                gdi32.GetFontData(hdc, tag_os2, 0, buf_os2, sz_os2)
-                gdi32.GetFontData(hdc, tag_head, 0, buf_head, sz_head)
-                gdi32.GetFontData(hdc, tag_hhea, 0, buf_hhea, sz_hhea)
-                gdi32.SelectObject(hdc, old_font)
-
-                ascent, descent = struct.unpack('>HH', buf_os2.raw[74:78])
-                cell = ascent + descent
-
-                h_asc, h_desc = struct.unpack('>hh', buf_hhea.raw[4:8])
-                hhea_h = h_asc - h_desc
-
-                upem = struct.unpack('>H', buf_head.raw[18:20])[0]
-
-                if cell == hhea_h or not cell or not hhea_h or not upem:
-                    ratio = 1.0
-                else:
-                    cont_ppem = (upem * font_size) / cell
-                    ratio = (round(cont_ppem) / cont_ppem) if cont_ppem > 0 else 1.0
-
-                if len(cls._font_ratio_cache) >= 512:
-                    cls._font_ratio_cache.clear()
-                cls._font_ratio_cache[key] = ratio
-                return ratio
-            else:
-                gdi32.SelectObject(hdc, old_font)
-        except Exception:
-            pass
-
-        if len(cls._font_ratio_cache) >= 512:
-            cls._font_ratio_cache.clear()
-        cls._font_ratio_cache[key] = 1.0
-        return 1.0
-
-    @classmethod
     def get_shaped_char_advances(cls, font_name: str, font_size: float, bold: bool, italic: bool,
                                  underline: bool, strikeout: bool, text: str) -> Tuple[List[float], bool]:
         """Calculates character advances accounting for OpenType ligatures and glyph substitutions via Uniscribe.
@@ -574,7 +577,6 @@ class FontEngine:
 
             char_advances = [0.0] * cInChars
             has_ligatures = False
-            calib = cls.get_font_calibration_ratio(font_name, font_size)
             sc = ctypes.c_void_p()
 
             for idx in range(cItems.value):
@@ -595,7 +597,7 @@ class FontEngine:
                     for k in range(l):
                         sz = SIZE()
                         gdi32.GetTextExtentPoint32W(hdc, it[k], 1, ctypes.byref(sz))
-                        char_advances[sc_pos + k] = (float(sz.cx) / 64.0) * calib
+                        char_advances[sc_pos + k] = float(sz.cx) / 64.0
                     continue
 
                 if pg.value < l or any(cl[k] == cl[k + 1] for k in range(l - 1)):
@@ -613,13 +615,13 @@ class FontEngine:
 
                 for g_idx, c_indices in cluster_chars.items():
                     if g_idx < pg.value:
-                        w = (float(gw[g_idx]) / 64.0) * calib
+                        w = float(gw[g_idx]) / 64.0
                         if len(c_indices) > 1:
                             w_isos = []
                             for ci in c_indices:
                                 sz_i = SIZE()
                                 gdi32.GetTextExtentPoint32W(hdc, it[ci], 1, ctypes.byref(sz_i))
-                                w_isos.append((float(sz_i.cx) / 64.0) * calib)
+                                w_isos.append(float(sz_i.cx) / 64.0)
                             w_last = w_isos[-1]
                             if w >= w_last:
                                 lead_w = w - w_last
@@ -677,8 +679,6 @@ class FontEngine:
 
         # Direct conversion on 26.6 sub-pixel scale (64x)
         base_w = (float(sz.cx) / 64.0) * (scale_x / 100.0)
-        calib = cls.get_font_calibration_ratio(font_name, font_size)
-        base_w *= calib
         extra_spacing = float(spacing) * max(0, len(text) - 1) * (scale_x / 100.0)
         final_w = base_w + extra_spacing
 
@@ -699,24 +699,26 @@ class FontEngine:
 
     @classmethod
     def _get_freetype_face(cls, font_path: str, font_size: float):
-        """Retrieves or opens a cached FreeType Face configured for the target 26.6 character size."""
+        """Retrieves or opens a cached FreeType Face configured for ASS cell-height 26.6 size."""
         import freetype
 
-        target_sz = int(round(float(font_size) * 64.0))
         entry = cls._ft_face_cache.get(font_path)
         if entry is not None:
-            face, last_sz = entry
+            face, ass_scale, last_sz = entry
+            target_sz = int(round(float(font_size) * ass_scale * 64.0))
             cls._ft_face_cache.move_to_end(font_path)
             if last_sz != target_sz:
                 face.set_char_size(target_sz)
-                cls._ft_face_cache[font_path] = (face, target_sz)
+                cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
             return face
 
         face = freetype.Face(font_path)
+        ass_scale = read_sfnt_ass_scale(font_path)
+        target_sz = int(round(float(font_size) * ass_scale * 64.0))
         face.set_char_size(target_sz)
         while len(cls._ft_face_cache) >= cls.MAX_FT_FACE_CACHE:
             cls._ft_face_cache.popitem(last=False)
-        cls._ft_face_cache[font_path] = (face, target_sz)
+        cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
         return face
 
     @classmethod
@@ -741,7 +743,7 @@ class FontEngine:
         try:
             with cls._ft_lock:
                 face = cls._get_freetype_face(path, font_size)
-                load_flags = freetype.FT_LOAD_DEFAULT | freetype.FT_LOAD_NO_BITMAP
+                load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
                 widths: List[float] = []
                 for char in text:
                     face.load_char(char, load_flags)
@@ -791,7 +793,7 @@ class FontEngine:
         try:
             with cls._ft_lock:
                 face = cls._get_freetype_face(path, font_size)
-                load_flags = freetype.FT_LOAD_DEFAULT | freetype.FT_LOAD_NO_BITMAP
+                load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
                 total_advance = 0.0
                 for char in text:
                     face.load_char(char, load_flags)
@@ -821,9 +823,19 @@ class FontEngine:
 
         try:
             from PIL import ImageFont
-            font = ImageFont.truetype(font_name, int(font_size))
-            bbox = font.getbbox(text)
-            w = (bbox[2] - bbox[0]) * (scale_x / 100.0) + spacing * max(0, len(text) - 1)
+            font_path = cls._resolve_font_path(font_name, bold, italic) or font_name
+            ass_scale = read_sfnt_ass_scale(font_path) if os.path.isfile(str(font_path)) else 1.0
+            pil_size = max(1.0, float(font_size) * ass_scale)
+            try:
+                font = ImageFont.truetype(font_path, pil_size)
+            except TypeError:
+                font = ImageFont.truetype(font_path, max(1, int(round(pil_size))))
+            if hasattr(font, "getlength"):
+                base_w = float(font.getlength(text))
+            else:
+                bbox = font.getbbox(text)
+                base_w = float(bbox[2] - bbox[0])
+            w = base_w * (scale_x / 100.0) + float(spacing) * max(0, len(text) - 1) * (scale_x / 100.0)
             h = float(font_size)
             return float(w), h, float(h * 0.2), 0.0
         except Exception:

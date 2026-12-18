@@ -352,7 +352,7 @@
          * Persists window size, location, and sidebar split width into LocalStorage.
          */
         saveBounds() {
-            if (this.isMaximized) return;
+            if (this.isMaximized || this.isMinimized) return;
             try {
                 const rect = this.container.getBoundingClientRect();
                 const state = {
@@ -609,6 +609,15 @@
                 this.isSplitterDragging = false;
                 this.container.classList.remove("is-resizing-splitter");
             }
+            if (this.isMinimized) {
+                this.isMinimized = false;
+                this.container.classList.remove("is-minimized");
+                const minBtn = this.container.querySelector("#pyxis-help-btn-minimize");
+                if (minBtn) {
+                    minBtn.setAttribute("data-i18n-tooltip", "help.minimize_tooltip");
+                    minBtn.setAttribute("data-tooltip", this.t("help.minimize_tooltip", null, "Minimize"));
+                }
+            }
             document.body.style.userSelect = "";
             document.body.style.cursor = "";
             this.container.style.display = "none";
@@ -637,8 +646,10 @@
             this.container.classList.toggle("is-minimized", this.isMinimized);
             const btn = this.container.querySelector("#pyxis-help-btn-minimize");
             if (this.isMinimized) {
+                btn.setAttribute("data-i18n-tooltip", "help.restore_tooltip");
                 btn.setAttribute("data-tooltip", this.t("help.restore_tooltip", null, "Restore"));
             } else {
+                btn.setAttribute("data-i18n-tooltip", "help.minimize_tooltip");
                 btn.setAttribute("data-tooltip", this.t("help.minimize_tooltip", null, "Minimize"));
                 // Al restaurar, garantizar que no quede desbordado fuera de la pantalla
                 const rect = this.container.getBoundingClientRect();
@@ -677,6 +688,7 @@
                     t: this.container.style.top
                 };
                 maxIcon.innerHTML = `<rect x="5" y="7" width="14" height="14" rx="2" ry="2"></rect><polyline points="9 7 9 3 19 3 19 13 15 13"></polyline>`;
+                maxBtn.setAttribute("data-i18n-tooltip", "help.restore_tooltip");
                 maxBtn.setAttribute("data-tooltip", this.t("help.restore_tooltip", null, "Restore"));
             } else {
                 if (this.savedBounds) {
@@ -686,6 +698,7 @@
                     this.container.style.top = this.savedBounds.t;
                 }
                 maxIcon.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>`;
+                maxBtn.setAttribute("data-i18n-tooltip", "help.maximize_tooltip");
                 maxBtn.setAttribute("data-tooltip", this.t("help.maximize_tooltip", null, "Maximize"));
             }
         }

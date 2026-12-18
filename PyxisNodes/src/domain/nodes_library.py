@@ -318,6 +318,17 @@ system_node(
 )
 
 system_node(
+    "Functions", "Colorset", node_kind="data", color="#8B5CF6",
+    inputs=["Color 1"],
+    outputs=["ASS Color", "Tags"],
+    properties={
+        "tag_type": "\\1c",
+        "stops": [{"color": "#FFFFFF", "time": "", "smooth": ""}],
+    },
+    widgets=[]
+)
+
+system_node(
     "Time", "Lead In", node_kind="data", color="#2563EB",
     inputs=["Delay (ms)"], outputs=["Data"],
     properties={"delay_ms": "40"},
@@ -822,7 +833,7 @@ system_node(
         "strictly_simple": "0",
         "reverse_subj": "0",
         "reverse_clip": "0",
-        "anchor": "center",
+        "anchor": "relative",
         "out_mode": "shape",
         "scale": "10000.0"
     },
@@ -881,7 +892,7 @@ system_node(
             "evenodd", "nonzero", "positive", "negative"
         ]},
         {"type": "combo", "name": "Anchor:", "property": "anchor", "values": [
-            "pieces", "relative", "relative2", "origin", "center", "parent_org", "pos", "absolute"
+            "pieces", "relative", "relative2", "parent_org", "pos", "absolute", "center", "origin"
         ]},
         {"type": "combo", "name": "Order:", "property": "order", "values": [
             "79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand", "path", "path_inv"

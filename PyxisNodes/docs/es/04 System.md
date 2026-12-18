@@ -19,7 +19,7 @@ La categoría **System** comprende los nodos de ensamblaje terminal, renderizado
 
 ### 1.2. Puertos de Entrada (*Inputs*)
 1. **`Loop / Domain`:** Entrada principal de señal de flujo proveniente del último nodo de la rama (`Main Loop`, `MaxLoop`, `Script Code`).
-2. **`Layer`:** Número de capa ASS donde se escribirá la línea (ej. `0`, `1`, `5`). Si no está conectado, hereda la capa original de la línea de diálogo.
+2. **`Layer`:** Número de capa ASS donde se escribirá la línea (ej. `0`, `1`, `5`). Si no está conectado ni sobrescrito en `Define Vars`, usa `0` por defecto.
 3. **`Start Time`:** Tiempo de inicio del evento ASS en milisegundos ($ms$). Si no está conectado, adopta el valor de inicio resuelto por defecto según el iterador de `Main Loop`:
    * Modo `line`: $\text{line.start\_time}$
    * Modo `syl`: $\text{line.start\_time} + \text{syl.start\_time}$
@@ -131,7 +131,7 @@ Durante la compilación:
 ### 2.4. Navegación en el Visor (Zoom y Desplazamiento)
 1. **Zoom con Rueda del Ratón:** Amplía o reduce el encuadre tomando la posición del cursor como punto focal (de $1.0\times$ a $8.0\times$).
 2. **Desplazamiento con Botón Central:** Arrastrar con el botón central del ratón permite recorrer el área ampliada.
-3. **Restablecimiento con Tecla 'R':** Pulsar la tecla `R` sobre el reproductor devuelve el zoom a $1.0\times$ y centra el encuadre.
+3. **Restablecimiento global con `Ctrl + E`:** Pulsar `Ctrl + E` en cualquier parte de la interfaz devuelve el zoom a $1.0\times$, centra el encuadre y restaura la relación de aspecto nativa del video en los previsualizadores activos (sin necesidad de tener el puntero sobre el reproductor).
 4. **Fidelidad de Bordes y Sombras (`ScaledBorderAndShadow`):** Al aplicar zoom o redimensionar el visor, libass consulta el encabezado del archivo activo para escalar fielmente el grosor de bordes (`\bord`), sombras (`\shad`) y desenfoques (`\blur`), garantizando concordancia absoluta con la configuración fijada en Aegisub o en `preview_base.ass`.
 
 ### 2.5. Conexión con el Panel `Telemetry`

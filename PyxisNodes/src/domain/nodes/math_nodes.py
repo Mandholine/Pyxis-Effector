@@ -1451,15 +1451,20 @@ def _pyxis_random_rms(min_val=None, max_val=None, step=0.001, context=None):
 
 def _pyxis_random_re(options_str="", context=None):
     """
-    Pick a pseudo-random option from a comma-separated list of candidate elements.
+    Pick a pseudo-random option from a sequence or comma-separated list of candidate elements.
 
     Args:
-        options_str (str): Comma-separated choices (e.g. "red, green, blue").
+        options_str (str | list | tuple): Candidate elements as a sequence or comma-separated string.
         context (dict | None): Context dictionary.
 
     Returns:
-        str: Selected item trimmed of whitespace.
+        Any: Selected element (trimmed string if sourced from a comma-separated string).
     """
+    if isinstance(options_str, (list, tuple)):
+        parts = [item for item in options_str if item is not None and str(item).strip() != ""]
+        if not parts:
+            return ""
+        return random.choice(parts)
     s = str(options_str or "").strip()
     if not s: return ""
     parts = [p.strip() for p in s.split(",") if p.strip()]
@@ -1754,6 +1759,18 @@ class PyxisScopedRandom:
         if cache_key in cache:
             return cache[cache_key]
 
+        if mode_name == "Re":
+            if len(args) > 1:
+                opt = list(args)
+            elif len(args) == 1:
+                opt = args[0]
+            else:
+                opt = kwargs.get("options", "")
+            clean_kwargs = {k: v for k, v in kwargs.items() if k not in ("by", "iter", "iterator", "options", "min_val", "min", "max_val", "max", "step", "tag", "callsite", "slot", "id")}
+            res = math_random_master(ctx, mode=mode_name, options=opt, iterator="", by="", **clean_kwargs)
+            cache[cache_key] = res
+            return res
+
         if len(args) == 0:
             mn = kwargs.get("min_val", kwargs.get("min", None))
             mx = kwargs.get("max_val", kwargs.get("max", None))
@@ -1772,6 +1789,8 @@ class PyxisScopedRandom:
             st = args[2]
 
         clean_kwargs = {k: v for k, v in kwargs.items() if k not in ("by", "iter", "iterator", "min_val", "min", "max_val", "max", "step", "tag", "callsite", "slot", "id")}
+        if mode_name == "Rfake" and len(args) >= 3 and "counter" not in clean_kwargs:
+            clean_kwargs["counter"] = args[2]
         res = math_random_master(ctx, mode=mode_name, min_val=mn, max_val=mx, step=st, iterator="", by="", **clean_kwargs)
         cache[cache_key] = res
         return res

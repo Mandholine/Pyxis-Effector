@@ -34,27 +34,20 @@ def eval_tag_manipulator(self, node_id, node, props, context, output_slot_index=
 
 
 def eval_conditioner(self, node_id, node, props, context, output_slot_index=0):
-    """Evaluate ``Functions/Conditioner`` ternary if-then-else selector."""
-    cond_raw = self.get_input_value(node, 0, context)
-    if cond_raw == "":
-        cond_raw = _get_prop_value(props, "condition", "True")
-    if_true = self.get_input_value(node, 1, context)
-    if if_true == "":
-        if_true = _get_prop_value(props, "if_true", "")
-    if_false = self.get_input_value(node, 2, context)
-    if if_false == "":
-        if_false = _get_prop_value(props, "if_false", "")
+    """Evaluate ``Functions/Conditioner`` ternary if-then-else selector with strict lazy branching."""
+    from domain.nodes.tag_nodes import eval_condition_bool
+    from domain.property_schema import resolve_port_or_prop
 
-    from domain.nodes.tag_nodes import node_conditioner
+    cond_raw = resolve_port_or_prop(self, node, 0, "condition", context, default="True", force_mode="C")
+    is_true = eval_condition_bool(cond_raw, context)
 
-    return str(
-        node_conditioner(
-            context,
-            condition=cond_raw,
-            if_true=if_true,
-            if_false=if_false,
-        )
-    )
+    # Strictly lazy branch evaluation: only the winning branch port or inline property is evaluated.
+    active_port = 1 if is_true else 2
+    active_prop = "if_true" if is_true else "if_false"
+    chosen = resolve_port_or_prop(self, node, active_port, active_prop, context, default="", force_mode="B")
+    if isinstance(chosen, (list, tuple)):
+        return ", ".join(str(x) for x in chosen if x is not None)
+    return str(chosen) if chosen is not None else ""
 
 
 def eval_polar_to_cartesian(self, node_id, node, props, context, output_slot_index=0):
@@ -1088,6 +1081,30 @@ def eval_color_gradient(self, node_id, node, props, context, output_slot_index=0
         return f"[Err Color Gradient: {e}]"
 
 
+def eval_colorset(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Functions/Colorset`` global video-time colour scheduler."""
+    try:
+        from domain.nodes.tag_nodes import node_colorset
+
+        stops_raw = _get_prop_value(props, "stops", None)
+        if not isinstance(stops_raw, list) or len(stops_raw) == 0:
+            stops_raw = [{"color": "#FFFFFF", "time": "0:00:00.000", "smooth": "0"}]
+        tag_type_raw = str(_get_prop_value(props, "tag_type", "\\1c")).strip()
+        input_colors = [
+            self.get_input_value(node, idx, context)
+            for idx in range(len(stops_raw))
+        ]
+        return node_colorset(
+            context=context,
+            stops=stops_raw,
+            tag_type=tag_type_raw,
+            input_colors=input_colors,
+            output_slot_index=output_slot_index,
+        )
+    except Exception as e:
+        return f"[Err Colorset: {e}]"
+
+
 def eval_interpolator(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Functions/Interpolator`` polymorphic easing interpolation."""
     try:
@@ -1456,6 +1473,7 @@ def register_handlers(registry: NodeHandlerRegistry) -> None:
     registry.register("Functions/Glitter", eval_glitter)
     registry.register("Functions/Conditioner", eval_conditioner)
     registry.register("Functions/Color Gradient", eval_color_gradient)
+    registry.register("Functions/Colorset", eval_colorset)
     registry.register("Functions/Clip Gradient", eval_clip_gradient)
     registry.register("Functions/IMG to pixels", eval_img_to_pixels)
     registry.register("Functions/Animation", eval_animation)

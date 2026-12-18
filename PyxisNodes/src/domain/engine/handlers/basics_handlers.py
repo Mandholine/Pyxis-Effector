@@ -17,11 +17,10 @@ def eval_number(self, node_id, node, props, context, output_slot_index=0):
 
 def eval_string(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/String`` inline template without physical newlines."""
-    from domain.string_evaluator import eval_string_template
+    from domain.property_schema import resolve_property_value
 
-    val_raw = str(_get_prop_value(props, "value", ""))
-    val_clean = val_raw.replace("\r\n", "").replace("\r", "").replace("\n", "")
-    return eval_string_template(val_clean, context)
+    val_raw = _get_prop_value(props, "value", "")
+    return resolve_property_value("Basics/String", "value", val_raw, context, node_id=node_id, force_mode="B")
 
 
 def eval_text(self, node_id, node, props, context, output_slot_index=0):
@@ -210,6 +209,8 @@ def eval_multirandom(self, node_id, node, props, context, output_slot_index=0):
 
 def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/Concatenate`` in basic separator or zip keyframe mode."""
+    from domain.property_schema import resolve_port_or_prop, resolve_property_value
+
     inputs_count = len(node.get("inputs", []))
     mode = str(_get_prop_value(props, "mode", "basic")).strip().lower()
 
@@ -220,8 +221,13 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
             has_link = inp_def.get("link") is not None
 
             wire_val = self.get_input_value(node, i, context) if has_link else None
-            box_prop = props.get(f"In{i + 1}", props.get(f"in{i + 1}", ""))
-            box_tag = str(box_prop).strip() if box_prop is not None else ""
+            prop_key = f"In{i + 1}"
+            box_prop = props.get(prop_key, "")
+            box_tag = (
+                str(resolve_property_value("Basics/Concatenate", prop_key, box_prop, context, node_id=node_id)).strip()
+                if box_prop
+                else ""
+            )
 
             if has_link and wire_val is not None and str(wire_val).strip() != "":
                 if isinstance(wire_val, (list, tuple)):
@@ -261,7 +267,7 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
 
     static_an_match = None
     for j in range(inputs_count):
-        box_prop = props.get(f"In{j + 1}", props.get(f"in{j + 1}", ""))
+        box_prop = props.get(f"In{j + 1}", "")
         if box_prop:
             m_box = re.findall(r"\\an([1-9])", str(box_prop))
             if m_box:
@@ -271,40 +277,33 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
 
     values = []
     for i in range(inputs_count):
-        val = self.get_input_value(node, i, context)
-        if val == "":
-            val = props.get(f"In{i + 1}", props.get(f"in{i + 1}", ""))
+        val = resolve_port_or_prop(self, node, i, f"In{i + 1}", context, default="")
         if val != "":
             values.append(str(val))
     sep = str(_get_prop_value(props, "separator", "nil")).strip().lower()
-    if sep in ("nil", "", "none"):
-        sep_char = ""
-    elif sep == "space":
-        sep_char = " "
-    elif sep == "comma":
-        sep_char = ","
-    elif sep == "semicolon":
-        sep_char = ";"
-    elif sep in ("newline", "\\n", "\n"):
-        sep_char = "\n"
-    else:
-        sep_char = sep
+    sep_map = {
+        "nil": "",
+        "space": " ",
+        "comma": ",",
+        "semicolon": ";",
+        "newline": "\n",
+    }
+    sep_char = sep_map.get(sep, "")
     return sep_char.join(values)
 
 
 def eval_dynamic_format(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/Dynamic Format`` printf-style formatting over scalar or batch inputs."""
     try:
+        from domain.property_schema import resolve_port_or_prop
+
         fmt = str(_get_prop_value(props, "format", "%s"))
         inputs_list = node.get("inputs", [])
         inputs_count = len(inputs_list)
 
         values = []
         for i in range(inputs_count):
-            val = self.get_input_value(node, i, context)
-            if val is None or str(val) == "":
-                prop_name = f"In{i + 1}"
-                val = props.get(prop_name, props.get(f"in{i + 1}", ""))
+            val = resolve_port_or_prop(self, node, i, f"In{i + 1}", context, default="")
             values.append(str(val) if val is not None else "")
 
         if not values and "%" not in fmt:
@@ -573,11 +572,9 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
             loop_context["fx"] = FxContext(loop_context)
             loop_context["by"] = PyxisByDispatcher(loop_context)
 
-            active_vars = loop_context.get("_active_set_vars", [])
-            for v_str in active_vars:
-                self._apply_set_vars_to_context(
-                    v_str, loop_context, loop_context.get("active_unit") or loop_context.get("line")
-                )
+            self._reapply_active_set_vars(
+                loop_context, loop_context.get("active_unit") or loop_context.get("line")
+            )
 
             raw_tags_k = ""
             if tags_port_idx is not None and self.is_port_connected(node, tags_port_idx):

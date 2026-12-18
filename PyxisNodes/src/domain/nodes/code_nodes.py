@@ -180,23 +180,8 @@ def _get_static_base_scope():
     })
 
     try:
-        from domain.nodes.shape_nodes import (
-            shape_circle, shape_square, shape_rectangle, shape_triangle, shape_rhombus,
-            shape_rounded_corners, shape_pentagon, shape_hexagon, shape_octagon,
-            shape_star, shape_heart, resolve_shape_value
-        )
+        from domain.nodes.shape_nodes import resolve_shape_value
         scope.update({
-            "shape_circle": lambda ctx=None: shape_circle(ctx),
-            "shape_square": lambda ctx=None: shape_square(ctx),
-            "shape_rectangle": lambda ctx=None: shape_rectangle(ctx),
-            "shape_triangle": lambda ctx=None: shape_triangle(ctx),
-            "shape_rhombus": lambda ctx=None: shape_rhombus(ctx),
-            "shape_rounded_corners": lambda ctx=None: shape_rounded_corners(ctx),
-            "shape_pentagon": lambda ctx=None: shape_pentagon(ctx),
-            "shape_hexagon": lambda ctx=None: shape_hexagon(ctx),
-            "shape_octagon": lambda ctx=None: shape_octagon(ctx),
-            "shape_star": lambda ctx=None: shape_star(ctx),
-            "shape_heart": lambda ctx=None: shape_heart(ctx),
             "resolve_shape": lambda name, ctx=None: resolve_shape_value(name, ctx)
         })
     except ImportError:
@@ -235,6 +220,19 @@ def _get_static_base_scope():
         "an_n", "an_max", "anim_n", "anim_max"
     ):
         scope[subloop_n] = 1
+
+    scope["s_x"] = 0.0
+    scope["s_y"] = 0.0
+    scope["d_x"] = 0.0
+    scope["d_y"] = 0.0
+    scope["a_x"] = 0.0
+    scope["a_y"] = 0.0
+    scope["p_x"] = 0.0
+    scope["p_y"] = 0.0
+    scope["ip_x"] = 0.0
+    scope["ip_y"] = 0.0
+    scope["tp_x"] = 0.0
+    scope["tp_y"] = 0.0
 
     for k_alias in ("order", "style", "actor", "effect", "layer"):
         scope[k_alias] = k_alias
@@ -1174,9 +1172,7 @@ def _sync_lua_globals_to_context(g, context, ctx_dict, initial_vals=None):
         "map_range", "map_value", "ease_in", "ease_out", "ease_in_out", "cubic_in", "cubic_out",
         "elastic", "bounce", "back", "sine_wave", "square_wave", "triangle_wave", "sawtooth_wave",
         "polar", "bezier", "ipol", "time_to_frame", "duration", "parse_ass_time", "format_ass_time",
-        "strip_tags", "kana", "shape_circle", "shape_square", "shape_rectangle", "shape_triangle",
-        "shape_rhombus", "shape_rounded_corners", "shape_pentagon", "shape_hexagon", "shape_octagon",
-        "shape_star", "shape_heart", "resolve_shape", "time_lead_in", "time_lead_out",
+        "strip_tags", "kana", "resolve_shape", "time_lead_in", "time_lead_out",
         "time_middle_1", "time_middle_2", "time_loop_1", "time_loop_2", "li", "lo", "m1", "m2",
         "l1", "l2", "remember", "recall", "audio_rms", "audio_peak", "audio_band", "audio_fft"
     }
@@ -1552,7 +1548,7 @@ def execute_python_script(context, script, inputs_map):
     eval_scope["R2d"] = _make_rnd_caller("R2d", 1.0)
     eval_scope["Rbool"] = lambda prob=50.0, **kwargs: math_random_master(context, mode="Rbool", min_val=prob, **kwargs)
     eval_scope["Rcolor"] = lambda c1="#FFFFFF", c2="#000000", **kwargs: math_random_master(context, mode="Rcolor", min_val=c1, max_val=c2, **kwargs)
-    eval_scope["Re"] = lambda options="", **kwargs: math_random_master(context, mode="Re", options=options, **kwargs)
+    eval_scope["Re"] = lambda *args, options="", **kwargs: math_random_master(context, mode="Re", options=(list(args) if len(args) > 1 else (args[0] if len(args) == 1 else options)), **kwargs)
     eval_scope["Rfake"] = lambda *args, **kwargs: math_random_master(context, mode="Rfake", *args, **kwargs)
     eval_scope["rand"] = eval_scope["R"]
 
@@ -1841,7 +1837,7 @@ def execute_lua_script(context, script, inputs_map):
         g.R2d = _make_lua_rnd_caller("R2d", 1.0)
         g.Rbool = lambda prob=50.0, **kwargs: math_random_master(context, mode="Rbool", min_val=prob, **kwargs)
         g.Rcolor = lambda c1="#FFFFFF", c2="#000000", **kwargs: math_random_master(context, mode="Rcolor", min_val=c1, max_val=c2, **kwargs)
-        g.Re = lambda options="", **kwargs: math_random_master(context, mode="Re", options=options, **kwargs)
+        g.Re = lambda *args, options="", **kwargs: math_random_master(context, mode="Re", options=(list(args) if len(args) > 1 else (args[0] if len(args) == 1 else options)), **kwargs)
         g.Rfake = lambda *args, **kwargs: math_random_master(context, mode="Rfake", *args, **kwargs)
         g.rand = g.R
 
@@ -1910,22 +1906,7 @@ def execute_lua_script(context, script, inputs_map):
         g.kana = _pyxis_kana
 
         try:
-            from domain.nodes.shape_nodes import (
-                shape_circle, shape_square, shape_rectangle, shape_triangle, shape_rhombus,
-                shape_rounded_corners, shape_pentagon, shape_hexagon, shape_octagon,
-                shape_star, shape_heart, resolve_shape_value
-            )
-            g.shape_circle = lambda: shape_circle(context)
-            g.shape_square = lambda: shape_square(context)
-            g.shape_rectangle = lambda: shape_rectangle(context)
-            g.shape_triangle = lambda: shape_triangle(context)
-            g.shape_rhombus = lambda: shape_rhombus(context)
-            g.shape_rounded_corners = lambda: shape_rounded_corners(context)
-            g.shape_pentagon = lambda: shape_pentagon(context)
-            g.shape_hexagon = lambda: shape_hexagon(context)
-            g.shape_octagon = lambda: shape_octagon(context)
-            g.shape_star = lambda: shape_star(context)
-            g.shape_heart = lambda: shape_heart(context)
+            from domain.nodes.shape_nodes import resolve_shape_value
             g.resolve_shape = lambda name: resolve_shape_value(name, context)
         except ImportError:
             pass

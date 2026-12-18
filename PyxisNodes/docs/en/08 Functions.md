@@ -1,6 +1,6 @@
 # Functions
 
-The **Functions** category contains 16 specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
+The **Functions** category contains specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
 
 ### Chapter Thematic Structure:
 * **Section 8.A — Tag Modulation, Oscillators, and Conditional Logic:** [`Tag Manipulator`](#1-node-functionstag-manipulator-ass-tag-manipulator) (§1), [`Tag Oscillator`](#2-node-functionstag-oscillator-periodic-tag-modulator) (§2), [`Glitter`](#3-node-functionsglitter-stochastic-sparkle-generator) (§3), [`Conditioner`](#4-node-functionsconditioner-logical-data-branching) (§4), [`Animation`](#8-node-functionsanimation-fbf-frame-switcher-and-alpha-modulator) (§8).
@@ -292,8 +292,8 @@ Base Value (Rest) ───────┴────/         \─────
 
 ### 4.1. Input Ports and Body Properties (*Inputs & Properties*)
 1. **`Condition` (`condition`):** Boolean conditional expression. Accepts boolean constants (`True`, `False`, `1`, `0`), numeric comparisons (`syl.i % 2 == 0`, `char.i > 3`), membership checks (`line.style == "Romaji"`, `'kanji' in line.tags_str`), or incoming boolean cables. (Default: `"True"`).
-2. **`If True` (`if_true`):** Data emitted when the condition evaluates to true ($C = \text{True}$). Can be an ASS tag string, number, list, or connected cable. (Default: `""`).
-3. **`If False` (`if_false`):** Data emitted when the condition evaluates to false ($C = \text{False}$). (Default: `""`).
+2. **`If True` (`if_true`):** Data emitted when the condition evaluates to true. Can be an ASS tag string with expressions, number, list, or connected cable. Evaluated lazily only when the condition is true. (Default: `""`).
+3. **`If False` (`if_false`):** Data emitted when the condition evaluates to false. Evaluated lazily only when the condition is false; the inactive branch is never computed during generation or preview. (Default: `""`).
 
 ---
 
@@ -564,6 +564,7 @@ Emitting a closed 4-point vector path: `\clip(m p1_x p1_y l p2_x p2_y l p3_x p3_
 #### Injected Context Variables:
 * **`ip_i` / `img_p_i`:** Active particle index in the loop ($1 \dots N$).
 * **`ip_n` / `img_p_n` / `total_pixels` / `maxloop`:** Total active particle count.
+* **`ip_x`, `ip_y`:** Screen-space $X$ and $Y$ coordinates of the active pixel for conditioning or overriding via expressions and tags.
 * **`fx_pos_x`, `fx_pos_y`, `x`, `y`:** Absolute particle coordinates.
 
 ---
@@ -1119,6 +1120,7 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 #### Injected Context Variables:
 * `p_i` / `tp_i`: Active particle index ($1 \dots N$).
 * `p_n` / `tp_n` / `maxloop`: Total particle count ($N$).
+* `p_x`, `p_y`: Screen-space $X$ and $Y$ coordinates of the active particle.
 * `x, y` / `fx_pos_x, fx_pos_y`: Absolute Cartesian coordinates of active particle.
 
 ---
@@ -1295,6 +1297,9 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{if } \text{accel} > 
 5. **`[1.5] Y`:** Discrete vertical coordinate $Y$ on the path (px).
 6. **`[1.6] Length`:** Total arc length $L_{\text{total}}$ of the guide path in pixels.
 
+#### Injected Context Variables:
+* `tp_x`, `tp_y`: Screen-space $X$ and $Y$ coordinates of the active glyph along the path.
+
 ---
 
 ### 15.4. Algorithmic Detail and Curvature Kinematics
@@ -1415,3 +1420,76 @@ TrueType/OpenType Font ───> FontVectorEngine (Win32 GDI 64x Subpixel) ─�
     `FontVectorEngine` vectorises glyphs at 64x native subpixel resolution producing normalised cubic curves `m ... b ...`, measuring $W = 42\text{ px}, H = 48\text{ px}$, and retaining the typographic barycentric offset.
   * **ASS Dialogue Line Emitted in the Script:**
     `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\an5\pos(320,240)\p1}m 0 25 b 0 10 12 0 25 0 b 38 0 50 10 50 25 ...{\p0}`
+
+---
+
+## 17. Node `Functions/Colorset` (Global Video-Time Colour Scheduler)
+
+* **Canonical Category:** `Functions` (UI: *Functions / Colorset*)
+* **Purpose:** Assigns colours globally according to the absolute video timeline. When the full lifetime of a syllable or line lies under a single active colour, it emits only the static ASS colour tag; when one or more colour changes occur mid-lifetime, it emits only the corresponding `\t(...)` transforms without prepending a base colour tag.
+
+![Functions/Colorset](img/colorset.png)
+
+### 17.1. Header Controls, Input Ports and Body Properties (*Inputs & Properties*)
+
+**Title Bar Controls (`+` and `-`)**
+* **`+`:** Located on the top-right of the title bar. Appends a new empty colour row with its own left-hand input port (`Color N`) and automatically adjusts the node height.
+* **`-`:** Located beside `+` in the title bar. Removes the last row (always keeping a minimum of 1 active row) and recalculates the node size.
+
+**Per-Row Inputs and Properties (`stops`)**
+1. **`Color 1`, `Color 2`, ... (`Color N`):** Optional input port on the left of each row. Accepts an ASS (`&HBBGGRR&`) or hexadecimal (`#RRGGBB`) colour from another node (such as `Basics/Color Picker` or `Functions/Color Gradient`). When wired, this input takes precedence over the row's colour swatch on each iteration.
+2. **Colour swatch (`color`):** Clicking opens the interactive Pyxis colour picker with live preview updates on the row. (Default: `"#FFFFFF"`).
+3. **Global time (`time`, hint `global time`):** Absolute video timestamp when that row's colour takes effect. Clicking opens inline editing directly on the node (`Enter` confirms, `Escape` cancels). Accepts `H:MM:SS.mmm` (e.g. `0:01:23.450`), Aegisub `H:MM:SS.cc` format (e.g. `0:01:23.45`), or raw milliseconds (`83450`), always normalising display to `H:MM:SS.mmm`. When empty, it shows the `global time` placeholder hint and evaluates as `0:00:00.000` (`0 ms`). (Default: `""`).
+4. **Smoothing (`smooth`, hint `t dur`):** Duration in milliseconds of the smooth transition towards the row's colour. When empty, it shows the `t dur` placeholder hint and behaves like `0` (instant hard cut). (Default: `""`).
+
+**Footer Selector**
+5. **`Tag` (`tag_type`):** Cyclic button that steps through all 16 canonical ASS colour tags and Dark Tag combinations on each click: single channels (`\1c`, `\2c`, `\3c`, `\4c`, `\c`), pairs (`\12c`, `\13c`, `\14c`, `\23c`, `\24c`, `\34c`), trios (`\123c`, `\124c`, `\134c`, `\234c`), and full quartet (`\1234c`). Multi-channel combinations are automatically expanded into standard ASS tags for both static output and inside `\t(...)`. (Default: `"\1c"`).
+
+---
+
+### 17.2. Output Ports (*Outputs*)
+1. **`[1.1] ASS Color` (label `Color`):** Emits only the raw ASS colour code (`&HBBGGRR&`) active at the start of the object, without tag prefixes or `\t(...)`, or `""` when the object starts before the first configured colour.
+2. **`[1.2] Tags`:** Emits only the `\t(...)` transforms in chronological order when one or more colour changes cross the object's lifetime, the static ASS colour tag when the full lifetime lies under an active colour, or `""` when the object ends before the first configured colour.
+
+---
+
+### 17.3. Temporal Behaviour on Screen
+
+```
+Global video timeline:
+0:00:00.000          0:00:15.000        0:00:15.400         0:00:30.000
+|----- #FFFFFF ------|-- smooth 400ms --|----- #FF3366 -----|
+
+Syllable A (0:00:10.000 to 0:00:12.000) -> falls wholly in #FFFFFF:
+  Emits: \1c&HFFFFFF&
+
+Syllable B (0:00:14.000 to 0:00:16.000) -> crosses smooth at 15.000:
+  Emits: \t(1000,1400,\1c&H6633FF&)
+```
+
+* **No prepended base colour:** Whenever one or more transforms occur during the object's lifetime, `Functions/Colorset` emits only the `\t(...)` blocks without prepending a base colour tag. `System/Output` (and your style or earlier tags) decides which colour is active before the change.
+* **Before the first configured colour:** If the object ends before the first row's timestamp, the node returns an empty string (`""`) so it does not override the style colour.
+* **Instant hard cut (`smooth = 0`):** When a cut occurs mid-lifetime, it emits `\t(t,t+1,\1c...)` to guarantee a clean jump in Aegisub and VSFilter/libass. If the cut lands exactly on the object's start time, the new colour is applied directly as a static tag without an unnecessary `\t`.
+* **Objects starting or ending mid-transition:** The node automatically calculates the exact intermediate colour at the start or end boundary so consecutive syllables blend seamlessly with no visible jumps.
+* **Automatic chronological sorting:** You may enter rows in any visual order inside the node; during each iteration, `Functions/Colorset` automatically sorts all stops chronologically by global video time.
+
+---
+
+### 17.4. Practical Production Example and Tips
+
+**Global Palette Changes Synchronised with Video Scenes:**
+
+```
+[Functions/Colorset] ──► Tags (\13c) ──► Tags ──► [System/Output]
+  Row 1: #FFFFFF | 0:00:00.000 |   0
+  Row 2: #FF3366 | 0:00:15.000 | 350
+  Row 3: #33CCFF | 0:00:30.000 |   0
+```
+
+* **Syllable from `0:00:05.00` to `0:00:06.20`:** Receives only `{\1c&HFFFFFF&\3c&HFFFFFF&}`.
+* **Syllable from `0:00:14.50` to `0:00:15.80`:** Receives `{\t(500,850,\1c&H6633FF&\3c&H6633FF&)}`.
+* **Syllable from `0:00:29.50` to `0:00:30.50`:** Receives `{\t(500,501,\1c&HFFCC33&\3c&HFFCC33&)}`.
+
+**Practical Tips**
+* Connect `Tags` directly to `System/Output` (or combine it through `Basics/Concatenate`) to drive all colour changes across a full song or opening from a single node without splitting effects into separate styles.
+* Wire the left-hand `Color 1..N` ports from `Basics/Color Picker` if you wish to share a single palette across multiple `Functions/Colorset` nodes (for example, one for primary fill `\1c` and another for border `\3c`).

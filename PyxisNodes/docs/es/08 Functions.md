@@ -1,6 +1,6 @@
 # Functions
 
-La categoría **Functions** contiene 16 nodos especializados en la manipulación algebraica de etiquetas ASS, generación de osciladores, evaluación condicional, gradientes cromáticos, cinemática y deformación vectorial.
+La categoría **Functions** contiene los nodos especializados en la manipulación algebraica de etiquetas ASS, generación de osciladores, evaluación condicional, gradientes cromáticos, cinemática y deformación vectorial.
 
 ### Organización Temática del Volumen:
 * **Sección 8.A — Modulación de Tags, Osciladores y Lógica Condicional:** [`Tag Manipulator`](#1-nodo-functionstag-manipulator-manipulador-de-tags) (§1), [`Tag Oscillator`](#2-nodo-functionstag-oscillator-oscilador-de-tags) (§2), [`Glitter`](#3-nodo-functionsglitter-generador-estocástico-de-destellos) (§3), [`Conditioner`](#4-nodo-functionsconditioner-condicionador-lógico) (§4), [`Animation`](#8-nodo-functionsanimation-animación-fbf-y-modulación-alfa) (§8).
@@ -285,8 +285,8 @@ Valor Base (Reposo) ─────┴────/         \──────�
 
 ### 4.1. Puertos de Entrada y Propiedades del Cuerpo (*Inputs & Properties*)
 1. **`Condition` (`condition`):** Expresión condicional booleana. Acepta constantes booleanas (`True`, `False`, `1`, `0`), comparaciones numéricas (`syl.i % 2 == 0`, `char.i > 3`), operadores de pertenencia (`line.style == "Romaji"`, `'kanji' in line.tags_str`), o cables booleanos. (Defecto: `"True"`).
-2. **`If True` (`if_true`):** Dato a emitir cuando la condición se evalúa como verdadera ($C = \text{True}$). Puede ser una cadena de tags ASS, número, lista o cable conectado. (Defecto: `""`).
-3. **`If False` (`if_false`):** Dato a emitir cuando la condición se evalúa como falsa ($C = \text{False}$). (Defecto: `""`).
+2. **`If True` (`if_true`):** Dato a emitir cuando la condición se evalúa como verdadera. Puede ser una cadena de tags ASS con expresiones, número, lista o cable conectado. Solo se calcula cuando la condición resulta verdadera. (Defecto: `""`).
+3. **`If False` (`if_false`):** Dato a emitir cuando la condición se evalúa como falsa. Solo se calcula cuando la condición resulta falsa; la rama inactiva no se evalúa ni al generar ni al previsualizar. (Defecto: `""`).
 
 ---
 
@@ -551,6 +551,7 @@ Emitiendo un trazado vectorial cerrado de 4 puntos: `\clip(m p1_x p1_y l p2_x p2
 #### Variables Inyectadas al Contexto de Iteración:
 * **`ip_i` / `img_p_i`:** Índice del píxel/partícula activa en el ciclo ($1 \dots N$).
 * **`ip_n` / `img_p_n` / `total_pixels` / `maxloop`:** Total de partículas activas.
+* **`ip_x`, `ip_y`:** Coordenadas de pantalla $X$ e $Y$ del píxel activo para usarlas o condicionarlas libremente en expresiones y tags.
 * **`fx_pos_x`, `fx_pos_y`, `x`, `y`:** Coordenadas absolutas de la partícula activa.
 
 ---
@@ -1094,6 +1095,7 @@ Los valores numéricos se formatean como enteros limpios si no presentan parte f
 #### Variables Inyectadas al Contexto:
 * `p_i` / `tp_i`: Índice de la partícula actual evaluada ($1 \dots N$).
 * `p_n` / `tp_n` / `maxloop`: Cantidad total de partículas en el enjambre ($N$).
+* `p_x`, `p_y`: Coordenadas de pantalla $X$ e $Y$ de la partícula activa.
 * `x, y` / `fx_pos_x, fx_pos_y`: Coordenadas cartesianas absolutas de la partícula activa.
 
 ---
@@ -1266,6 +1268,9 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{si } \text{accel} > 
 5. **`[1.5] Y`:** Coordenada cartesiana vertical puntual $Y$ sobre la curva (px).
 6. **`[1.6] Length`:** Longitud de arco total $L_{\text{total}}$ del trazado vectorial guía en píxeles.
 
+#### Variables Inyectadas al Contexto:
+* `tp_x`, `tp_y`: Coordenadas de pantalla $X$ e $Y$ del glifo activo sobre el trazado.
+
 ---
 
 ### 15.4. Detalle Algorítmico y Cinemática de Curvatura
@@ -1384,3 +1389,76 @@ Fuente TrueType/OpenType ───> FontVectorEngine (Win32 GDI 64x Subpixel) �
     `FontVectorEngine` vectoriza el glifo a resolución 64x generando curvas cúbicas normalizadas `m ... b ...`, calculando $W = 42\text{ px}, H = 48\text{ px}$ y reteniendo el offset baricéntrico tipográfico.
   * **Línea ASS Emitida en el Script:**
     `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\an5\pos(320,240)\p1}m 0 25 b 0 10 12 0 25 0 b 38 0 50 10 50 25 ...{\p0}`
+
+---
+
+## 17. Nodo `Functions/Colorset` (Colores por Tiempo Global de Video)
+
+* **Categoría Canónica:** `Functions` (UI: *Funciones / Colorset*)
+* **Propósito:** Asigna colores de forma global según el tiempo absoluto del video. Si la duración completa de una sílaba o línea cae bajo un único color activo, emite únicamente la etiqueta estática; si uno o más cambios de color ocurren en medio de su tiempo de vida, inyecta únicamente las transformaciones `\t(...)` correspondientes sin imponer un color base previo.
+
+![Functions/Colorset](img/colorset.png)
+
+### 17.1. Controles de Cabecera, Entradas y Propiedades (*Inputs & Properties*)
+
+**Controles en la Barra de Título (`+` y `-`)**
+* **`+`:** Situado en la esquina superior derecha de la barra de título. Añade una nueva fila de color vacía al final del nodo con su propio puerto de entrada izquierdo (`Color N`) y ajusta automáticamente la altura del nodo.
+* **`-`:** Situado junto a `+` en la barra de título. Elimina la última fila (conservando siempre un mínimo de 1 fila activa) y recalcula el tamaño del nodo.
+
+**Entradas y Propiedades por Fila (`stops`)**
+1. **`Color 1`, `Color 2`, ... (`Color N`):** Puerto opcional a la izquierda de cada fila. Acepta un color ASS (`&HBBGGRR&`) o hexadecimal (`#RRGGBB`) proveniente de otro nodo (como `Basics/Color Picker` o `Functions/Color Gradient`). Cuando hay un cable conectado, ese color tiene prioridad sobre el cuadro de color de la fila en cada iteración.
+2. **Cuadro de color (`color`):** Al hacer clic abre el selector interactivo de Pyxis con actualización en vivo sobre la fila. (Defecto: `"#FFFFFF"`).
+3. **Tiempo global (`time`, hint `tiempo global`):** Instante absoluto del video en el que entra en vigor el color de la fila. Al hacer clic se edita directamente sobre el nodo (`Enter` confirma, `Escape` cancela). Acepta `H:MM:SS.mmm` (ej. `0:01:23.450`), formato Aegisub `H:MM:SS.cc` (ej. `0:01:23.45`) o milisegundos puros (`83450`), normalizando siempre la visualización a `H:MM:SS.mmm`. Si queda vacío, se muestra el texto guía `tiempo global` y se evalúa como `0:00:00.000` (`0 ms`). (Defecto: `""`).
+4. **Suavizado (`smooth`, hint `dur t`):** Duración en milisegundos de la transición progresiva hacia el color de la fila. Si queda vacío, se muestra el texto guía `dur t` y actúa igual que `0` (cambio instantáneo / corte duro). (Defecto: `""`).
+
+**Selector Inferior**
+5. **`Tag` / `Etiqueta:` (`tag_type`):** Botón cíclico que recorre con cada clic las 16 combinaciones canónicas de etiquetas de color ASS y Dark Tags: individuales (`\1c`, `\2c`, `\3c`, `\4c`, `\c`), pares (`\12c`, `\13c`, `\14c`, `\23c`, `\24c`, `\34c`), tríos (`\123c`, `\124c`, `\134c`, `\234c`) y cuarteto (`\1234c`). Las combinaciones multicanal se desglosan automáticamente en etiquetas ASS estándar tanto en el color estático como dentro de `\t(...)`. (Defecto: `"\1c"`).
+
+---
+
+### 17.2. Puertos de Salida (*Outputs*)
+1. **`[1.1] ASS Color` (etiqueta `Color`):** Emite únicamente el código de color ASS puro (`&HBBGGRR&`) activo al inicio del objeto, sin prefijo de etiqueta ni `\t(...)`, o `""` si el objeto inicia antes del primer color configurado.
+2. **`[1.2] Tags`:** Emite únicamente los bloques `\t(...)` en orden cronológico cuando uno o más cambios cruzan la vida del objeto, la etiqueta ASS estática cuando toda la vida cae bajo un color activo, o `""` si el objeto termina antes del primer color configurado.
+
+---
+
+### 17.3. Comportamiento Temporal en Pantalla
+
+```
+Tiempo global del video:
+0:00:00.000          0:00:15.000        0:00:15.400         0:00:30.000
+|----- #FFFFFF ------|-- suavizado 400ms --|----- #FF3366 -----|
+
+Sílaba A (0:00:10.000 a 0:00:12.000) -> cae entera en #FFFFFF:
+  Emite: \1c&HFFFFFF&
+
+Sílaba B (0:00:14.000 a 0:00:16.000) -> cruza el suavizado en 15.000:
+  Emite: \t(1000,1400,\1c&H6633FF&)
+```
+
+* **Sin color base previo:** Cuando una o más transformaciones ocurren durante la vida del objeto, `Functions/Colorset` emite únicamente los bloques `\t(...)` sin anteponer un color base. De este modo, `System/Output` (y tu estilo o etiquetas previas) decide qué color existe antes del cambio.
+* **Antes del primer color configurado:** Si el objeto termina antes del tiempo de la primera fila, el nodo devuelve una cadena vacía (`""`) para no sobrescribir el color del estilo.
+* **Cambio instantáneo (`smooth = 0`):** Si el cambio cae en medio del objeto, se emite `\t(t,t+1,\1c...)` para asegurar un salto limpio en Aegisub y VSFilter/libass. Si el corte coincide exactamente con el inicio del objeto, el color nuevo se aplica directamente como etiqueta estática sin añadir un `\t` innecesario.
+* **Objeto que empieza o termina a mitad de un suavizado:** El nodo calcula automáticamente el color intermedio exacto en el instante inicial o final del objeto, de modo que varias sílabas consecutivas compartan una transición continua sin saltos visibles.
+* **Orden automático:** Puedes escribir las filas en cualquier orden visual dentro del nodo; al evaluar cada iteración, `Functions/Colorset` ordena internamente las marcas por tiempo global de forma automática.
+
+---
+
+### 17.4. Ejemplo Práctico de Producción y Consejos
+
+**Cambio Global de Paleta Sincronizado con Escenas del Video:**
+
+```
+[Functions/Colorset] ──► Tags (\13c) ──► Tags ──► [System/Output]
+  Fila 1: #FFFFFF | 0:00:00.000 |   0
+  Fila 2: #FF3366 | 0:00:15.000 | 350
+  Fila 3: #33CCFF | 0:00:30.000 |   0
+```
+
+* **Sílaba entre `0:00:05.00` y `0:00:06.20`:** Recibe únicamente `{\1c&HFFFFFF&\3c&HFFFFFF&}`.
+* **Sílaba entre `0:00:14.50` y `0:00:15.80`:** Recibe `{\t(500,850,\1c&H6633FF&\3c&H6633FF&)}`.
+* **Sílaba entre `0:00:29.50` y `0:00:30.50`:** Recibe `{\t(500,501,\1c&HFFCC33&\3c&HFFCC33&)}`.
+
+**Consejos Prácticos**
+* Conecta `Tags` directamente a `System/Output` (o combínalo con `Basics/Concatenate`) para unificar los colores de todo un opening o canción desde un solo nodo, sin duplicar estilos ni efectos por escena.
+* Usa los pines izquierdos `Color 1..N` junto con `Basics/Color Picker` si quieres reutilizar una misma paleta compartida entre varios nodos `Functions/Colorset` (por ejemplo, uno para relleno `\1c` y otro para borde `\3c`).

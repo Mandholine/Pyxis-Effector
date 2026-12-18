@@ -144,6 +144,18 @@ class WindowManager:
         def _on_window_loaded() -> None:
             api.attach_webview2_zoom_guard(window)
             api.apply_ui_zoom()
+            if not getattr(api, "_pool_prewarm_started", False):
+                api._pool_prewarm_started = True
+
+                def _bg_prewarm_pool() -> None:
+                    try:
+                        from domain.node_engine import prewarm_persistent_pool
+
+                        prewarm_persistent_pool()
+                    except Exception:
+                        pass
+
+                threading.Thread(target=_bg_prewarm_pool, name="pyxis-pool-prewarm", daemon=True).start()
 
         def _on_window_maximized() -> None:
             if not hasattr(api, "_saved_window_state") or not isinstance(api._saved_window_state, dict):
