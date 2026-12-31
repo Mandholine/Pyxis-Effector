@@ -164,18 +164,13 @@
 
                     this._mode_badge_bounds = { x: badgeX, y: badgeY, w: badgeW, h: badgeH };
 
-                    ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                    ctx.strokeStyle = "#2563eb";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 10);
-                    else ctx.rect(badgeX, badgeY, badgeW, badgeH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = "#60a5fa";
-                    ctx.textAlign = "center";
-                    ctx.fillText(dispText, badgeX + badgeW / 2, badgeY + 14);
+                    const T = window.PyxisUITokens;
+                    window.PyxisUICanvasKit.drawHeaderBadge(ctx, { x: badgeX, y: badgeY, w: badgeW, h: badgeH }, dispText, {
+                        bg: T.COLORS.headerPillBg,
+                        border: "#2563eb",
+                        textColor: "#60a5fa",
+                        font: T.FONTS.headerPill
+                    });
                     ctx.restore();
                 }
 
@@ -219,8 +214,7 @@
                             this.properties.mode = nextMode;
                             if (this.properties.modo !== undefined) delete this.properties.modo;
 
-                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                            window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false });
                             return true;
                         }
                     }

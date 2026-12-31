@@ -241,8 +241,8 @@ All `Shape/*` node functions accept resolved `Shape/Library` paths (`fx.shape.*`
 | `Functions/Tag Oscillator` | `tag_oscillator_node(None, start_time=0, end_time=1000, step_ms=200.0, trans_ms=50.0, duty_cycle=None, tags="\\frz30,\\frz-30", accel=1.0, dilat_step_ms=0.0, dilat_trans_ms=0.0, offset_seq_ms=0.0, rhythm_pattern="", mode=None, order_mode=None, output_slot_index=0)` | `output_slot_index`: `0` = full `\t(...)` sequence; `1` = active tag; `2` = keyframes list; `3` = tag list. | `str` or `list` |
 | `Functions/Glitter` | `glitter_node(None, start_time=0, end_time=1000, density=1.0, mode="R", seed=0, tags="\\alpha", mins="&H00&", maxs="&HFF&", output_slot_index=0)` | `tags`, `mins`, and `maxs` accept comma-separated strings or lists; `output_slot_index=0` returns full block, `1` the first tag row. | `str` |
 | `Functions/Clip Gradient` | `clip_gradient_node(None, cols=5, rows=1, angle=0, padding=0, pad_top=0, pad_bottom=0, pad_left=0, pad_right=0, overlap=0.5, order="79", out_mode="clip")` | `out_mode`: `"clip"`, `"iclip"`, or `"shape"`. | **6-Tuple:** `(output, progress, index, total, col, row)` |
-| `Functions/Move Tag` | `MoveTagNode(None, mode="Trajectory", tags=None, shape="", points=None, dx=0.0, dy=0.0, dur=200, seed=0, step_px=7.5, anchor="center", t1=0, t2=None, accel=1.0)` | `mode`: `"Trajectory"`, `"Waypoints"`, `"Jitter"`. | `str` (ASS `\t(...)` block) |
-| `Functions/Move Text` | `MoveTextNode(None, text="", tags=None, dx=0.0, dy=0.0, ox=0.0, oy=0.0, trajectory=None, anchor="center", shape="", points=None, step_px=7.5, t1=0.0, t2=None, accel=1.0)` | Shifts layout position without resetting `\pos` via `\fsp` spacers and `\N` breaks. | `str` (composite ASS block) |
+| `Functions/Move by Tags` | `MoveTagNode(None, mode="Trajectory", tags=None, shape="", points=None, dx=0.0, dy=0.0, dur=200, seed=0, step_px=7.5, anchor="center", t1=0, t2=None, accel=1.0)` | `mode`: `"Trajectory"`, `"Waypoints"`, `"Jitter"`. | `str` (ASS `\t(...)` block) |
+| `Functions/Move by Return` | `MoveTextNode(None, text="", tags=None, dx=0.0, dy=0.0, ox=0.0, oy=0.0, trajectory=None, anchor="center", shape="", points=None, step_px=7.5, t1=0.0, t2=None, accel=1.0)` | Shifts layout position without resetting `\pos` via `\fsp` spacers and `\N` breaks. | `str` (composite ASS block) |
 | `Functions/Tag Manipulator` | `TagManipulatorNode(None, mode="Invert", tags="", target_tag="")` | `mode`: `"Invert"`, `"Reset"`, `"Extractor"`. | `str` or scalar |
 | `Functions/Animation` | `AnimationNode(None, frames="", step_ms=41.7, start_time="", end_time="", mode="fbf", alpha_tag="\\alpha", order="sequential", output_slot_index=0, anchor="relative", base="0")` | `frames`: Python list or delimited string; `mode`: `"fbf"` or `"alpha"`; `output_slot_index`: `0` = active shape/tag, `1` = frame index, `2` = processed list. | `str`, `int`, or `list` |
 | `Functions/Text on Path` | `text_on_path_node(None, shape="", mode="Center", offset=0.0, extra_angle=0.0, subdivs=30)` | `offset` in `0.0..1.0` along the vector path. | **6-Tuple:** `(tag_out, pos_tag, frz_tag, x, y, length)` |
@@ -280,6 +280,40 @@ Pyxis binds dynamic timing objects across `Define Vars`, `Script Code (Python)`,
 * **`Time/Frame to Time`:** `frame_to_time_node(None, frames=24, frame_dur=frame_dur, format="MS", source="Custom")` (`format`: `"MS"`, `"HMS"`, `"SEC"`).
 * **`Time/Retime`:** `RetimeNode(None, phase="abs", tags="\\fscx150", offset_in=0, offset_out=0, accel=1.0, custom_start=100, custom_end=500)` (when calling directly with `None`, use `phase="abs"` with `custom_start`/`custom_end`, or compose `trans(syl.syl_start, syl.syl_end, ...)` from unit properties).
 * **`Time/Synced`:** Use the injected **`sync`** object directly (`sync.next`, `sync.prev`, `sync.order_next`, `sync.style_next`, `sync.actor_next`, `sync.effect_next`, `sync.layer_next` and their `*_prev` counterparts) or `calculate_sync_gap(maxgap=2000)`. Calling `time_synchronized_extra_node` requires an active line context inside the running graph to compute multi-line offsets automatically.
+
+#### 4.3 Fixed Video Metadata (`meta.*`) vs Local Step (`frame_dur` / `fd`)
+In Pyxis it helps to separate fixed video values from the active step duration inside a frame-by-frame animation:
+
+* **`meta.*` (read-only, always matches the source video):** Remains unchanged even inside a `MaxLoop` running in `FBF` mode or inside `Functions/Animation`.
+  * `meta.res_x` / `meta.width` and `meta.res_y` / `meta.height`: script resolution (`PlayResX` / `PlayResY`).
+  * `meta.storage_x` and `meta.storage_y`: encoded pixel dimensions of the video file.
+  * `meta.par`, `meta.aspect_ratio`, `meta.video_ar`, and `meta.video_pos`: pixel aspect ratio (`PAR`), display aspect ratio (`DAR`), native video aspect ratio, and reference timestamp.
+  * `meta.storage_x` and `meta.storage_y`: true storage resolution of the video in pixels.
+  * `meta.fps`: true framerate of the video in frames per second.
+  * `meta.frame_dur` / `meta.fd` / `meta.frame_dur_ms`: true duration of one video frame in milliseconds.
+  * `meta.video_x_correct_factor`: horizontal correction factor for anamorphic video.
+  * `meta.scaled_border_and_shadow` and `meta.ycbcr_matrix`: border scaling flag and YCbCr colour matrix from the ASS header.
+  * `meta.is_dummy_video`, `meta.is_dummy_audio`, and `meta.source_kind`: indicate whether dummy media placeholders are active and the active evaluation source (`"aegisub"`, `"generation"`, `"preview"`, `"preview_base"`).
+* **`frame_dur`, `fd`, and the `Nf` shorthand (active local step):** Outside frame-by-frame loops they match `meta.frame_dur`, while inside `MaxLoop` (`FBF`) or `Functions/Animation` they adopt that loop's `step_ms` so existing effects keep their exact cadence.
+
+```python
+# Python (Script Code): read true video values even inside an FBF loop
+step_local = frame_dur          # current loop step (e.g. 20 ms)
+video_fd = meta.frame_dur       # true video frame duration (e.g. 41.708 ms)
+video_fps = meta.fps            # true video framerate (e.g. 23.976)
+gap_next = sync("next", "style", 2000)  # pause until next line of the same style (2000 ms cap)
+```
+
+```lua
+-- Lua (Script Code): the same access via the read-only meta table and sync helper
+local step_local = frame_dur
+local video_fd = meta.frame_dur
+local video_fps = meta.fps
+local gap_next = sync.style_next
+```
+
+> [!TIP]
+> To make a `Loops/MaxLoop` in `FBF` mode, `Functions/Animation`, or `Audio/Modulator` step at your video's exact framerate, enter `meta.frame_dur` in its `step_ms` field. If you need the inter-line gap as a wired output on the canvas, use **`Time/Synced`**; use `sync.*` or `sync(direction, mode, max_gap)` when computing it in `Define Vars` or `Script Code`.
 
 ---
 

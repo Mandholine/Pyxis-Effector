@@ -42,10 +42,11 @@ Upstream Dependencies:
     - nodes.tag_nodes.py: Cleaning and numeric formatting helpers (`_clean_num`, `_get_default_dur`, etc.).
 
 Downstream Callers:
-    - node_engine.GraphEngine: Dispatches `Basics/Text`, `Functions/Text on Path`, and `Functions/Move Text`.
+    - node_engine.GraphEngine: Dispatches `Basics/Text`, `Functions/Text on Path`, and `Functions/Move by Return`.
     - ass_parser.KaraokeProcessor: Consumes sanitised strings and transliterated mora sequences.
 """
 
+import math
 import re
 from domain.decorators import pyxis_node
 from domain.node_engine import NODE_REGISTRY
@@ -995,6 +996,467 @@ def _normalize_movetext_points(pts, anchor_mode):
     return [(p[0] - bx, p[1] - by, p[2] if len(p) >= 3 else 0.0) for p in pts]
 
 
+def _flatten_shape_anchors_linear(shape_str):
+    """Extract ASSDraw anchor points, flattening cubic Bezier segments directly to P4."""
+    if not shape_str or not isinstance(shape_str, str):
+        return []
+    tokens = shape_str.strip().split()
+    i = 0
+    cmd = "m"
+    curr_x, curr_y = 0.0, 0.0
+    pts = []
+    cum_dist = 0.0
+    has_start = False
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("m", "l", "b", "s", "p", "c"):
+            cmd = tok
+            i += 1
+            continue
+        if cmd == "m":
+            try:
+                nx, ny = float(tokens[i]), float(tokens[i + 1])
+                if has_start:
+                    cum_dist += math.hypot(nx - curr_x, ny - curr_y)
+                curr_x, curr_y = nx, ny
+                pts.append((curr_x, curr_y, cum_dist))
+                has_start = True
+                i += 2
+            except (ValueError, IndexError):
+                i += 1
+        elif cmd == "l":
+            try:
+                nx, ny = float(tokens[i]), float(tokens[i + 1])
+                cum_dist += math.hypot(nx - curr_x, ny - curr_y)
+                curr_x, curr_y = nx, ny
+                if not has_start:
+                    pts.append((curr_x, curr_y, 0.0))
+                    has_start = True
+                else:
+                    pts.append((curr_x, curr_y, cum_dist))
+                i += 2
+            except (ValueError, IndexError):
+                i += 1
+        elif cmd == "b":
+            try:
+                # Flatten Bezier curve directly from P1 to P4, ignoring handles P2 and P3.
+                nx, ny = float(tokens[i + 4]), float(tokens[i + 5])
+                cum_dist += math.hypot(nx - curr_x, ny - curr_y)
+                curr_x, curr_y = nx, ny
+                if not has_start:
+                    pts.append((curr_x, curr_y, 0.0))
+                    has_start = True
+                else:
+                    pts.append((curr_x, curr_y, cum_dist))
+                i += 6
+            except (ValueError, IndexError):
+                i += 1
+        else:
+            i += 1
+
+    return pts
+
+
+def _resample_shape_by_points(shape_str, points_count):
+    """Sample exactly `points_count` equidistant waypoints along an ASSDraw path."""
+    n_pts = int(points_count)
+    if not shape_str or not isinstance(shape_str, str) or n_pts < 2:
+        return _flatten_shape_anchors_linear(shape_str)
+
+    tokens = shape_str.strip().split()
+    i = 0
+    cmd = "m"
+    curr_x, curr_y = 0.0, 0.0
+    segments = []
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("m", "l", "b", "s", "p", "c"):
+            cmd = tok
+            i += 1
+            continue
+        if cmd == "m":
+            try:
+                curr_x, curr_y = float(tokens[i]), float(tokens[i + 1])
+                i += 2
+            except (ValueError, IndexError):
+                i += 1
+        elif cmd == "l":
+            try:
+                nx, ny = float(tokens[i]), float(tokens[i + 1])
+                segments.append(("l", curr_x, curr_y, nx, ny))
+                curr_x, curr_y = nx, ny
+                i += 2
+            except (ValueError, IndexError):
+                i += 1
+        elif cmd == "b":
+            try:
+                x1, y1 = float(tokens[i]), float(tokens[i + 1])
+                x2, y2 = float(tokens[i + 2]), float(tokens[i + 3])
+                x3, y3 = float(tokens[i + 4]), float(tokens[i + 5])
+                segments.append(("b", curr_x, curr_y, x1, y1, x2, y2, x3, y3))
+                curr_x, curr_y = x3, y3
+                i += 6
+            except (ValueError, IndexError):
+                i += 1
+        else:
+            i += 1
+
+    if not segments:
+        return [(curr_x, curr_y, 0.0)]
+
+    dense = [(segments[0][1], segments[0][2], 0.0)]
+    cum = 0.0
+    for seg in segments:
+        if seg[0] == "l":
+            _, x0, y0, x1, y1 = seg
+            cum += math.hypot(x1 - x0, y1 - y0)
+            dense.append((x1, y1, cum))
+        else:
+            _, x0, y0, x1, y1, x2, y2, x3, y3 = seg
+            steps = 48
+            px, py = x0, y0
+            for s in range(1, steps + 1):
+                t = s / float(steps)
+                mt = 1.0 - t
+                nx = (mt ** 3) * x0 + 3 * (mt ** 2) * t * x1 + 3 * mt * (t ** 2) * x2 + (t ** 3) * x3
+                ny = (mt ** 3) * y0 + 3 * (mt ** 2) * t * y1 + 3 * mt * (t ** 2) * y2 + (t ** 3) * y3
+                cum += math.hypot(nx - px, ny - py)
+                dense.append((nx, ny, cum))
+                px, py = nx, ny
+
+    total_len = dense[-1][2]
+    if total_len <= 1e-9:
+        return [(dense[0][0], dense[0][1], 0.0)] * n_pts
+
+    out = []
+    seg_idx = 0
+    for k in range(n_pts):
+        target_d = total_len * (k / float(n_pts - 1))
+        while seg_idx < len(dense) - 2 and dense[seg_idx + 1][2] < target_d:
+            seg_idx += 1
+        p0 = dense[seg_idx]
+        p1 = dense[seg_idx + 1]
+        span = p1[2] - p0[2]
+        if span <= 1e-9:
+            out.append((p0[0], p0[1], target_d))
+        else:
+            frac = max(0.0, min(1.0, (target_d - p0[2]) / span))
+            out.append((p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac, target_d))
+    return out
+
+
+def _apply_traversal_order(pts, order, context):
+    """Reorder waypoints according to canonical 1D order plus 'pingpong' and recompute distances."""
+    import random
+
+    k = len(pts)
+    if k <= 1:
+        return list(pts)
+
+    ord_str = str(order or "normal").strip().lower()
+    if ord_str == "invert":
+        ordered = list(reversed(pts))
+    elif ord_str == "5":
+        mid = (k - 1) / 2.0
+        idxs = sorted(range(k), key=lambda idx: (abs(idx - mid), idx))
+        ordered = [pts[i] for i in idxs]
+    elif ord_str == "-5":
+        mid = (k - 1) / 2.0
+        idxs = sorted(range(k), key=lambda idx: (-abs(idx - mid), idx))
+        ordered = [pts[i] for i in idxs]
+    elif ord_str == "odd_even":
+        ordered = [pts[i] for i in range(0, k, 2)] + [pts[i] for i in range(1, k, 2)]
+    elif ord_str == "rand":
+        from domain.nodes.math_nodes import _get_callsite_id
+        rng = random.Random(str(_get_callsite_id({}, context)))
+        idxs = list(range(k))
+        rng.shuffle(idxs)
+        ordered = [pts[i] for i in idxs]
+    elif ord_str == "pingpong":
+        ordered = list(pts) + list(reversed(pts[1:-1])) + [pts[0]]
+    else:
+        ordered = list(pts)
+
+    rebuilt = [(ordered[0][0], ordered[0][1], 0.0)]
+    cum = 0.0
+    for i in range(1, len(ordered)):
+        cum += math.hypot(ordered[i][0] - ordered[i - 1][0], ordered[i][1] - ordered[i - 1][1])
+        rebuilt.append((ordered[i][0], ordered[i][1], cum))
+    return rebuilt
+
+
+def _parse_movetext_coord_list_to_assdraw(raw_val, context):
+    """Parse a coordinate list ('x1, y1, x2, y2', 'x1, y1; x2, y2', or pairs) into ASSDraw."""
+    from domain.string_evaluator import _split_top_level_commas
+
+    pairs = []
+    if isinstance(raw_val, (list, tuple)):
+        if raw_val and isinstance(raw_val[0], (list, tuple)):
+            for idx, item in enumerate(raw_val):
+                if len(item) >= 2:
+                    px = _eval_movetext_num(item[0], 0.0, f"movetext:pt{idx}:x", context)
+                    py = _eval_movetext_num(item[1], 0.0, f"movetext:pt{idx}:y", context)
+                    pairs.append((px, py))
+        else:
+            flat = list(raw_val)
+            for idx in range(0, len(flat) - 1, 2):
+                px = _eval_movetext_num(flat[idx], 0.0, f"movetext:pt{idx // 2}:x", context)
+                py = _eval_movetext_num(flat[idx + 1], 0.0, f"movetext:pt{idx // 2}:y", context)
+                pairs.append((px, py))
+    else:
+        s = str(raw_val or "").strip()
+        if not s:
+            return ""
+        if ";" in s:
+            for idx, seg in enumerate(s.split(";")):
+                seg = seg.strip()
+                if not seg:
+                    continue
+                px, py = _eval_movetext_pair(seg, 0.0, 0.0, f"movetext:pt{idx}", context)
+                pairs.append((px, py))
+        else:
+            tokens = [tok.strip() for tok in _split_top_level_commas(s) if tok.strip() != ""]
+            for idx in range(0, len(tokens) - 1, 2):
+                px = _eval_movetext_num(tokens[idx], 0.0, f"movetext:pt{idx // 2}:x", context)
+                py = _eval_movetext_num(tokens[idx + 1], 0.0, f"movetext:pt{idx // 2}:y", context)
+                pairs.append((px, py))
+
+    if not pairs:
+        return ""
+    parts = [f"m {pairs[0][0]:.4f} {pairs[0][1]:.4f}"]
+    for px, py in pairs[1:]:
+        parts.append(f"l {px:.4f} {py:.4f}")
+    return " ".join(parts)
+
+
+def _close_assdraw_contours(shape_str):
+    """Close unclosed ASSDraw contours by appending a straight segment back to start."""
+    if not shape_str or not isinstance(shape_str, str):
+        return shape_str or ""
+    tokens = shape_str.strip().split()
+    if not tokens:
+        return ""
+    out = []
+    i = 0
+    cmd = "m"
+    start_x, start_y = None, None
+    curr_x, curr_y = 0.0, 0.0
+    has_seg = False
+
+    def _flush_close():
+        nonlocal start_x, start_y, curr_x, curr_y, has_seg
+        if has_seg and start_x is not None and start_y is not None:
+            if math.hypot(curr_x - start_x, curr_y - start_y) > 1e-4:
+                out.extend(["l", f"{start_x:.4f}", f"{start_y:.4f}"])
+                curr_x, curr_y = start_x, start_y
+        has_seg = False
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("m", "l", "b", "s", "p", "c"):
+            if tok == "m":
+                _flush_close()
+            cmd = tok
+            out.append(tok)
+            i += 1
+            continue
+        if cmd == "m":
+            try:
+                nx, ny = float(tokens[i]), float(tokens[i + 1])
+                start_x, start_y = nx, ny
+                curr_x, curr_y = nx, ny
+                out.extend([tokens[i], tokens[i + 1]])
+                i += 2
+            except (ValueError, IndexError):
+                out.append(tok)
+                i += 1
+        elif cmd == "l":
+            try:
+                nx, ny = float(tokens[i]), float(tokens[i + 1])
+                curr_x, curr_y = nx, ny
+                has_seg = True
+                out.extend([tokens[i], tokens[i + 1]])
+                i += 2
+            except (ValueError, IndexError):
+                out.append(tok)
+                i += 1
+        elif cmd == "b":
+            try:
+                nx, ny = float(tokens[i + 4]), float(tokens[i + 5])
+                curr_x, curr_y = nx, ny
+                has_seg = True
+                out.extend(tokens[i:i + 6])
+                i += 6
+            except (ValueError, IndexError):
+                out.append(tok)
+                i += 1
+        else:
+            out.append(tok)
+            i += 1
+
+    _flush_close()
+    return " ".join(out)
+
+
+def _get_video_frame_dur_ms(context):
+    """Return active video frame duration in milliseconds from SourceMetadata SSOT (immune to FBF overrides)."""
+    from domain.source_metadata import get_frame_dur_ms
+
+    return get_frame_dur_ms(context)
+
+
+def _thin_step_points_to_frame_dur(pts, win_span_ms, frame_dur_ms, accel=1.0):
+    """Drop intermediate step-mode waypoints whose elapsed duration is shorter than one video frame.
+
+    Preserves the first and last waypoints exactly. Never called for explicit `points` or
+    `trajectory` (vertex) modes, nor for analytical zero-crossing splits.
+    """
+    if not pts or len(pts) <= 2 or win_span_ms <= 0.0 or frame_dur_ms <= 0.0:
+        return pts
+
+    total_dist = float(pts[-1][2]) if len(pts[-1]) >= 3 else 0.0
+    if total_dist <= 1e-6:
+        return pts
+
+    eff_accel = float(accel) if accel and float(accel) > 0.0 else 1.0
+    kept = [pts[0]]
+    last_t = 0.0
+    for i in range(1, len(pts) - 1):
+        norm_d = max(0.0, min(1.0, float(pts[i][2]) / total_dist))
+        cur_t = win_span_ms * (norm_d ** eff_accel)
+        if (cur_t - last_t) >= frame_dur_ms - 1e-6:
+            kept.append(pts[i])
+            last_t = cur_t
+
+    # Always keep the final endpoint, replacing a stub penultimate stop if shorter than one frame.
+    if len(kept) >= 2 and (win_span_ms - last_t) < frame_dur_ms - 1e-6:
+        kept[-1] = pts[-1]
+    else:
+        kept.append(pts[-1])
+    return kept
+
+
+def _resolve_movetext_path_data(path_data, input_interpret, path_sample_mode, sample_value, context, close_path=False):
+    """Resolve `path_data` (ASSDraw, shape.* preset, or coordinate list) into sampled waypoints."""
+    from domain.nodes.shape_nodes import resolve_shape_value, split_shape_and_tags
+    from domain.nodes.tag_nodes import _resample_shape_arc_length
+
+    if path_data is None:
+        return []
+
+    raw = path_data
+    if isinstance(raw, (list, tuple)):
+        assdraw = _parse_movetext_coord_list_to_assdraw(raw, context)
+    else:
+        raw_str = str(raw).strip()
+        if not raw_str:
+            return []
+        _, stripped_raw_body = split_shape_and_tags(raw_str)
+        body_check = (stripped_raw_body or raw_str).strip()
+        is_assdraw_cmd = bool(
+            body_check.lower().startswith("m ") or re.search(r"\b[mlbc]\s+-?\d", body_check, re.IGNORECASE)
+        )
+        is_shape_preset = body_check.lower().startswith("shape.")
+        is_paren_expr = False
+        if body_check.startswith("(") and body_check.endswith(")"):
+            _depth = 0
+            _wraps_all = True
+            for _idx, _ch in enumerate(body_check):
+                if _ch == "(":
+                    _depth += 1
+                elif _ch == ")":
+                    _depth -= 1
+                    if _depth == 0 and _idx < len(body_check) - 1:
+                        _wraps_all = False
+                        break
+            is_paren_expr = _wraps_all and _depth == 0
+        is_coord_list = (
+            (not is_assdraw_cmd)
+            and (not is_shape_preset)
+            and (not is_paren_expr)
+            and (";" in body_check or "," in body_check)
+        )
+
+        if is_coord_list:
+            assdraw = _parse_movetext_coord_list_to_assdraw(body_check, context)
+        else:
+            try:
+                resolved = resolve_shape_value(raw_str, context)
+                if isinstance(resolved, list):
+                    resolved = resolved[0] if resolved else ""
+                _, pure_traj = split_shape_and_tags(resolved or raw_str)
+                candidate = (pure_traj or resolved or raw_str).strip()
+            except Exception:
+                candidate = raw_str
+
+            if candidate.lower().startswith("m ") or re.search(r"\b[mlbc]\s+-?\d", candidate, re.IGNORECASE):
+                assdraw = candidate
+            else:
+                assdraw = _parse_movetext_coord_list_to_assdraw(candidate, context)
+
+    if not assdraw:
+        return []
+
+    is_close = close_path is True or str(close_path).strip().lower() in ("true", "1", "yes")
+    if is_close:
+        assdraw = _close_assdraw_contours(assdraw)
+
+    interp = str(input_interpret or "trajectory").strip().lower()
+    sample_mode = str(path_sample_mode or "step").strip().lower()
+
+    if interp == "trajectory":
+        return _flatten_shape_anchors_linear(assdraw)
+
+    if sample_mode == "points":
+        sv_str = str(sample_value if sample_value is not None else "0").strip()
+        if re.match(r"^\d+$", sv_str):
+            pts_count = int(sv_str)
+            if pts_count >= 2:
+                return _resample_shape_by_points(assdraw, pts_count)
+        return _flatten_shape_anchors_linear(assdraw)
+
+    step_f = _eval_movetext_num(sample_value, 0.0, "movetext:sample_value", context)
+    if step_f <= 0.0:
+        return _flatten_shape_anchors_linear(assdraw)
+    return _resample_shape_arc_length(assdraw, step_px=max(0.5, step_f))
+
+
+def _eval_movetext_extra_tags(inline_val, wired_val, row_ctx, label):
+    """Evaluate and merge inline and wired extra tags for a Move by Return row (wired takes priority)."""
+    from domain.string_evaluator import eval_string_template, merge_override_tags
+
+    has_ctx = isinstance(row_ctx, dict)
+    prev_label = row_ctx.get("_active_callsite_label") if has_ctx else None
+    if has_ctx:
+        row_ctx["_active_callsite_label"] = label
+    try:
+        inline_eval = ""
+        if inline_val is not None and str(inline_val).strip():
+            inline_eval = eval_string_template(str(inline_val).strip(), row_ctx)
+            inline_eval = re.sub(r"[{}]+", "", inline_eval).strip()
+            if inline_eval and not inline_eval.startswith("\\"):
+                inline_eval = "\\" + inline_eval
+
+        wired_eval = ""
+        if wired_val is not None and str(wired_val).strip():
+            wired_eval = eval_string_template(str(wired_val).strip(), row_ctx)
+            wired_eval = re.sub(r"[{}]+", "", wired_eval).strip()
+            if wired_eval and not wired_eval.startswith("\\"):
+                wired_eval = "\\" + wired_eval
+
+        if inline_eval and wired_eval:
+            merged = merge_override_tags(f"{{{inline_eval}}}", f"{{{wired_eval}}}").strip()
+            return merged[1:-1] if (merged.startswith("{") and merged.endswith("}")) else merged
+        return wired_eval or inline_eval
+    finally:
+        if has_ctx:
+            if prev_label is None:
+                row_ctx.pop("_active_callsite_label", None)
+            else:
+                row_ctx["_active_callsite_label"] = prev_label
+
+
 def _prepare_move_text_payload(raw_text, context):
     """Extract and evaluate leading or inline ASS tags from the primary Text input.
 
@@ -1032,14 +1494,334 @@ def _prepare_move_text_payload(raw_text, context):
     return eval_lead, pure_body, is_shape
 
 
-def _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context):
-    """Wrap payload in bilateral `\\fsp` and `\\fscy` inline displacement spacers."""
+_MOVE_TEXT_WRAPPER_PATTERN = (
+    r"\{\\r\\fscy(?P<y1>-?\d+(?:\.\d+)?)(?P<tp>.*?)\\p1\}m 0 0 m 0 100 \{\\p0\}\\N"
+    r"\{\\p0\\r\\alpha&HFF&\\fsp(?P<x1>-?\d+(?:\.\d+)?)(?P<tpx>.*?)\}\."
+    r"\{(?P<inner>.*?)\}(?P<body>.*?)"
+    r"\{\\p0\\r\\alpha&HFF&\\fsp(?P<x2>-?\d+(?:\.\d+)?)(?P<tnx>.*?)\}\."
+    r"\\N\{\\r\\fscy(?P<y2>-?\d+(?:\.\d+)?)(?P<tn>.*?)\\p1\}m 0 0 m 0 100 \{\\p0\}"
+)
+_MOVE_TEXT_WRAPPER_FULL_RE = re.compile(r"^" + _MOVE_TEXT_WRAPPER_PATTERN + r"$", re.DOTALL)
+_MOVE_TEXT_WRAPPER_FIND_RE = re.compile(_MOVE_TEXT_WRAPPER_PATTERN, re.DOTALL)
+_MOVE_TEXT_AXIS_T_RE = re.compile(
+    r"\\t\(\s*([-+]?\d+(?:\.\d+)?)\s*,\s*([-+]?\d+(?:\.\d+)?)\s*(?:,\s*([-+]?\d+(?:\.\d+)?)\s*)?,\s*\\(fsp|fscy)([-+]?\d+(?:\.\d+)?)\s*\)"
+)
+
+
+def _last_axis_tag_val(init_val, trans_str, tag_name):
+    """Return the final scalar value on one spacer side after all `\\t(...)` transitions."""
+    last_v = float(init_val)
+    short_tag = tag_name.lstrip("\\")
+    for m in _MOVE_TEXT_AXIS_T_RE.finditer(trans_str or ""):
+        if m.group(4) == short_tag:
+            last_v = float(m.group(5))
+    return last_v
+
+
+def _parse_move_text_wrapper(raw_text):
+    """Detect and decompose a single canonical Move by Return spacer wrapper.
+
+    Returns:
+        dict | None: Extracted spacer offsets, transition streams, final signed
+        2x offsets (`end_off_x`, `end_off_y`), inner tags, body payload, and
+        `is_shape` flag, or None if `raw_text` is not a single wrapper.
+    """
+    if not raw_text or not isinstance(raw_text, str):
+        return None
+    m = _MOVE_TEXT_WRAPPER_FULL_RE.match(raw_text.strip())
+    if not m:
+        return None
+    y1 = float(m.group("y1"))
+    tp = m.group("tp") or ""
+    x1 = float(m.group("x1"))
+    tpx = m.group("tpx") or ""
+    inner = m.group("inner") or ""
+    body = m.group("body") or ""
+    x2 = float(m.group("x2"))
+    tnx = m.group("tnx") or ""
+    y2 = float(m.group("y2"))
+    tn = m.group("tn") or ""
+
+    end_x1 = _last_axis_tag_val(x1, tpx, "\\fsp")
+    end_x2 = _last_axis_tag_val(x2, tnx, "\\fsp")
+    end_y1 = _last_axis_tag_val(y1, tp, "\\fscy")
+    end_y2 = _last_axis_tag_val(y2, tn, "\\fscy")
+
+    return {
+        "y1": y1,
+        "tp": tp,
+        "x1": x1,
+        "tpx": tpx,
+        "inner": inner,
+        "body": body,
+        "x2": x2,
+        "tnx": tnx,
+        "y2": y2,
+        "tn": tn,
+        "end_off_x": end_x1 - end_x2,
+        "end_off_y": end_y1 - end_y2,
+        "is_shape": bool(re.search(r"\\p[1-9]\b", inner)),
+    }
+
+
+def _extract_axis_timeline(init_pos_val, trans_pos_str, init_neg_val, trans_neg_str, tag_name):
+    """Reconstruct chronological signed 2x segments `(st, et, acc, signed_v)` from a wrapper axis."""
+    short_tag = tag_name.lstrip("\\")
+    events = []
+    for side, trans_str in ((1.0, trans_pos_str), (-1.0, trans_neg_str)):
+        for idx, m in enumerate(_MOVE_TEXT_AXIS_T_RE.finditer(trans_str or "")):
+            if m.group(4) != short_tag:
+                continue
+            st = float(m.group(1))
+            et = float(m.group(2))
+            acc = float(m.group(3)) if m.group(3) is not None else 1.0
+            val = float(m.group(5))
+            events.append((st, et, acc, side * val, val, idx))
+
+    if not events:
+        return []
+
+    events.sort(key=lambda item: (item[0], item[1], item[5]))
+    # Collapse synthetic zero-crossing split pairs back into clean target segments:
+    # if a transition ends at 0.00 and the next starts at the same timestamp on the opposite side,
+    # keep the combined target preserving start/end/accel.
+    segs = []
+    i = 0
+    while i < len(events):
+        st, et, acc, signed_v, raw_v, _ = events[i]
+        if raw_v == 0.0 and i + 1 < len(events):
+            nst, net, nacc, nsigned_v, nraw_v, _ = events[i + 1]
+            if abs(nst - et) <= 0.02 and nraw_v > 0.0:
+                segs.append((st, net, acc, nsigned_v))
+                i += 2
+                continue
+        segs.append((st, et, acc, signed_v))
+        i += 1
+    return segs
+
+
+def _split_inner_static_and_t(inner_str):
+    """Split a Move by Return inner tag block into `(static_tags_str, t_blocks_str)`."""
+    if not inner_str:
+        return "", ""
+    static_parts = []
+    t_parts = []
+    i = 0
+    n = len(inner_str)
+    while i < n:
+        if inner_str.startswith("\\t(", i):
+            start = i
+            depth = 0
+            j = i + 2
+            while j < n:
+                ch = inner_str[j]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        j += 1
+                        break
+                j += 1
+            t_parts.append(inner_str[start:j])
+            i = j
+        else:
+            static_parts.append(inner_str[i])
+            i += 1
+    return "".join(static_parts), "".join(t_parts)
+
+
+def _format_move_text_wrapper(w):
+    """Serialize a parsed/merged Move by Return wrapper dict back into its canonical 5-block ASS string."""
+    mov_v1 = f"{{\\r\\fscy{w['y1']:.2f}{w['tp']}\\p1}}m 0 0 m 0 100 {{\\p0}}\\N"
+    mov_h1 = f"{{\\p0\\r\\alpha&HFF&\\fsp{w['x1']:.2f}{w['tpx']}}}."
+    text_block = f"{{{w['inner']}}}{w['body']}"
+    mov_h2 = f"{{\\p0\\r\\alpha&HFF&\\fsp{w['x2']:.2f}{w['tnx']}}}."
+    mov_v2 = f"\\N{{\\r\\fscy{w['y2']:.2f}{w['tn']}\\p1}}m 0 0 m 0 100 {{\\p0}}"
+    return f"{mov_v1}{mov_h1}{text_block}{mov_h2}{mov_v2}"
+
+
+def _prepare_chained_axis_segs(segs_2, new_start_off, prev_end_off):
+    """Insert a non-zero (1 ms) handoff segment when a chained node starts at a different offset.
+
+    Avoids zero-duration `\\t(t, t, ...)` transitions that can be ignored or cause
+    rendering artifacts in libass/VSFilter, and trims the start of the first segment
+    when needed so the handoff and first transition do not overlap.
+    """
+    if not segs_2:
+        return []
+    out = list(segs_2)
+    if abs(new_start_off - prev_end_off) > 1e-5:
+        first_st, first_et, first_acc, first_val = out[0]
+        handoff_st = float(first_st)
+        handoff_et = handoff_st + 1.0
+        if float(first_et) - handoff_st > 1.0:
+            out[0] = (handoff_et, float(first_et), first_acc, first_val)
+        else:
+            handoff_st = handoff_st - 1.0
+            handoff_et = float(first_st)
+        out.insert(0, (handoff_st, handoff_et, 1.0, float(new_start_off)))
+    return out
+
+
+def _merge_two_move_text_wrappers(w1, w2):
+    """Merge two canonical Move by Return wrappers into a single outer pivot structure.
+
+    Preserves `w1` initial offsets, resolves zero-crossing transitions from
+    `w1`'s final position into `w2`'s timeline, merges static inner tags, and
+    appends `w2`'s extra `\\t(...)` blocks without duplicating the text body.
+    """
+    from domain.string_evaluator import merge_override_tags
+
+    w2_init_x = w2["x1"] - w2["x2"]
+    w2_init_y = w2["y1"] - w2["y2"]
+    w2_segs_x = _extract_axis_timeline(w2["x1"], w2["tpx"], w2["x2"], w2["tnx"], "\\fsp")
+    w2_segs_y = _extract_axis_timeline(w2["y1"], w2["tp"], w2["y2"], w2["tn"], "\\fscy")
+
+    chained_x = _prepare_chained_axis_segs(w2_segs_x, w2_init_x, w1["end_off_x"])
+    chained_y = _prepare_chained_axis_segs(w2_segs_y, w2_init_y, w1["end_off_y"])
+
+    add_px, add_nx = _split_axis_transitions(chained_x, w1["end_off_x"], "\\fsp")
+    add_p, add_n = _split_axis_transitions(chained_y, w1["end_off_y"], "\\fscy")
+
+    all_tpx = w1["tpx"] + "".join(add_px)
+    all_tnx = w1["tnx"] + "".join(add_nx)
+    all_tp = w1["tp"] + "".join(add_p)
+    all_tn = w1["tn"] + "".join(add_n)
+
+    s1, t1 = _split_inner_static_and_t(w1["inner"])
+    s2, t2 = _split_inner_static_and_t(w2["inner"])
+    merged_static = merge_override_tags(f"{{{s1}}}", f"{{{s2}}}").strip()
+    if merged_static.startswith("{") and merged_static.endswith("}"):
+        merged_static = merged_static[1:-1]
+    if not merged_static.startswith("\\r"):
+        merged_static = "\\r" + merged_static
+
+    body = w1["body"] if w1["body"] else w2["body"]
+    is_shape = bool(w1["is_shape"] or w2["is_shape"])
+
+    end_x1 = _last_axis_tag_val(w1["x1"], all_tpx, "\\fsp")
+    end_x2 = _last_axis_tag_val(w1["x2"], all_tnx, "\\fsp")
+    end_y1 = _last_axis_tag_val(w1["y1"], all_tp, "\\fscy")
+    end_y2 = _last_axis_tag_val(w1["y2"], all_tn, "\\fscy")
+
+    return {
+        "y1": w1["y1"],
+        "tp": all_tp,
+        "x1": w1["x1"],
+        "tpx": all_tpx,
+        "inner": f"{merged_static}{t1}{t2}",
+        "body": body,
+        "x2": w1["x2"],
+        "tnx": all_tnx,
+        "y2": w1["y2"],
+        "tn": all_tn,
+        "end_off_x": end_x1 - end_x2,
+        "end_off_y": end_y1 - end_y2,
+        "is_shape": is_shape,
+    }
+
+
+def merge_move_text_wrappers(raw_text, context=None):
+    """Collapse contiguous Move by Return wrapper sequences into a single outer pivot wrapper.
+
+    Safely handles outputs combined via `Basics/Concatenate`, `Basics/Dynamic Format`,
+    `System/Script Code`, or nested `Move by Return` calls. Wrappers separated by non-whitespace
+    content (such as `Basics/Builder` `{\\r}` barriers) are intentionally kept separate.
+    """
+    if not raw_text or not isinstance(raw_text, str):
+        return raw_text
+    if raw_text.count("m 0 0 m 0 100") <= 2:
+        return raw_text
+
+    matches = list(_MOVE_TEXT_WRAPPER_FIND_RE.finditer(raw_text))
+    if len(matches) < 2:
+        return raw_text
+
+    out_chunks = []
+    cursor = 0
+    i = 0
+    merged_any = False
+    last_is_shape = False
+
+    while i < len(matches):
+        m_start = matches[i]
+        out_chunks.append(raw_text[cursor:m_start.start()])
+        acc = _parse_move_text_wrapper(m_start.group(0))
+        j = i + 1
+        while j < len(matches):
+            gap = raw_text[matches[j - 1].end():matches[j].start()]
+            # Only merge directly adjacent wrappers (optional whitespace gap only).
+            if gap.strip() != "":
+                break
+            nxt = _parse_move_text_wrapper(matches[j].group(0))
+            if acc is not None and nxt is not None:
+                acc = _merge_two_move_text_wrappers(acc, nxt)
+                merged_any = True
+            j += 1
+        if acc is not None:
+            out_chunks.append(_format_move_text_wrapper(acc))
+            last_is_shape = bool(acc["is_shape"])
+        else:
+            out_chunks.append(raw_text[m_start.start():matches[j - 1].end()])
+        cursor = matches[j - 1].end()
+        i = j
+
+    out_chunks.append(raw_text[cursor:])
+    if merged_any and isinstance(context, dict):
+        context["_move_text_wrapped"] = True
+        context["_move_text_is_shape"] = last_is_shape
+    return "".join(out_chunks)
+
+
+def _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context, extra_trans=None, prev_wrap=None):
+    """Wrap payload in bilateral `\\fsp` and `\\fscy` inline displacement spacers.
+
+    When `prev_wrap` is supplied (chained Move by Return nodes), the single outer
+    pivot/spacer structure and initial offsets are preserved, zero-crossing
+    transitions are computed from `prev_wrap`'s final position, and new
+    `\\t(...)` transitions are appended directly into the existing blocks.
+    """
     from domain.string_evaluator import merge_override_tags
 
     off_x = 2.0 * float(start_x)
     off_y = 2.0 * float(start_y)
     segs_x_2 = [(st, et, acc, 2.0 * float(px)) for (st, et, acc, px) in segs_x]
     segs_y_2 = [(st, et, acc, 2.0 * float(py)) for (st, et, acc, py) in segs_y]
+
+    extra_t_chunks = []
+    if extra_trans:
+        for st_f, et_f, acc_f, tag_body in extra_trans:
+            if not tag_body:
+                continue
+            acc_val = float(acc_f) if acc_f and float(acc_f) > 0 else 1.0
+            acc_str = f"{acc_val:.2f}," if abs(acc_val - 1.0) > 0.05 else ""
+            extra_t_chunks.append(f"\\t({float(st_f):.2f},{float(et_f):.2f},{acc_str}{tag_body})")
+    extra_t_str = "".join(extra_t_chunks)
+
+    if prev_wrap is not None:
+        chained_x = _prepare_chained_axis_segs(segs_x_2, off_x, prev_wrap["end_off_x"])
+        chained_y = _prepare_chained_axis_segs(segs_y_2, off_y, prev_wrap["end_off_y"])
+        transfo_px, transfo_nx = _split_axis_transitions(chained_x, prev_wrap["end_off_x"], "\\fsp")
+        transfo_p, transfo_n = _split_axis_transitions(chained_y, prev_wrap["end_off_y"], "\\fscy")
+
+        merged_w = {
+            "y1": prev_wrap["y1"],
+            "tp": prev_wrap["tp"] + "".join(transfo_p),
+            "x1": prev_wrap["x1"],
+            "tpx": prev_wrap["tpx"] + "".join(transfo_px),
+            "inner": f"{prev_wrap['inner']}{extra_t_str}",
+            "body": prev_wrap["body"],
+            "x2": prev_wrap["x2"],
+            "tnx": prev_wrap["tnx"] + "".join(transfo_nx),
+            "y2": prev_wrap["y2"],
+            "tn": prev_wrap["tn"] + "".join(transfo_n),
+            "is_shape": bool(prev_wrap["is_shape"]),
+        }
+        if isinstance(context, dict):
+            context["_move_text_wrapped"] = True
+            context["_move_text_is_shape"] = bool(prev_wrap["is_shape"])
+        return _format_move_text_wrapper(merged_w)
 
     transfo_px, transfo_nx = _split_axis_transitions(segs_x_2, off_x, "\\fsp")
     transfo_p, transfo_n = _split_axis_transitions(segs_y_2, off_y, "\\fscy")
@@ -1061,9 +1843,9 @@ def _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, i
         merged_inner = merged_block[1:-1] if (merged_block.startswith("{") and merged_block.endswith("}")) else merged_block
         if not merged_inner.startswith("\\r"):
             merged_inner = f"{base_reset}{merged_inner}"
-        text_block = f"{{{merged_inner}}}{pure_body}"
+        text_block = f"{{{merged_inner}{extra_t_str}}}{pure_body}"
     else:
-        text_block = f"{{{base_reset}{tail_tag}}}{pure_body}"
+        text_block = f"{{{base_reset}{tail_tag}{extra_t_str}}}{pure_body}"
 
     if isinstance(context, dict):
         context["_move_text_wrapped"] = True
@@ -1074,15 +1856,19 @@ def _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, i
 
 def move_text_node(
     context=None,
-    mode="linear",
+    mode="advanced",
+    input_interpret="trajectory",
+    path_sample_mode="step",
+    order="normal",
     text=None,
-    initial_pos="0, 0",
-    timings=None,
-    xs=None,
-    ys=None,
-    shape="",
-    step_px=7.5,
-    anchor="center",
+    path_data="",
+    sample_value="0",
+    start_time="0",
+    t1_list=None,
+    t2_list=None,
+    accel_list=None,
+    extra_tags_list=None,
+    tags_in=None,
     dx=10.0,
     dy=10.0,
     dur=50.0,
@@ -1090,216 +1876,242 @@ def move_text_node(
     t1=0.0,
     t2=None,
     accel=1.0,
+    extra_tags="",
+    close_path=False,
     **kwargs
 ):
     """
-    Translate text or vector shape payloads using inline spacing hacks or shadow offsets.
+    Translate text or vector shape payloads using bilateral inline spacing spacers.
 
-    Supports four canonical operating modes:
-        - `linear`: Expandable multi-phase cartesian keyframes (`initial_pos` plus
-          row lists `timings`, `xs`, `ys`) using bilateral `\\fsp` spacers (`.`) and
-          vertical `\\fscy` spacers (`\\N` + `m 0 0 m 0 100 {\\p0}`) with zero-crossing splits.
-        - `shadtrick`: Expandable multi-phase shadow-channel displacement
-          (`\\1a&HFF&\\3a&HFF&\\ko0\\xshad...\\yshad...` + `\\t(...)`) without line breaks.
-        - `trajectory`: Continuous arc-length resampling along an ASSdraw `shape`
-          (resolving `shape.*` presets and discarding trajectory tags) with `anchor` normalisation.
-        - `jitter`: Deterministic stochastic oscillation within `[-dx, dx]` and `[-dy, dy]`
-          at `dur` ms intervals using `seed` and `anchor` normalisation.
-
-    ASS override tags supplied inside the primary `text` input are extracted, evaluated,
-    and merged directly onto the payload block via `merge_override_tags`.
-
-    Args:
-        context (dict | None): Active execution context.
-        mode (str): Operating mode (`"linear"`, `"shadtrick"`, `"trajectory"`, `"jitter"`).
-        text (str | None): Text or ASSdraw payload (optionally prefixed with `{...}` tags).
-        initial_pos (str | list | tuple): Initial `"x, y"` offset for `linear`/`shadtrick`.
-        timings (list[str] | None): Per-row `"t1, t2, acc"` timing specs for `linear`/`shadtrick`.
-        xs (list[str | float] | None): Per-row X target coordinates for `linear`/`shadtrick`.
-        ys (list[str | float] | None): Per-row Y target coordinates for `linear`/`shadtrick`.
-        shape (str): ASSdraw path or `shape.*` preset for `trajectory` mode.
-        step_px (float | str): Arc-length sampling step in pixels for `trajectory`.
-        anchor (str): Spatial anchor normalisation (`"center"`, `"origin"`, `"first_point"`).
-        dx (float | str): Horizontal jitter amplitude in pixels for `jitter`.
-        dy (float | str): Vertical jitter amplitude in pixels for `jitter`.
-        dur (float | str): Step duration in milliseconds for `jitter`.
-        seed (int | str): PRNG seed for `jitter`.
-        t1 (float | str): Start timestamp in milliseconds for `trajectory`/`jitter`.
-        t2 (float | str | None): End timestamp in milliseconds for `trajectory`/`jitter`.
-        accel (float | str): Acceleration exponent for `trajectory`/`jitter`.
-        **kwargs: Additional keyword arguments.
-
-    Returns:
-        str: Composite ASS string encoding the displaced payload.
+    Supports three canonical operating modes (without `anchor` or `shadtrick`):
+        - `advanced`: Unified path/coordinate trajectory with `input_interpret`
+          (`"trajectory"` flattens Bezier curves to P1->P4; `"path"` resamples
+          along real arc length by `"step"` px or hardcoded `"points"` count),
+          1D traversal `order` (plus `"pingpong"`), expandable `\\t` rows with
+          per-row `extra_tags` / wired `tags_in`, and `mt_i` / `mt_n` iterators.
+        - `trajectory`: Continuous resampling using shared `path_data` and
+          `path_sample_mode` (`"step"` / `"points"`), global `t1`/`t2`/`accel`
+          interpolated by cumulative distance, and `mt_i` / `mt_n` iterators.
+        - `jitter`: Deterministic stochastic oscillation within `[-dx, dx]` and
+          `[-dy, dy]` with per-step `dur` and `accel` evaluated inside the loop,
+          optional `extra_tags` / wired `tags_in`, and `mt_i` / `mt_n` iterators.
     """
-    import math
     import random
-    from domain.nodes.tag_nodes import _get_default_dur, _parse_points_input, _resample_shape_arc_length, _fmt_shad_val
-    from domain.string_evaluator import merge_override_tags
+    from domain.nodes.tag_nodes import _get_default_dur
 
-    mode_str = str(mode or "linear").strip().lower()
+    mode_str = str(mode or "advanced").strip().lower()
     raw_text = _get_text(context, text)
-    eval_lead, pure_body, is_shape = _prepare_move_text_payload(raw_text, context)
+    if isinstance(raw_text, str) and raw_text.count("m 0 0 m 0 100") > 2:
+        raw_text = merge_move_text_wrappers(raw_text, context=context)
+    prev_wrap = _parse_move_text_wrapper(raw_text)
+    if prev_wrap is not None:
+        eval_lead, pure_body, is_shape = "", prev_wrap["body"], prev_wrap["is_shape"]
+    else:
+        eval_lead, pure_body, is_shape = _prepare_move_text_payload(raw_text, context)
     def_dur = _get_default_dur(context)
+    wired_tags_map = tags_in if isinstance(tags_in, dict) else {}
 
-    if mode_str in ("linear", "shadtrick"):
-        is_shad = (mode_str == "shadtrick")
-        decimals = 3 if is_shad else 2
-        def_coord = 0.001 if is_shad else 0.0
-        init_raw = initial_pos if (initial_pos is not None and str(initial_pos).strip() != "") else f"{def_coord}, {def_coord}"
-        start_x, start_y = _eval_movetext_pair(
-            init_raw, def_coord, def_coord, "movetext:init", context, decimals=decimals
-        )
+    if mode_str == "advanced":
+        base_t = _eval_movetext_num(start_time, 0.0, "movetext:start_time", context)
+        pts = _resolve_movetext_path_data(path_data, input_interpret, path_sample_mode, sample_value, context, close_path=close_path)
+        pts = _apply_traversal_order(pts, order, context)
+        if len(pts) < 2:
+            if eval_lead:
+                return f"{{{eval_lead}}}{pure_body}"
+            return raw_text
 
-        timings_list = list(timings) if isinstance(timings, (list, tuple)) else ([timings] if timings is not None else [f"0, {def_dur}, 1.0"])
-        xs_list = list(xs) if isinstance(xs, (list, tuple)) else ([xs] if xs is not None else [str(def_coord)])
-        ys_list = list(ys) if isinstance(ys, (list, tuple)) else ([ys] if ys is not None else [str(def_coord)])
-        num_rows = max(len(timings_list), len(xs_list), len(ys_list), 1)
+        t1_rows = list(t1_list) if isinstance(t1_list, (list, tuple)) and len(t1_list) > 0 else ["0"]
+        t2_rows = list(t2_list) if isinstance(t2_list, (list, tuple)) and len(t2_list) > 0 else ["fx.dur"]
+        acc_rows = list(accel_list) if isinstance(accel_list, (list, tuple)) and len(accel_list) > 0 else ["1.0"]
+        ext_rows = list(extra_tags_list) if isinstance(extra_tags_list, (list, tuple)) and len(extra_tags_list) > 0 else [""]
+        num_rows = max(len(t1_rows), len(t2_rows), len(acc_rows), len(ext_rows), 1)
 
+        if (
+            str(input_interpret or "trajectory").strip().lower() == "path"
+            and str(path_sample_mode or "step").strip().lower() == "step"
+            and num_rows == 1
+            and len(pts) > 2
+        ):
+            t1_tpl = str(t1_rows[0] if len(t1_rows) > 0 else "").strip()
+            t2_tpl = str(t2_rows[0] if len(t2_rows) > 0 else "").strip()
+            uses_mt_tpl = bool(re.search(r"\bmt_[in]\b", t1_tpl) or re.search(r"\bmt_[in]\b", t2_tpl))
+            if not uses_mt_tpl:
+                win_s = base_t + (_eval_movetext_num(t1_tpl, 0.0, "movetext:step_win:t1", context) if t1_tpl else 0.0)
+                win_e = base_t + (_eval_movetext_num(t2_tpl, def_dur, "movetext:step_win:t2", context) if t2_tpl else def_dur)
+                pts = _thin_step_points_to_frame_dur(pts, abs(win_e - win_s), _get_video_frame_dur_ms(context))
+
+        num_segs = len(pts) - 1
+        total_dist = max(1e-6, pts[-1][2])
+        start_x, start_y = pts[0][0], pts[0][1]
+        prev_x, prev_y = start_x, start_y
         segs_x = []
         segs_y = []
-        shad_rows = []
-        prev_t2 = 0.0
-        prev_x = start_x
-        prev_y = start_y
+        extra_trans = []
 
-        for i in range(num_rows):
-            t_raw = timings_list[i] if i < len(timings_list) else (timings_list[-1] if timings_list else "")
-            x_raw = xs_list[i] if i < len(xs_list) else (xs_list[-1] if xs_list else def_coord)
-            y_raw = ys_list[i] if i < len(ys_list) else (ys_list[-1] if ys_list else def_coord)
+        for idx in range(num_segs):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["mt_i"] = idx + 1
+            row_ctx["mt_n"] = num_segs
 
-            st_f, et_f, acc_f = _parse_movetext_timing(t_raw, prev_t2, def_dur, i, context)
-            px = _eval_movetext_num(x_raw, def_coord, f"movetext:r{i}:x", context, decimals=decimals)
-            py = _eval_movetext_num(y_raw, def_coord, f"movetext:r{i}:y", context, decimals=decimals)
-            prev_t2 = et_f
+            r = min(idx, num_rows - 1)
+            t1_raw = str(t1_rows[r] if r < len(t1_rows) else "").strip()
+            t2_raw = str(t2_rows[r] if r < len(t2_rows) else "").strip()
+            acc_raw = str(acc_rows[r] if r < len(acc_rows) else "1.0").strip()
+            ext_raw = ext_rows[r] if r < len(ext_rows) else ""
+            wired_ext = wired_tags_map.get(r, "")
 
-            if is_shad:
-                shad_rows.append((st_f, et_f, acc_f, px, py))
+            # Detect whether this template row is static (shared across multiple segments)
+            # and therefore defines a total window to split proportionally by arc length.
+            is_shared_row = (num_segs > 1 and (num_rows == 1 or idx >= num_rows))
+            uses_mt_var = bool(re.search(r"\bmt_[in]\b", t1_raw) or re.search(r"\bmt_[in]\b", t2_raw))
+
+            if t1_raw == "" or t2_raw == "":
+                d1 = pts[idx][2] / total_dist
+                d2 = pts[idx + 1][2] / total_dist
+                st_f = base_t + def_dur * d1
+                et_f = base_t + def_dur * d2
+            elif is_shared_row and not uses_mt_var:
+                win_start = base_t + _eval_movetext_num(t1_raw, 0.0, f"movetext:r{idx}:t1", row_ctx)
+                win_end = base_t + _eval_movetext_num(t2_raw, def_dur, f"movetext:r{idx}:t2", row_ctx)
+                win_span = win_end - win_start
+                st_f = win_start + win_span * (pts[idx][2] / total_dist)
+                et_f = win_start + win_span * (pts[idx + 1][2] / total_dist)
             else:
-                if abs(px - prev_x) > 1e-5:
-                    segs_x.append((st_f, et_f, acc_f, px))
-                if abs(py - prev_y) > 1e-5:
-                    segs_y.append((st_f, et_f, acc_f, py))
-                prev_x = px
-                prev_y = py
+                st_f = base_t + _eval_movetext_num(t1_raw, 0.0, f"movetext:r{idx}:t1", row_ctx)
+                et_f = base_t + _eval_movetext_num(t2_raw, def_dur, f"movetext:r{idx}:t2", row_ctx)
 
-        if is_shad:
-            shad_parts = [
-                f"\\1a&HFF&\\3a&HFF&\\ko0\\xshad{_fmt_shad_val(start_x)}\\yshad{_fmt_shad_val(start_y)}"
-            ]
-            for st_f, et_f, acc_f, px, py in shad_rows:
-                acc_str = f"{acc_f:.2f}," if abs(acc_f - 1.0) > 0.05 else ""
-                shad_parts.append(
-                    f"\\t({int(round(st_f))},{int(round(et_f))},{acc_str}\\xshad{_fmt_shad_val(px)}\\yshad{_fmt_shad_val(py)})"
-                )
-            shad_body = "".join(shad_parts)
-            base_tags = f"{{{eval_lead}}}" if eval_lead else ""
-            if is_shape:
-                base_tags = merge_override_tags(base_tags, "{\\p1}") if base_tags else "{\\p1}"
-            merged = merge_override_tags(base_tags, f"{{{shad_body}}}").strip()
-            if isinstance(context, dict):
-                context["_move_text_wrapped"] = True
-                context["_move_text_is_shape"] = bool(is_shape)
-            return f"{merged}{pure_body}"
+            acc_f = max(0.01, _eval_movetext_num(acc_raw or "1.0", 1.0, f"movetext:r{idx}:acc", row_ctx))
+            px, py = pts[idx + 1][0], pts[idx + 1][1]
 
-        return _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context)
+            if abs(px - prev_x) > 1e-5:
+                segs_x.append((st_f, et_f, acc_f, px))
+            if abs(py - prev_y) > 1e-5:
+                segs_y.append((st_f, et_f, acc_f, py))
+            prev_x, prev_y = px, py
 
-    # Trajectory and Jitter share global timing and anchor normalisation
-    t1_f = _eval_movetext_num(t1, 0.0, "movetext:t1", context)
-    t2_f = _eval_movetext_num(t2, def_dur, "movetext:t2", context) if t2 is not None else float(def_dur)
-    acc_f = _eval_movetext_num(accel, 1.0, "movetext:accel", context)
-    if acc_f <= 0.0:
-        acc_f = 1.0
+            merged_extra = _eval_movetext_extra_tags(ext_raw, wired_ext, row_ctx, f"movetext:r{idx}:extra")
+            if merged_extra:
+                extra_trans.append((st_f, et_f, acc_f, merged_extra))
+
+        return _build_spacer_text(
+            start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context, extra_trans=extra_trans, prev_wrap=prev_wrap
+        )
 
     if mode_str == "trajectory":
-        step_f = _eval_movetext_num(step_px, 7.5, "movetext:step_px", context)
-        if step_f <= 0.0:
-            step_f = 7.5
+        t1_f = _eval_movetext_num(t1, 0.0, "movetext:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "movetext:t2", context) if t2 is not None else float(def_dur)
+        acc_f = _eval_movetext_num(accel, 1.0, "movetext:accel", context)
+        if acc_f <= 0.0:
+            acc_f = 1.0
 
-        shape_raw = str(shape or "").strip()
-        if shape_raw:
-            try:
-                from domain.nodes.shape_nodes import resolve_shape_value, split_shape_and_tags
-                resolved_shape = resolve_shape_value(shape_raw, context)
-                if isinstance(resolved_shape, list):
-                    resolved_shape = resolved_shape[0] if resolved_shape else ""
-                _, pure_traj = split_shape_and_tags(resolved_shape or shape_raw)
-                shape_str = (pure_traj or resolved_shape or shape_raw).strip()
-            except Exception:
-                shape_str = shape_raw
-        else:
-            shape_str = ""
+        traj_source = path_data
+        if not traj_source or (isinstance(traj_source, str) and not traj_source.strip()):
             try:
                 from infrastructure.font_vector_engine import FontVectorEngine
-                shape_str = FontVectorEngine.from_context(context=context) or ""
+                traj_source = FontVectorEngine.from_context(context=context) or ""
             except Exception:
-                shape_str = ""
-            if not shape_str:
-                shape_str = "m 0 0 l 100 0"
+                traj_source = ""
+            if not traj_source:
+                traj_source = "m 0 0 l 100 0"
 
-        if shape_str.lower().startswith("m ") or re.search(r'\b[mlbc]\s+-?\d', shape_str, re.IGNORECASE):
-            pts = _resample_shape_arc_length(shape_str, step_px=step_f)
-        else:
-            pts = _parse_points_input(shape_str, step_px=step_f, context=context)
+        pts = _resolve_movetext_path_data(traj_source, "path", path_sample_mode, sample_value, context, close_path=close_path)
         if not pts:
-            pts = _resample_shape_arc_length("m 0 0 l 100 0", step_px=step_f)
-        pts = _normalize_movetext_points(pts, anchor)
+            pts = _resolve_movetext_path_data("m 0 0 l 100 0", "path", "step", "7.5", context)
+        if str(path_sample_mode or "step").strip().lower() == "step" and len(pts) > 2:
+            pts = _thin_step_points_to_frame_dur(
+                pts,
+                max(1.0, abs(t2_f - t1_f)),
+                _get_video_frame_dur_ms(context),
+                accel=acc_f,
+            )
 
-    elif mode_str == "jitter":
+        start_x = pts[0][0] if pts else 0.0
+        start_y = pts[0][1] if pts else 0.0
+        segs_x = []
+        segs_y = []
+        if len(pts) > 1:
+            num_segs = len(pts) - 1
+            tot_time = max(1.0, t2_f - t1_f)
+            total_dist = max(1e-6, pts[-1][2])
+            for i in range(1, len(pts)):
+                row_ctx = context.copy() if isinstance(context, dict) else {}
+                row_ctx["mt_i"] = i
+                row_ctx["mt_n"] = num_segs
+                norm_d1 = (pts[i - 1][2] / total_dist) ** acc_f
+                norm_d2 = (pts[i][2] / total_dist) ** acc_f
+                st = float(int(round(t1_f + tot_time * norm_d1)))
+                et = float(int(round(t1_f + tot_time * norm_d2)))
+                segs_x.append((st, et, 1.0, pts[i][0]))
+                segs_y.append((st, et, 1.0, pts[i][1]))
+
+        return _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context, prev_wrap=prev_wrap)
+
+    if mode_str == "jitter":
+        t1_f = _eval_movetext_num(t1, 0.0, "movetext:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "movetext:t2", context) if t2 is not None else float(def_dur)
         dx_f = _eval_movetext_num(dx, 10.0, "movetext:dx", context)
         dy_f = _eval_movetext_num(dy, 10.0, "movetext:dy", context)
-        dur_f = max(10.0, _eval_movetext_num(dur, 50.0, "movetext:dur", context))
         seed_i = int(round(_eval_movetext_num(seed, 0, "movetext:seed", context)))
 
-        tot_time = max(1.0, t2_f - t1_f)
-        n_steps = max(1, int(math.ceil(tot_time / dur_f)))
         if seed_i != 0:
             rng = random.Random(seed_i)
         else:
             from domain.nodes.math_nodes import _get_callsite_id
-            rng = random.Random(_get_callsite_id(context))
+            rng = random.Random(str(_get_callsite_id({}, context)))
 
-        raw_pts = [(0.0, 0.0)]
-        for _ in range(n_steps - 1):
-            raw_pts.append((rng.uniform(-dx_f, dx_f), rng.uniform(-dy_f, dy_f)))
-        raw_pts.append((0.0, 0.0))
+        # Generate per-step durations dynamically inside the loop until reaching t2.
+        steps_meta = []
+        cur_t = t1_f
+        end_t = max(t1_f + 1.0, t2_f)
+        safety_max = 500
+        idx = 0
+        while cur_t < end_t - 1e-6 and idx < safety_max:
+            step_ctx = context.copy() if isinstance(context, dict) else {}
+            step_ctx["mt_i"] = idx + 1
+            step_ctx["mt_n"] = idx + 1
+            step_dur = max(10.0, _eval_movetext_num(dur, 50.0, f"movetext:jitter:dur:{idx}", step_ctx))
+            next_t = min(end_t, cur_t + step_dur)
+            is_last = next_t >= end_t - 1e-6
+            tx = 0.0 if is_last else rng.uniform(-dx_f, dx_f)
+            ty = 0.0 if is_last else rng.uniform(-dy_f, dy_f)
+            steps_meta.append((cur_t, next_t, tx, ty))
+            cur_t = next_t
+            idx += 1
 
-        pts = _parse_points_input(raw_pts, step_px=999999.0, resample=False)
-        pts = _normalize_movetext_points(pts, anchor)
-    else:
-        return raw_text
+        if not steps_meta:
+            steps_meta.append((t1_f, end_t, 0.0, 0.0))
 
-    start_x = pts[0][0] if pts else 0.0
-    start_y = pts[0][1] if pts else 0.0
-    segs_x = []
-    segs_y = []
+        num_segs = len(steps_meta)
+        segs_x = []
+        segs_y = []
+        extra_trans = []
+        wired_ext = wired_tags_map.get(0, "")
+        for s_idx, (st_f, et_f, tx, ty) in enumerate(steps_meta):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["mt_i"] = s_idx + 1
+            row_ctx["mt_n"] = num_segs
+            step_acc = max(0.01, _eval_movetext_num(accel, 1.0, f"movetext:jitter:acc:{s_idx}", row_ctx))
+            segs_x.append((st_f, et_f, step_acc, tx))
+            segs_y.append((st_f, et_f, step_acc, ty))
+            merged_extra = _eval_movetext_extra_tags(extra_tags, wired_ext, row_ctx, f"movetext:jitter:extra:{s_idx}")
+            if merged_extra:
+                extra_trans.append((st_f, et_f, step_acc, merged_extra))
 
-    if len(pts) > 1:
-        tot_time = max(1.0, t2_f - t1_f)
-        has_dist = len(pts[0]) >= 3 and pts[-1][2] > 0.0
-        total_dist = max(1e-6, pts[-1][2]) if has_dist else float(len(pts) - 1)
-        for i in range(1, len(pts)):
-            if has_dist:
-                norm_d1 = (pts[i - 1][2] / total_dist) ** acc_f
-                norm_d2 = (pts[i][2] / total_dist) ** acc_f
-            else:
-                norm_d1 = ((i - 1) / (len(pts) - 1)) ** acc_f
-                norm_d2 = (i / (len(pts) - 1)) ** acc_f
-            st = float(int(round(t1_f + tot_time * norm_d1)))
-            et = float(int(round(t1_f + tot_time * norm_d2)))
-            segs_x.append((st, et, 1.0, pts[i][0]))
-            segs_y.append((st, et, 1.0, pts[i][1]))
+        return _build_spacer_text(
+            0.0, 0.0, segs_x, segs_y, eval_lead, pure_body, is_shape, context, extra_trans=extra_trans, prev_wrap=prev_wrap
+        )
 
-    return _build_spacer_text(start_x, start_y, segs_x, segs_y, eval_lead, pure_body, is_shape, context)
+    return raw_text
 
 
-@pyxis_node("Functions", "Move Text", [])
+@pyxis_node("Functions", "Move by Return", [])
 def MoveTextNode(context=None, *args, **kwargs):
     """
-    Pyxis node entrypoint for Functions/Move Text.
+    Pyxis node entrypoint for Functions/Move by Return.
 
-    Displaces text or vector shapes across expandable keyframe steps, vector trajectories,
-    jitter intervals, or shadow channels while ingesting ASS override tags directly from `text`.
+    Displaces text or vector shapes across advanced path/coordinate keyframes,
+    continuous trajectories, or stochastic jitter intervals while ingesting ASS
+    override tags directly from `text`.
 
     Args:
         context (dict | None): Active execution context.
@@ -1307,11 +2119,11 @@ def MoveTextNode(context=None, *args, **kwargs):
         **kwargs: Variable keyword arguments forwarded to `move_text_node`.
 
     Returns:
-        str: Layout-shifted or shadow-shifted ASS composite string.
+        str: Layout-shifted ASS composite string.
     """
     return move_text_node(context=context, *args, **kwargs)
 
-NODE_REGISTRY["Functions/Move Text"] = MoveTextNode
+NODE_REGISTRY["Functions/Move by Return"] = MoveTextNode
 
 
 def builder_extract_items(
@@ -1390,11 +2202,179 @@ def builder_extract_items(
             return [p for p in parts if p != ""]
         return [w for w in s_val.split(" ") if w != ""] if " " in s_val else [s_val]
 
+    def _apply_inline_tag_block(active_tags, raw_block):
+        """Accumulate an inline ASS override block into active_tags, resetting on \\r."""
+        inner = str(raw_block or "")
+        if inner.startswith("{") and inner.endswith("}"):
+            inner = inner[1:-1]
+        inner = inner.strip()
+        if not inner:
+            return active_tags
+        # If an explicit \r reset appears inside the block, discard inherited tags before it
+        if re.search(r"\\r(?![a-zA-Z])", inner):
+            parts_r = re.split(r"\\r(?![a-zA-Z])", inner)
+            active_tags = ""
+            inner = parts_r[-1].strip()
+            if not inner:
+                return ""
+        return f"{active_tags}{inner}" if active_tags else inner
+
+    def _extract_leading_tags_single(s_val):
+        """Extract contiguous leading {...} ASS override blocks from a single string."""
+        s = str(s_val or "")
+        active_tags = ""
+        while s.startswith("{"):
+            end_idx = s.find("}")
+            if end_idx == -1:
+                break
+            active_tags = _apply_inline_tag_block(active_tags, s[: end_idx + 1])
+            s = s[end_idx + 1 :]
+        return active_tags, s
+
+    def _split_outside_braces(s_val, sep_str):
+        """Split a string by sep_str only outside {...} ASS override blocks."""
+        s = str(s_val or "")
+        if not sep_str:
+            return [s]
+        out = []
+        buf = []
+        in_brace = False
+        i = 0
+        sep_len = len(sep_str)
+        while i < len(s):
+            ch = s[i]
+            if ch == "{":
+                in_brace = True
+                buf.append(ch)
+                i += 1
+            elif ch == "}":
+                in_brace = False
+                buf.append(ch)
+                i += 1
+            elif not in_brace and s.startswith(sep_str, i):
+                out.append("".join(buf))
+                buf = []
+                i += sep_len
+            else:
+                buf.append(ch)
+                i += 1
+        out.append("".join(buf))
+        return out
+
+    def _extract_text_entries_with_tags(raw_text, sub_m, gran, d_sep):
+        """Extract {'text': str, 'tags': str} entries without breaking {...} blocks.
+
+        Inheritance is scoped to the single input string passed here (callers iterate
+        per input item so In1 tags never leak into In2, matching shape mode parity).
+        """
+        s_val = str(raw_text or "")
+        if not s_val:
+            return []
+
+        if "{" not in s_val:
+            if sub_m == "custom":
+                return [{"text": tok.strip(), "tags": ""} for tok in s_val.split(d_sep) if tok.strip() != ""]
+            if sub_m == "splitter":
+                return [{"text": p, "tags": ""} for p in _split_text_by_granularity(s_val, gran)]
+            return [{"text": s_val, "tags": ""}]
+
+        if sub_m == "custom":
+            raw_tokens = _split_outside_braces(s_val, d_sep)
+            entries = []
+            for tok in raw_tokens:
+                tok_s = tok.strip()
+                if not tok_s:
+                    continue
+                t_pfx, t_body = _extract_leading_tags_single(tok_s)
+                if t_body.strip() != "":
+                    entries.append({"text": t_body.strip(), "tags": t_pfx})
+            return entries
+
+        if sub_m == "splitter":
+            segments = re.split(r"(\{[^}]*\})", s_val)
+            active_tags = ""
+            entries = []
+
+            if gran == "char":
+                for seg in segments:
+                    if not seg:
+                        continue
+                    if seg.startswith("{") and seg.endswith("}"):
+                        active_tags = _apply_inline_tag_block(active_tags, seg)
+                    else:
+                        for ch in seg:
+                            entries.append({"text": ch, "tags": active_tags})
+                return entries
+
+            if gran == "word":
+                cur_word = []
+                cur_tags = ""
+                has_cur_tags = False
+                for seg in segments:
+                    if not seg:
+                        continue
+                    if seg.startswith("{") and seg.endswith("}"):
+                        active_tags = _apply_inline_tag_block(active_tags, seg)
+                        if not cur_word:
+                            cur_tags = active_tags
+                            has_cur_tags = True
+                    else:
+                        parts = seg.split(" ")
+                        for p_idx, part in enumerate(parts):
+                            if part != "":
+                                if not cur_word and not has_cur_tags:
+                                    cur_tags = active_tags
+                                cur_word.append(part)
+                            if p_idx < len(parts) - 1:
+                                if cur_word:
+                                    entries.append({"text": "".join(cur_word), "tags": cur_tags})
+                                    cur_word = []
+                                cur_tags = active_tags
+                                has_cur_tags = False
+                if cur_word:
+                    entries.append({"text": "".join(cur_word), "tags": cur_tags})
+                return entries
+
+            # 'syl': split on \k/\kf/\ko blocks while preserving non-k tags in the same block
+            cur_syl = []
+            cur_tags = ""
+            has_cur_tags = False
+            has_k = bool(re.search(r"\\k[fo]?\d+", s_val, flags=re.IGNORECASE))
+            if not has_k:
+                t_pfx, t_body = _extract_leading_tags_single(s_val)
+                return [{"text": p, "tags": t_pfx} for p in _split_text_by_granularity(t_body, "syl")]
+
+            for seg in segments:
+                if not seg:
+                    continue
+                if seg.startswith("{") and seg.endswith("}"):
+                    is_k_blk = bool(re.search(r"\\k[fo]?\d+", seg, flags=re.IGNORECASE))
+                    stripped_k = re.sub(r"\\k[fo]?\d+", "", seg, flags=re.IGNORECASE)
+                    if is_k_blk and cur_syl:
+                        entries.append({"text": "".join(cur_syl), "tags": cur_tags})
+                        cur_syl = []
+                        has_cur_tags = False
+                    active_tags = _apply_inline_tag_block(active_tags, stripped_k)
+                    if not cur_syl:
+                        cur_tags = active_tags
+                        has_cur_tags = True
+                else:
+                    if not cur_syl and not has_cur_tags:
+                        cur_tags = active_tags
+                    cur_syl.append(seg)
+            if cur_syl:
+                entries.append({"text": "".join(cur_syl), "tags": cur_tags})
+            return entries
+
+        # 'multi' (single item with optional leading tags; caller repeats it)
+        t_pfx, t_body = _extract_leading_tags_single(s_val)
+        return [{"text": t_body, "tags": t_pfx}] if t_body != "" else []
+
     # =========================================================================
     # MODE 1: TEXT
     # =========================================================================
     if mode_clean != "shape":
-        raw_items = []
+        text_entries = []
         has_wired = items_in is not None and (
             (isinstance(items_in, (list, tuple)) and len(items_in) > 0)
             or (not isinstance(items_in, (list, tuple)) and str(items_in) != "")
@@ -1411,77 +2391,75 @@ def builder_extract_items(
                 except Exception:
                     base_list = [items_in]
             else:
-                s_in = str(items_in)
-                if sub_mode_clean == "custom":
-                    sep = _resolve_delim(delim)
-                    base_list = [tok.strip() for tok in s_in.split(sep) if tok.strip() != ""]
-                elif sub_mode_clean == "splitter":
-                    base_list = _split_text_by_granularity(s_in, split_by_clean)
-                else:
-                    base_list = [s_in]
+                base_list = [str(items_in)]
 
-            if sub_mode_clean == "multi":
-                for item in base_list:
-                    raw_items.extend([item] * rep_val)
-            else:
-                raw_items = base_list
+            sep = _resolve_delim(delim)
+            for src_item in base_list:
+                # Extract per input item so upstream tags never leak from In1 into In2
+                item_entries = _extract_text_entries_with_tags(src_item, sub_mode_clean, split_by_clean, sep)
+                if sub_mode_clean == "multi":
+                    for entry in item_entries:
+                        text_entries.extend([dict(entry) for _ in range(rep_val)])
+                else:
+                    text_entries.extend(item_entries)
         else:
             unit = ctx.get("active_unit") or ctx.get("syl") or ctx.get("word") or ctx.get("char") or ctx.get("line")
             line_obj = ctx.get("line") or unit
+            sep = _resolve_delim(delim)
 
             if sub_mode_clean == "splitter":
                 if source_clean == "line" and line_obj is not None:
                     if split_by_clean == "syl" and hasattr(line_obj, "syls") and line_obj.syls:
-                        raw_items = [
-                            str(getattr(s, "text_stripped", getattr(s, "text", "")))
+                        text_entries = [
+                            {"text": str(getattr(s, "text_stripped", getattr(s, "text", ""))), "tags": ""}
                             for s in line_obj.syls
                             if str(getattr(s, "text_stripped", getattr(s, "text", ""))) != ""
                         ]
                     elif split_by_clean == "word" and hasattr(line_obj, "words") and line_obj.words:
-                        raw_items = [
-                            str(getattr(w, "text_stripped", getattr(w, "text", "")))
+                        text_entries = [
+                            {"text": str(getattr(w, "text_stripped", getattr(w, "text", ""))), "tags": ""}
                             for w in line_obj.words
                             if str(getattr(w, "text_stripped", getattr(w, "text", ""))) != ""
                         ]
                     elif split_by_clean == "char" and hasattr(line_obj, "chars") and line_obj.chars:
-                        raw_items = [
-                            str(getattr(c, "text_stripped", getattr(c, "text", "")))
+                        text_entries = [
+                            {"text": str(getattr(c, "text_stripped", getattr(c, "text", ""))), "tags": ""}
                             for c in line_obj.chars
                             if str(getattr(c, "text_stripped", getattr(c, "text", ""))) != ""
                         ]
                     else:
                         l_txt = str(getattr(line_obj, "text_stripped", getattr(line_obj, "text", "")))
-                        raw_items = _split_text_by_granularity(l_txt, split_by_clean)
+                        text_entries = _extract_text_entries_with_tags(l_txt, "splitter", split_by_clean, sep)
                 elif source_clean == "text_field":
                     eval_txt = eval_string_template(str(custom_text or ""), ctx) if custom_text else ""
-                    raw_items = _split_text_by_granularity(eval_txt, split_by_clean)
+                    text_entries = _extract_text_entries_with_tags(eval_txt, "splitter", split_by_clean, sep)
                 else:
                     # 'active_unit'
                     if unit is not None:
                         if split_by_clean == "char" and hasattr(unit, "chars") and unit.chars:
-                            raw_items = [
-                                str(getattr(c, "text_stripped", getattr(c, "text", "")))
+                            text_entries = [
+                                {"text": str(getattr(c, "text_stripped", getattr(c, "text", ""))), "tags": ""}
                                 for c in unit.chars
                                 if str(getattr(c, "text_stripped", getattr(c, "text", ""))) != ""
                             ]
                         elif split_by_clean == "syl" and hasattr(unit, "syls") and unit.syls:
-                            raw_items = [
-                                str(getattr(s, "text_stripped", getattr(s, "text", "")))
+                            text_entries = [
+                                {"text": str(getattr(s, "text_stripped", getattr(s, "text", ""))), "tags": ""}
                                 for s in unit.syls
                                 if str(getattr(s, "text_stripped", getattr(s, "text", ""))) != ""
                             ]
                         elif split_by_clean == "word" and hasattr(unit, "words") and unit.words:
-                            raw_items = [
-                                str(getattr(w, "text_stripped", getattr(w, "text", "")))
+                            text_entries = [
+                                {"text": str(getattr(w, "text_stripped", getattr(w, "text", ""))), "tags": ""}
                                 for w in unit.words
                                 if str(getattr(w, "text_stripped", getattr(w, "text", ""))) != ""
                             ]
                         else:
                             u_txt = str(getattr(unit, "text_stripped", getattr(unit, "text", unit if isinstance(unit, str) else "")))
                             if split_by_clean == "syl":
-                                raw_items = [u_txt] if u_txt != "" else []
+                                text_entries = _extract_text_entries_with_tags(u_txt, "multi", split_by_clean, sep) if u_txt != "" else []
                             else:
-                                raw_items = _split_text_by_granularity(u_txt, split_by_clean)
+                                text_entries = _extract_text_entries_with_tags(u_txt, "splitter", split_by_clean, sep)
             elif sub_mode_clean == "multi":
                 if custom_text and str(custom_text).strip() != "":
                     base_txt = eval_string_template(str(custom_text), ctx)
@@ -1489,18 +2467,29 @@ def builder_extract_items(
                     base_txt = str(getattr(unit, "text_stripped", getattr(unit, "text", unit if isinstance(unit, str) else "")))
                 else:
                     base_txt = ""
-                raw_items = [base_txt] * rep_val if base_txt != "" else []
+                if base_txt != "":
+                    base_entries = _extract_text_entries_with_tags(base_txt, "multi", split_by_clean, sep)
+                    for entry in base_entries:
+                        text_entries.extend([dict(entry) for _ in range(rep_val)])
             else:
                 # 'custom'
                 eval_txt = eval_string_template(str(custom_text or ""), ctx) if custom_text else ""
-                sep = _resolve_delim(delim)
-                raw_items = [tok.strip() for tok in eval_txt.split(sep) if tok.strip() != ""]
+                text_entries = _extract_text_entries_with_tags(eval_txt, "custom", split_by_clean, sep)
 
+        raw_items = [entry["text"] for entry in text_entries]
+        first_prefix = next((entry["tags"] for entry in text_entries if entry.get("tags")), "")
         manifest = [
-            {"index": idx + 1, "is_hole": False, "parent_island": idx + 1, "bbox": (0.0, 0.0, 0.0, 0.0), "pos": None}
-            for idx in range(len(raw_items))
+            {
+                "index": idx + 1,
+                "is_hole": False,
+                "parent_island": idx + 1,
+                "bbox": (0.0, 0.0, 0.0, 0.0),
+                "pos": None,
+                "tags": entry.get("tags", ""),
+            }
+            for idx, entry in enumerate(text_entries)
         ]
-        return raw_items, manifest, ""
+        return raw_items, manifest, first_prefix
 
     # =========================================================================
     # MODE 2: SHAPE

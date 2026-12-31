@@ -233,6 +233,11 @@ Units decomposed during `Main Loop` iteration in `syl`, `char`, or `word` mode. 
 | | `word.left`, `word.right`, `word.top`, `word.bottom` | Bounding box boundary coordinates of the complete word (px). | `word.right` |
 | | `word.width`, `word.height` | Metric dimensions of the complete word (px). | `word.width` |
 | | `word.descent`, `word.extlead` | Typographical descent and spacing metrics of the word (px). | `word.descent` |
+| | `word.syls`, `word.chars` | Ordered lists of the syllables and characters within the word. Support numeric indexing (`[0]`, `[1]`) and `['n']` for the last element. | `word.syls[1].start_time` |
+
+> **Summary access from higher-order loop modes:** When `Main Loop` runs in `line`, `word`, or `syl` mode, child units (`syl`, `word`, `char`) remain available as read-only summaries exposing counts (`*.n`, `*.cn`), timing span (`*.start_time`, `*.end_time`, `*.dur`), bounding box (`*.left`, `*.right`, `*.top`, `*.bottom`, `*.width`, `*.height`, `*.center`, `*.middle`), text (`*.text`, `*.text_stripped`), and direct indexing (`[0]`, `[1]`, `['n']` for the last element). In `word` and `syl` modes, the summary scopes automatically to the items inside that word or syllable and respects the `No Blank` / `With Blanks` setting. Single-item attributes (`i`, `ci`, `x`, `y`, `prev`, `next`) require explicit indexing (e.g. `syl[0].i` or `syl['n'].end_time`).
+>
+> **Variable resolution in standard nodes (text, colour, and tags):** Across colour fields (`MultiTag`, `Color Picker`, `Color Gradient`, `Colorset`), inline tag fields (`Glitter`, `Tag Manipulator`, `Tag Oscillator`, `Shape/Multi`, `Time/Retime`, `Variables/Memory`), and text/font/style references (`Text to Shape`, `MultiTag fn/r`, `Move by Return`, `MultiRandom Re`, `Parse ASS Time`, `Memory` key), quoted text (`"text"` or `'text'`) is always treated as a literal string, whereas unquoted text is evaluated as a context or system variable/expression (for example `line.color3`, `syl.fontname`, `syl.text`, `syl.i`). The special nodes `Basics/String`, `Basics/Number`, and `Variables/Define Vars` keep their own dedicated evaluation rules unchanged.
 
 ### 4.4. Real Ink Metrics (`ink`) and Neighbouring Units (`prev` / `next`)
 

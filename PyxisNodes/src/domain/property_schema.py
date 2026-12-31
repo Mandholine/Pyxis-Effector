@@ -27,6 +27,10 @@ Classification Modes:
     - "B"             : Type B ASS override tags / template string evaluated via eval_string_template.
     - "SHAPE"         : Type B ASSDraw vector or shape preset (single).
     - "SHAPE_LIST"    : Type B comma-separated ASSDraw vectors / shape presets.
+    - "COLOR"         : Single colour literal (&H...&, #RRGGBB, rgb(...)) OR context variable reference.
+    - "COLOR_LIST"    : Top-level comma-separated list of COLOR items.
+    - "TEXT_REF"      : Quoted literal ("text" / 'text') passes as-is; unquoted text resolves as a
+                        context/system variable or expression (preserving unresolvable literals).
     - "C"             : Type C literal pass-through (paths, enums, plain text, delimiters).
     - "LAZY"          : Deferred evaluation controlled exclusively by the owning node
                         (e.g. conditional branches that must not execute when inactive).
@@ -35,8 +39,19 @@ Classification Modes:
 
 from __future__ import annotations
 
+import ast
+from collections import OrderedDict
 import re
-from typing import Any, Dict, Optional, Pattern, Tuple
+from typing import Any, Dict, List, Optional, Pattern, Tuple
+
+_COMPILED_EXPR_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+_MAX_COMPILED_EXPR_CACHE = 1024
+_SIMPLE_NUMBER_RE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
+_ASS_COLOR_RE = re.compile(r"^&[hH][0-9a-fA-F]{6,8}&?$")
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+
+# Lazy module-level cache for domain evaluators (avoids repeated imports inside hot loops).
+_CACHED_EVALUATORS: Dict[str, Any] = {}
 
 NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
     # Audio (2)
@@ -59,7 +74,7 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "custom_text": "B", "delim": "C",
         "shape_layout": "C", "shape_split_mode": "C",
     },
-    "Basics/Color Picker": {"colors": "C", "formats": "C"},
+    "Basics/Color Picker": {"colors": "COLOR_LIST", "formats": "C"},
     "Basics/Concatenate": {"expandable": "C", "mode": "C", "separator": "C"},
     "Basics/Dynamic Format": {"format": "C", "expandable": "C"},
     "Basics/Math": {
@@ -82,7 +97,7 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
     },
     "Basics/MultiRandom": {
         "mode": "C", "min": "A", "max": "A", "step": "A",
-        "options": "C", "counter": "A", "total": "A", "iterator": "VAR_REF",
+        "options": "TEXT_REF", "counter": "A", "total": "A", "iterator": "VAR_REF",
     },
     "Basics/MultiTag": {"tag_type": "C", "type": "C"},
     "Basics/Number": {"value": "SPECIAL"},
@@ -108,11 +123,11 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "overlap": "A", "order": "C", "out_mode": "C",
     },
     "Functions/Color Gradient": {
-        "prog": "A", "colors_str": "C", "total": "A",
+        "prog": "A", "colors_str": "COLOR_LIST", "total": "A",
         "accel": "A", "tag_type": "C",
     },
     "Functions/Colorset": {
-        "tag_type": "C", "stops": "C",
+        "tag_type": "C", "stops": "COLOR_LIST",
     },
     "Functions/Conditioner": {
         "condition": "SPECIAL", "if_true": "LAZY", "if_false": "LAZY",
@@ -133,22 +148,80 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "iterator": "SPECIAL", "total": "SPECIAL",
         "accel": "SPECIAL", "v1": "SPECIAL", "v2": "SPECIAL",
     },
-    "Functions/Move Tag": {
-        "mode": "C", "tags": "B", "shape": "SHAPE", "points": "SHAPE_LIST",
-        "dx": "A", "dy": "A", "dur": "A", "seed": "A",
-        "step_px": "A", "anchor": "C", "t1": "A", "t2": "A", "accel": "A",
+    "Functions/Move by Tags": {
+        "mode": "C",
+        "input_interpret": "C",
+        "path_sample_mode": "C",
+        "order": "C",
+        "tags": "B",
+        "path_data": "SHAPE_LIST",
+        "sample_value": "A",
+        "start_time": "A",
+        "t1_list": "A_LIST",
+        "t2_list": "A_LIST",
+        "accel_list": "A_LIST",
+        "extra_tags_list": "B",
+        "dx": "A",
+        "dy": "A",
+        "dur": "A",
+        "seed": "A",
+        "t1": "A",
+        "t2": "A",
+        "accel": "A",
+        "extra_tags": "B",
+        "close_path": "C",
     },
-    "Functions/Move Text": {
-        "mode": "C", "anchor": "C", "text": "SPECIAL",
-        "initial_pos": "SPECIAL", "timings": "SPECIAL", "xs": "SPECIAL", "ys": "SPECIAL",
-        "shape": "SPECIAL", "step_px": "SPECIAL",
-        "dx": "SPECIAL", "dy": "SPECIAL", "dur": "SPECIAL", "seed": "SPECIAL",
-        "t1": "SPECIAL", "t2": "SPECIAL", "accel": "SPECIAL",
+    "Functions/Move by Return": {
+        "mode": "C",
+        "input_interpret": "C",
+        "path_sample_mode": "C",
+        "order": "C",
+        "text": "SPECIAL",
+        "path_data": "SHAPE_LIST",
+        "sample_value": "A",
+        "start_time": "A",
+        "t1_list": "A_LIST",
+        "t2_list": "A_LIST",
+        "accel_list": "A_LIST",
+        "extra_tags_list": "B",
+        "dx": "A",
+        "dy": "A",
+        "dur": "A",
+        "seed": "A",
+        "t1": "A",
+        "t2": "A",
+        "accel": "A",
+        "extra_tags": "B",
+        "close_path": "C",
+    },
+    "Functions/Move by Shadtrick": {
+        "mode": "C",
+        "input_interpret": "C",
+        "path_sample_mode": "C",
+        "order": "C",
+        "tags": "B",
+        "path_data": "SHAPE_LIST",
+        "min_shad": "A",
+        "sample_value": "A",
+        "start_time": "A",
+        "t1_list": "A_LIST",
+        "t2_list": "A_LIST",
+        "accel_list": "A_LIST",
+        "extra_tags_list": "B",
+        "dx": "A",
+        "dy": "A",
+        "dur": "A",
+        "seed": "A",
+        "t1": "A",
+        "t2": "A",
+        "accel": "A",
+        "extra_tags": "B",
+        "close_path": "C",
     },
     "Functions/Particles": {
         "shape": "SHAPE", "particle_shape": "SHAPE", "density": "A",
         "redraw_dist": "A", "seed": "A", "scale": "A",
-        "mode": "C", "anchor": "C", "order": "C", "close_path": "C",
+        "mode": "C", "anchor": "C", "order": "C", "close_path": "C", "outer_only": "C",
     },
     "Functions/Polar to Cartesian": {
         "x": "A", "y": "A", "angle": "A", "radius": "A",
@@ -157,17 +230,17 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "mode": "C", "tags": "B", "target_tag": "C",
     },
     "Functions/Tag Oscillator": {
-        "start_time": "A", "end_time": "A", "step_ms": "A", "trans_ms": "A",
+        "start_time": "A_LIST", "end_time": "A_LIST", "step_ms": "A", "trans_ms": "A",
         "duty_cycle": "A", "tags": "B", "accel": "A",
         "dilat_step_ms": "A", "dilat_trans_ms": "A", "offset_seq_ms": "A",
-        "rhythm_pattern": "A_SEMI_NUM", "mode": "C", "order_mode": "C",
+        "custom_trans_in_mid": "B", "rhythm_pattern": "A_SEMI_NUM", "mode": "C", "order_mode": "C",
     },
     "Functions/Text on Path": {
         "shape": "SHAPE", "mode": "C", "offset": "A",
         "extra_angle": "A", "subdivs": "A",
     },
     "Functions/Text to Shape": {
-        "text": "C", "font_name": "C", "font_size": "A", "scale": "A",
+        "text": "TEXT_REF", "font_name": "TEXT_REF", "font_size": "A", "scale": "A",
     },
     # Loops (3)
     "Loops/Main Loop": {"iterator": "C", "blank_mode": "C", "preserve_tags": "C"},
@@ -229,6 +302,15 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "r_hole": "A", "slant": "A", "size1": "A", "size2": "A",
         "loop": "A", "fold_w": "A",
     },
+    "Shape/Reveal": {
+        "mode": "C", "shape": "SHAPE", "guide_path": "SHAPE", "iris_shape": "SHAPE",
+        "progress": "A", "angle": "A", "edge_style": "C", "amplitude": "A",
+        "frequency": "A", "subdivs": "A", "slats": "A", "stagger": "A",
+        "drops": "A", "cols": "A", "rows": "A", "bias": "A", "dot_shape": "C",
+        "cells": "A", "brush_width": "A", "order": "C", "island_mode": "C",
+        "seed": "A", "anchor": "C", "out_mode": "C", "action": "C",
+        "path_mode": "C", "subpath_offset": "A",
+    },
     "Shape/Slicer": {
         "mode": "C", "out_mode": "C", "anchor": "C", "order": "C",
         "overlap": "A", "accel": "A", "cols": "A", "rows": "A",
@@ -245,6 +327,8 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
         "angle_x": "A", "angle_y": "A", "radius": "A",
         "corner_mode": "C", "bend": "A", "curve": "A", "step_px": "A",
         "target_shape": "SHAPE", "mid_shape": "SHAPE", "energy": "A",
+        "cut_mode": "C", "split_side": "C", "interp_mode": "C",
+        "cut_size_x": "A", "cut_size_y": "A", "cut_pattern_shape": "SHAPE",
     },
     "Shape/Union & Divide": {
         "mode": "C", "fill_type": "C", "clean_self_intersect": "A",
@@ -259,9 +343,9 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
     "System/Benchmark Math": {"iterations": "A", "complexity": "C"},
     "System/Output": {
         "apply_to": "C", "queue_id": "C", "queue_order": "C",
-        "origin_align": "C", "layer": "A",
+        "origin_align": "C", "layer": "A", "enabled": "C", "tree_folded": "C",
     },
-    "System/Previewer": {"output_ids": "C", "render_mode": "C"},
+    "System/Previewer": {"output_ids": "C", "render_mode": "C", "disabled_outputs": "C"},
     "System/Script Code": {"language": "C", "script": "SPECIAL", "inputs_count": "C"},
     # Time (15)
     "Time/Duration": {"start_time": "A", "end_time": "A"},
@@ -278,7 +362,7 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
     "Time/Middle 1": {"delay_ms": "A"},
     "Time/Middle 2": {"delay_ms": "A"},
     "Time/Offset": {"base": "A", "offset_ms": "A"},
-    "Time/Parse ASS Time": {"ass_time": "C"},
+    "Time/Parse ASS Time": {"ass_time": "TEXT_REF"},
     "Time/Retime": {
         "phase": "C", "tags": "B", "offset_in": "A", "offset_out": "A",
         "accel": "A", "custom_start": "A", "custom_end": "A",
@@ -293,7 +377,7 @@ NODE_PROPERTY_SPECS: Dict[str, Dict[str, str]] = {
     # Variables (4)
     "Variables/Define Vars": {"variables": "SPECIAL"},
     "Variables/Get Var": {"var_name": "VAR_REF"},
-    "Variables/Memory": {"mode": "C", "key": "C", "value": "B", "default": "B"},
+    "Variables/Memory": {"mode": "C", "key": "TEXT_REF", "value": "B", "default": "B"},
     "Variables/Sys Var": {"var_name": "VAR_REF"},
 }
 
@@ -336,6 +420,158 @@ def clean_inline_newlines(val: Any) -> str:
     return str(val).replace("\r\n", "").replace("\r", "").replace("\n", "")
 
 
+def _get_evaluators() -> Dict[str, Any]:
+    """Lazily cache domain evaluator functions once per process."""
+    if not _CACHED_EVALUATORS:
+        from domain.string_evaluator import eval_pyxis_expr, eval_string_template
+        from domain.node_engine import _eval_sys_var
+        from domain.utils import parse_color_to_rgb, rgb_to_ass_color
+        _CACHED_EVALUATORS["eval_string_template"] = eval_string_template
+        _CACHED_EVALUATORS["eval_pyxis_expr"] = eval_pyxis_expr
+        _CACHED_EVALUATORS["eval_sys_var"] = _eval_sys_var
+        _CACHED_EVALUATORS["parse_color_to_rgb"] = parse_color_to_rgb
+        _CACHED_EVALUATORS["rgb_to_ass_color"] = rgb_to_ass_color
+    return _CACHED_EVALUATORS
+
+
+def split_top_level(raw: Any, sep: str = ",") -> List[str]:
+    """Split a string by `sep` only at bracket/quote depth 0 (preserving expressions like `syl.dur / 2 + 10`)."""
+    s = "" if raw is None else str(raw)
+    if not s:
+        return []
+    parts: List[str] = []
+    start = 0
+    depth = 0
+    quote: Optional[str] = None
+    escaped = False
+    for i, ch in enumerate(s):
+        if escaped:
+            escaped = False
+            continue
+        if quote is not None:
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth > 0:
+                depth -= 1
+        elif ch == sep and depth == 0:
+            parts.append(s[start:i].strip())
+            start = i + 1
+    parts.append(s[start:].strip())
+    return parts
+
+
+def _compile_expr_cached(expr: str) -> Optional[Any]:
+    """Return a cached compiled code object for a pure expression string (bounded LRU)."""
+    hit = _COMPILED_EXPR_CACHE.get(expr)
+    if hit is not None:
+        _COMPILED_EXPR_CACHE.move_to_end(expr)
+        return hit
+    try:
+        tree = ast.parse(expr, mode="eval")
+        code_obj = compile(tree, "<pyxis_prop_expr>", "eval")
+    except SyntaxError:
+        return None
+    _COMPILED_EXPR_CACHE[expr] = code_obj
+    _COMPILED_EXPR_CACHE.move_to_end(expr)
+    while len(_COMPILED_EXPR_CACHE) > _MAX_COMPILED_EXPR_CACHE:
+        _COMPILED_EXPR_CACHE.popitem(last=False)
+    return code_obj
+
+
+def resolve_text_ref(raw_val: Any, context: Optional[Dict[str, Any]] = None) -> str:
+    """Resolve a TEXT_REF field using the canonical rule:
+
+    - Quoted literal ("text" or 'text'): strips outer quotes and returns immediately in O(1).
+    - Unquoted text: attempts to evaluate as a context/system variable or expression (preserving
+      original text only when it cannot be resolved, e.g. legacy unquoted font names or keys).
+    """
+    if raw_val is None:
+        return ""
+    s = clean_inline_newlines(raw_val).strip()
+    if not s:
+        return ""
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        return s[1:-1]
+    if _SIMPLE_NUMBER_RE.match(s):
+        return s
+    if not isinstance(context, dict):
+        return s
+
+    evs = _get_evaluators()
+    # Try direct context/system variable lookup first (fast-path for syl.text, line.color3, etc.).
+    try:
+        resolved_var = evs["eval_sys_var"](s, context)
+        if resolved_var is not None and str(resolved_var) != "" and str(resolved_var) != s:
+            return str(resolved_var)
+        # eval_sys_var returns "" on unknown identifier in some branches; try compiled eval below.
+    except Exception:
+        pass
+
+    # Fallback: evaluate pure Python/context expression (supports word.syls[1].text_stripped, etc.).
+    code_obj = _compile_expr_cached(s)
+    if code_obj is not None:
+        try:
+            safe_env = {"__builtins__": {"len": len, "min": min, "max": max, "abs": abs, "round": round, "int": int, "float": float, "str": str}}
+            val = eval(code_obj, safe_env, context)
+            if val is not None:
+                return str(val)
+        except Exception:
+            pass
+
+    return s
+
+
+def resolve_color_value(raw_val: Any, context: Optional[Dict[str, Any]] = None, default: str = "&HFFFFFF&") -> str:
+    """Resolve a COLOR field (literal hex/ASS colour or context variable like `line.color3`) to '&HBBGGRR&'."""
+    if raw_val is None:
+        return default
+    s = clean_inline_newlines(raw_val).strip()
+    if not s:
+        return default
+    # Strip quotes if user passed a quoted colour literal.
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        s = s[1:-1].strip()
+        if not s:
+            return default
+    if _ASS_COLOR_RE.match(s):
+        return (s if s.endswith("&") else s + "&").upper()
+
+    evs = _get_evaluators()
+    if _HEX_COLOR_RE.match(s):
+        r, g, b = evs["parse_color_to_rgb"](s)
+        return evs["rgb_to_ass_color"](r, g, b)
+
+    # Resolve context variable or expression (e.g. line.color3, syl.color1, word['n'].color1).
+    resolved = resolve_text_ref(s, context).strip()
+    if not resolved:
+        return default
+    if _ASS_COLOR_RE.match(resolved):
+        return (resolved if resolved.endswith("&") else resolved + "&").upper()
+    if resolved == s and not resolved.lower().startswith("rgb"):
+        # Unresolved bare identifier (e.g. typo) falls back to canonical default colour.
+        return default
+    r, g, b = evs["parse_color_to_rgb"](resolved)
+    return evs["rgb_to_ass_color"](r, g, b)
+
+
+def resolve_color_list_value(raw_val: Any, context: Optional[Dict[str, Any]] = None, default: str = "&HFFFFFF&") -> str:
+    """Resolve a COLOR_LIST field (comma-separated colours or variables) into ASS '&HBBGGRR&' items."""
+    if raw_val is None:
+        return ""
+    if isinstance(raw_val, list):
+        return ",".join(resolve_color_value(item, context, default=default) for item in raw_val)
+    items = [tok for tok in split_top_level(raw_val, ",") if tok != ""]
+    return ",".join(resolve_color_value(tok, context, default=default) for tok in items)
+
+
 def resolve_property_value(
     node_type: str,
     prop_key: str,
@@ -364,12 +600,22 @@ def resolve_property_value(
     if mode in (None, "C", "LAZY"):
         return raw_val
 
+    if mode == "COLOR_LIST":
+        return resolve_color_list_value(raw_val, context)
+
     cleaned = clean_inline_newlines(raw_val)
     if not cleaned:
         return ""
 
+    if mode == "COLOR":
+        return resolve_color_value(cleaned, context)
+
+    if mode == "TEXT_REF":
+        return resolve_text_ref(cleaned, context)
+
+    evs = _get_evaluators()
+
     if mode == "B":
-        from domain.string_evaluator import eval_string_template
         prev_label = None
         has_prev_label = False
         prev_nid = None
@@ -383,7 +629,7 @@ def resolve_property_value(
                 prev_nid = context.get("_active_node_id")
                 context["_active_node_id"] = node_id
         try:
-            return eval_string_template(cleaned, context)
+            return evs["eval_string_template"](cleaned, context)
         finally:
             if isinstance(context, dict):
                 if has_prev_label:
@@ -397,8 +643,10 @@ def resolve_property_value(
                         context.pop("_active_node_id", None)
 
     if mode == "A":
-        from domain.string_evaluator import eval_pyxis_expr
-        return eval_pyxis_expr(cleaned, context, default=cleaned)
+        stripped = cleaned.strip()
+        if _SIMPLE_NUMBER_RE.match(stripped):
+            return stripped
+        return evs["eval_pyxis_expr"](cleaned, context, default=cleaned)
 
     return raw_val
 

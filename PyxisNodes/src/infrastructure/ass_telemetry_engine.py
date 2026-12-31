@@ -398,8 +398,8 @@ class ASSTelemetryManager:
         clip_end_ms: int | None = None,
         max_workers: int | None = None,
         source: str = "base",
-        res_x: int = 1920,
-        res_y: int = 1080,
+        res_x: int = 1280,
+        res_y: int = 720,
         **_extra_kwargs,
     ) -> dict:
         t_wall_start = time.perf_counter()

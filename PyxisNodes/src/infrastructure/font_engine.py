@@ -31,48 +31,50 @@ from typing import Dict, Any, Tuple, List, Optional
 
 
 @functools.lru_cache(maxsize=256)
-def read_sfnt_ass_scale(font_path: str, face_index: int = 0) -> float:
-    """Computes the ASS cell-height scale ratio (unitsPerEm / (usWinAscent + usWinDescent)) from SFNT tables.
+def read_sfnt_ass_metrics(font_path: str, face_index: int = 0) -> Tuple[float, float, float]:
+    """Computes ASS cell-height scale and OS/2 vertical ratios from SFNT tables.
 
-    Reads the binary `head`, `OS/2`, and `hhea` tables directly from TrueType/OpenType/TTC font files
-    so FreeType and PIL measurement paths match Win32 GDI and libass cell-height scaling identically
-    across Windows, macOS, and Linux.
+    Reads the binary ``head``, ``OS/2``, and ``hhea`` tables directly from TrueType/OpenType/TTC
+    files so FreeType measurement and vectorisation match Win32 GDI ``TEXTMETRICW`` and ``libass``
+    both horizontally (``unitsPerEm / cell``) and vertically (``usWinAscent / cell``,
+    ``usWinDescent / cell``).
 
     Args:
         font_path: Filesystem path to a .ttf, .otf, or .ttc font file.
         face_index: Zero-based face index for TrueType Collection (.ttc) files.
 
     Returns:
-        Scale ratio ``unitsPerEm / cell_height`` (or ``1.0`` if the file cannot be parsed).
+        Tuple ``(ass_scale, ascent_ratio, descent_ratio)`` where ``ascent_ratio + descent_ratio == 1.0``.
     """
+    default_metrics = (1.0, 0.8, 0.2)
     if not font_path or not os.path.isfile(font_path):
-        return 1.0
+        return default_metrics
     try:
         with open(font_path, "rb") as fh:
             data = fh.read()
     except OSError:
-        return 1.0
+        return default_metrics
 
     if len(data) < 12:
-        return 1.0
+        return default_metrics
 
     table_base = 0
     if data[:4] == b"ttcf":
         if len(data) < 12:
-            return 1.0
+            return default_metrics
         num_fonts = struct.unpack_from(">I", data, 8)[0]
         if num_fonts <= 0 or len(data) < 12 + num_fonts * 4:
-            return 1.0
+            return default_metrics
         idx = face_index if 0 <= face_index < num_fonts else 0
         table_base = struct.unpack_from(">I", data, 12 + idx * 4)[0]
 
     if table_base + 12 > len(data):
-        return 1.0
+        return default_metrics
 
     num_tables = struct.unpack_from(">H", data, table_base + 4)[0]
     dir_start = table_base + 12
     if dir_start + num_tables * 16 > len(data):
-        return 1.0
+        return default_metrics
 
     tables: Dict[bytes, Tuple[int, int]] = {}
     for i in range(num_tables):
@@ -84,29 +86,47 @@ def read_sfnt_ass_scale(font_path: str, face_index: int = 0) -> float:
 
     head_info = tables.get(b"head")
     if not head_info or head_info[1] < 20 or head_info[0] + 20 > len(data):
-        return 1.0
+        return default_metrics
     upem = float(struct.unpack_from(">H", data, head_info[0] + 18)[0])
     if upem <= 0.0:
-        return 1.0
+        return default_metrics
 
-    cell = 0.0
+    asc_units = 0.0
+    desc_units = 0.0
     os2_info = tables.get(b"OS/2")
     if os2_info and os2_info[1] >= 78 and os2_info[0] + 78 <= len(data):
         win_asc, win_desc = struct.unpack_from(">HH", data, os2_info[0] + 74)
         if win_asc + win_desc > 0:
-            cell = float(win_asc + win_desc)
+            asc_units = float(win_asc)
+            desc_units = float(win_desc)
 
-    if cell <= 0.0:
+    if asc_units + desc_units <= 0.0:
         hhea_info = tables.get(b"hhea")
         if hhea_info and hhea_info[1] >= 8 and hhea_info[0] + 8 <= len(data):
             h_asc, h_desc = struct.unpack_from(">hh", data, hhea_info[0] + 4)
             if h_asc - h_desc > 0:
-                cell = float(h_asc - h_desc)
+                asc_units = float(h_asc)
+                desc_units = float(-h_desc)
 
-    return (upem / cell) if cell > 0.0 else 1.0
+    cell = asc_units + desc_units
+    if cell <= 0.0:
+        return default_metrics
+    return (upem / cell, asc_units / cell, desc_units / cell)
+
+
+@functools.lru_cache(maxsize=256)
+def read_sfnt_ass_scale(font_path: str, face_index: int = 0) -> float:
+    """Computes the ASS cell-height scale ratio (unitsPerEm / (usWinAscent + usWinDescent)) from SFNT tables."""
+    return read_sfnt_ass_metrics(font_path, face_index=face_index)[0]
 
 class SIZE(ctypes.Structure):
     _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+class GOFFSET(ctypes.Structure):
+    _fields_ = [("du", wintypes.LONG), ("dv", wintypes.LONG)]
+
+class ABC(ctypes.Structure):
+    _fields_ = [("abcA", ctypes.c_int), ("abcB", wintypes.UINT), ("abcC", ctypes.c_int)]
 
 class SCRIPT_ANALYSIS(ctypes.Structure):
     _fields_ = [
@@ -168,11 +188,14 @@ class FontEngine:
     """Text and typographic font measurement engine (aegisub.text_extents equivalent)."""
 
     _dc_cache: Optional[int] = None
-    _font_cache: Dict[Tuple[str, float, bool, bool, bool, bool], Tuple[int, TEXTMETRICW]] = {}
-    _extent_cache: Dict[Tuple[str, float, bool, bool, bool, bool, float, float, str], Tuple[float, float, float, float]] = {}
+    _font_cache: Dict[Tuple[str, str, float, bool, bool, bool, bool], Tuple[int, TEXTMETRICW]] = {}
+    _extent_cache: Dict[Tuple[str, str, float, bool, bool, bool, bool, float, float, str], Tuple[float, float, float, float]] = {}
     _font_ratio_cache: Dict[Tuple[str, float], float] = {}
-    _shaped_advances_cache: Dict[Tuple[str, float, bool, bool, bool, bool, str], Tuple[List[float], bool]] = {}
-    _char_layout_cache: Dict[Tuple[str, float, bool, bool, bool, bool, float, float, str], List[Dict[str, Any]]] = {}
+    _shaped_advances_cache: Dict[Tuple[str, str, float, bool, bool, bool, bool, str], Tuple[List[float], bool]] = {}
+    _char_layout_cache: Dict[Tuple[str, str, float, bool, bool, bool, bool, float, float, str], List[Dict[str, Any]]] = {}
+    _font_id_cache: Dict[Tuple[str, bool, bool], str] = {}
+    _collision_override_cache: Dict[Tuple[str, bool, bool], Optional[str]] = {}
+    _usp10_configured: bool = False
     _ft_face_cache: OrderedDict = OrderedDict()
     _ft_lock: threading.RLock = threading.RLock()
     MAX_FT_FACE_CACHE: int = 64
@@ -184,14 +207,230 @@ class FontEngine:
 
     @classmethod
     def clear_cache(cls) -> None:
-        """Clears text extents, GDI font handle, shaped advances, calibration ratio, and FreeType caches."""
+        """Clears text extents, GDI font handle, shaped advances, calibration ratio, font identity, and FreeType caches."""
         cls._extent_cache.clear()
         cls._font_cache.clear()
         cls._font_ratio_cache.clear()
         cls._shaped_advances_cache.clear()
         cls._char_layout_cache.clear()
+        cls._font_id_cache.clear()
+        cls._collision_override_cache.clear()
         with cls._ft_lock:
             cls._ft_face_cache.clear()
+
+    @classmethod
+    def invalidate_font_cache(cls) -> None:
+        """Invalidates all font metric, shaping, and font identity caches."""
+        cls.clear_cache()
+
+    @classmethod
+    def set_active_font_id(cls, font_name: str, font_id: str, bold: bool = False, italic: bool = False) -> None:
+        """Explicitly binds the active FontIdentity font_id for a family/style, preventing stale cache hits."""
+        if not font_name:
+            return
+        key = (str(font_name).strip().lower(), bool(bold), bool(italic))
+        cls._font_id_cache[key] = str(font_id or "")
+
+    @classmethod
+    def _get_active_font_id(cls, font_name: str, bold: bool = False, italic: bool = False) -> str:
+        """Returns the cached FontIdentity.font_id for (font_name, bold, italic), or empty string if unresolved."""
+        key = (str(font_name or "").strip().lower(), bool(bold), bool(italic))
+        cached = cls._font_id_cache.get(key)
+        if cached is not None:
+            return cached
+        fid = ""
+        try:
+            from infrastructure.font_resolver import resolve_font_identity
+
+            ident = resolve_font_identity(font_name, bold=bold, italic=italic)
+            if ident is not None:
+                fid = ident.font_id
+        except Exception:
+            fid = ""
+        if len(cls._font_id_cache) >= 512:
+            cls._font_id_cache.clear()
+        cls._font_id_cache[key] = fid
+        return fid
+
+    @classmethod
+    def _get_gdi_collision_override_path(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
+        """On Windows, detects when GDI maps a colliding family name to a different binary file than libass/DirectWrite.
+
+        Returns the exact physical path of the libass-aligned winner (for FreeType direct loading) only when
+        multiple distinct physical fonts collide under (font_name, bold, italic) and GDI's loaded SHA-256 differs.
+        Returns None for all non-colliding fonts (preserving the native Win32 GDI/Uniscribe fast path).
+        """
+        if platform.system() != "Windows" or not font_name:
+            return None
+        key = (str(font_name).strip().lower(), bool(bold), bool(italic))
+        if key in cls._collision_override_cache:
+            return cls._collision_override_cache[key]
+
+        override_path: Optional[str] = None
+        try:
+            from infrastructure.font_resolver import resolve_family_collision
+
+            has_collision, winner = resolve_family_collision(font_name, bold=bold, italic=italic)
+            if has_collision and winner is not None and winner.file_path and os.path.isfile(winner.file_path):
+                import hashlib
+
+                gdi32 = ctypes.windll.gdi32
+                hdc = cls._get_dc()
+                hfont, _ = cls._get_scaled_font(font_name, 50.0, bold, italic, False, False)
+                old_font = gdi32.SelectObject(hdc, hfont)
+                try:
+                    size = gdi32.GetFontData(hdc, 0, 0, None, 0)
+                    if size != 0xFFFFFFFF and size > 0:
+                        buf = (ctypes.c_char * size)()
+                        read_b = gdi32.GetFontData(hdc, 0, 0, buf, size)
+                        if read_b > 0:
+                            gdi_sha = hashlib.sha256(bytes(buf[:read_b])).hexdigest()
+                            if gdi_sha != winner.sha256:
+                                override_path = winner.file_path
+                                print(
+                                    f"[Pyxis Font Collision Resolved] GDI mapped '{font_name}' "
+                                    f"(bold={bool(bold)}, italic={bool(italic)}) to sha256={gdi_sha[:16]}, "
+                                    f"overriding with FreeType winner font_id={winner.font_id} path='{winner.file_path}'",
+                                    flush=True,
+                                )
+                            else:
+                                print(
+                                    f"[Pyxis Font Collision Resolved] GDI match confirmed for '{font_name}' "
+                                    f"(bold={bool(bold)}, italic={bool(italic)}): font_id={winner.font_id} path='{winner.file_path}'",
+                                    flush=True,
+                                )
+                finally:
+                    gdi32.SelectObject(hdc, old_font)
+        except Exception:
+            override_path = None
+
+        if len(cls._collision_override_cache) >= 512:
+            cls._collision_override_cache.clear()
+        cls._collision_override_cache[key] = override_path
+        return override_path
+
+    @classmethod
+    def _get_usp10(cls):
+        """Returns ctypes.windll.usp10 with ScriptPlace argtypes/restype configured once."""
+        usp10 = ctypes.windll.usp10
+        if not cls._usp10_configured:
+            usp10.ScriptPlace.argtypes = [
+                wintypes.HDC,
+                ctypes.POINTER(ctypes.c_void_p),
+                ctypes.POINTER(wintypes.WORD),
+                ctypes.c_int,
+                ctypes.POINTER(wintypes.WORD),
+                ctypes.POINTER(SCRIPT_ANALYSIS),
+                ctypes.POINTER(ctypes.c_int),
+                ctypes.POINTER(GOFFSET),
+                ctypes.POINTER(ABC),
+            ]
+            usp10.ScriptPlace.restype = ctypes.c_long
+            cls._usp10_configured = True
+        return usp10
+
+    @classmethod
+    def shape_and_place_gdi(cls, hdc: int, text: str, kerning: bool = False) -> Optional[Tuple[List[Dict[str, Any]], bool]]:
+        """Executes Uniscribe ScriptItemize -> ScriptShape (and ScriptPlace when kerning=True) on the active HDC.
+
+        Matches libass/Aegisub semantics:
+            - kerning=False (ASS default): applies GSUB ligatures via ScriptShape + GetCharWidthI without GPOS kern.
+            - kerning=True ([Script Info] Kerning: yes): applies both GSUB ligatures and GPOS kern/mark/mkmk via ScriptPlace.
+        """
+        c_in_chars = len(text)
+        if c_in_chars == 0 or platform.system() != "Windows":
+            return None
+
+        try:
+            usp10 = cls._get_usp10()
+            gdi32 = ctypes.windll.gdi32
+            items = (SCRIPT_ITEM * (c_in_chars + 2))()
+            c_items = wintypes.INT()
+            hr = usp10.ScriptItemize(text, c_in_chars, c_in_chars + 2, None, None, items, ctypes.byref(c_items))
+            if hr != 0 or c_items.value <= 0:
+                return None
+
+            runs: List[Dict[str, Any]] = []
+            has_ligatures = False
+            sc = ctypes.c_void_p()
+            try:
+                for idx in range(c_items.value):
+                    sc_pos = items[idx].iCharPos
+                    ec_pos = items[idx + 1].iCharPos
+                    run_len = ec_pos - sc_pos
+                    if run_len <= 0:
+                        continue
+                    run_text = text[sc_pos:ec_pos]
+                    max_glyphs = run_len * 2 + 16
+                    glyphs = (wintypes.WORD * max_glyphs)()
+                    clusters = (wintypes.WORD * run_len)()
+                    vis_attrs = (wintypes.WORD * max_glyphs)()
+                    glyph_count = wintypes.INT()
+
+                    hr_shape = usp10.ScriptShape(
+                        hdc,
+                        ctypes.byref(sc),
+                        run_text,
+                        run_len,
+                        max_glyphs,
+                        ctypes.byref(items[idx].a),
+                        glyphs,
+                        clusters,
+                        vis_attrs,
+                        ctypes.byref(glyph_count),
+                    )
+                    if hr_shape != 0 or glyph_count.value <= 0:
+                        return None
+
+                    g_cnt = int(glyph_count.value)
+                    run_has_liga = g_cnt < run_len or any(
+                        clusters[k] == clusters[k + 1] for k in range(run_len - 1)
+                    )
+                    if run_has_liga:
+                        has_ligatures = True
+
+                    advances = (ctypes.c_int * g_cnt)()
+                    goffsets = (GOFFSET * g_cnt)()
+
+                    if kerning:
+                        abc = ABC()
+                        hr_place = usp10.ScriptPlace(
+                            hdc,
+                            ctypes.byref(sc),
+                            glyphs,
+                            g_cnt,
+                            vis_attrs,
+                            ctypes.byref(items[idx].a),
+                            advances,
+                            goffsets,
+                            ctypes.byref(abc),
+                        )
+                        if hr_place != 0:
+                            return None
+                    else:
+                        gdi32.GetCharWidthI(hdc, glyphs[0], g_cnt, glyphs, advances)
+
+                    runs.append(
+                        {
+                            "start_pos": sc_pos,
+                            "length": run_len,
+                            "text": run_text,
+                            "glyphs": glyphs,
+                            "glyph_count": g_cnt,
+                            "clusters": clusters,
+                            "advances_64": advances,
+                            "goffsets_64": goffsets,
+                            "has_ligatures": run_has_liga,
+                        }
+                    )
+            finally:
+                usp10.ScriptFreeCache(ctypes.byref(sc))
+
+            if not runs:
+                return None
+            return runs, has_ligatures
+        except Exception:
+            return None
 
     @classmethod
     def _get_dc(cls) -> int:
@@ -217,7 +456,8 @@ class FontEngine:
             A tuple of (HFONT handle integer, populated TEXTMETRICW structure).
         """
         fs_key = round(float(font_size), 2)
-        key = (str(font_name).lower(), fs_key, bool(bold), bool(italic), bool(underline), bool(strikeout))
+        active_fid = cls._get_active_font_id(font_name, bold, italic)
+        key = (str(font_name).lower(), active_fid, fs_key, bool(bold), bool(italic), bool(underline), bool(strikeout))
         if key in cls._font_cache:
             return cls._font_cache[key]
 
@@ -272,8 +512,10 @@ class FontEngine:
         strikeout = _to_bool(style.get("strikeout") if "strikeout" in style else style.get("StrikeOut"))
         scale_x = float(style.get("scale_x") or style.get("ScaleX") or 100.0)
         spacing = float(style.get("spacing") or style.get("Spacing") or 0.0)
+        kerning = _to_bool(style.get("kerning") if "kerning" in style else style.get("Kerning"))
 
-        cache_key = (font_name.lower(), font_size, bold, italic, underline, strikeout, scale_x, spacing, text)
+        active_fid = cls._get_active_font_id(font_name, bold, italic)
+        cache_key = (font_name.lower(), active_fid, font_size, bold, italic, underline, strikeout, scale_x, spacing, kerning, text)
         if cache_key in cls._extent_cache:
             return cls._extent_cache[cache_key]
 
@@ -284,15 +526,23 @@ class FontEngine:
             return res_empty
 
         if platform.system() == "Windows":
+            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
+            if override_path:
+                ft_ov = cls._get_text_extents_freetype(
+                    text, font_name, font_size, bold, italic, scale_x, spacing, kerning=kerning, font_path_override=override_path
+                )
+                if ft_ov is not None:
+                    cls._extent_cache[cache_key] = ft_ov
+                    return ft_ov
             try:
-                res = cls._get_text_extents_gdi(text, font_name, font_size, bold, italic, underline, strikeout, scale_x, spacing)
+                res = cls._get_text_extents_gdi(text, font_name, font_size, bold, italic, underline, strikeout, scale_x, spacing, kerning=kerning)
                 snapped = (cls.snap_26_6(res[0]), cls.snap_26_6(res[1]), cls.snap_26_6(res[2]), cls.snap_26_6(res[3]))
                 cls._extent_cache[cache_key] = snapped
                 return snapped
             except Exception:
                 pass
 
-        res_fb = cls._get_text_extents_fallback(text, font_name, font_size, bold, italic, scale_x, spacing)
+        res_fb = cls._get_text_extents_fallback(text, font_name, font_size, bold, italic, scale_x, spacing, kerning=kerning)
         snapped_fb = (cls.snap_26_6(res_fb[0]), cls.snap_26_6(res_fb[1]), cls.snap_26_6(res_fb[2]), cls.snap_26_6(res_fb[3]))
         cls._extent_cache[cache_key] = snapped_fb
         return snapped_fb
@@ -316,6 +566,11 @@ class FontEngine:
         strikeout = _to_bool(style.get("strikeout") if "strikeout" in style else style.get("StrikeOut"))
 
         if platform.system() == "Windows":
+            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
+            if override_path:
+                ft_ov_m = cls._get_font_metrics_freetype(font_name, font_size, bold, italic, font_path_override=override_path)
+                if ft_ov_m is not None:
+                    return ft_ov_m
             try:
                 hfont, tm = cls._get_scaled_font(font_name, font_size, bold, italic, underline, strikeout)
                 h = cls.snap_26_6(font_size)
@@ -350,6 +605,16 @@ class FontEngine:
             return []
 
         spacing = float(style.get("spacing") or style.get("Spacing") or 0.0)
+        if platform.system() == "Windows":
+            font_name = str(style.get("fontname") or style.get("Fontname") or "Arial")
+            bold = _to_bool(style.get("bold") if "bold" in style else style.get("Bold"))
+            italic = _to_bool(style.get("italic") if "italic" in style else style.get("Italic"))
+            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
+            if override_path:
+                ft_ov_w = cls._get_char_widths_freetype(style, text, font_path_override=override_path)
+                if ft_ov_w is not None:
+                    return ft_ov_w
+
         if abs(spacing) < 1e-4 and platform.system() == "Windows" and len(text) > 1:
             try:
                 font_name = str(style.get("fontname") or style.get("Fontname") or "Arial")
@@ -358,8 +623,9 @@ class FontEngine:
                 italic = _to_bool(style.get("italic") if "italic" in style else style.get("Italic"))
                 underline = _to_bool(style.get("underline") if "underline" in style else style.get("Underline"))
                 strikeout = _to_bool(style.get("strikeout") if "strikeout" in style else style.get("StrikeOut"))
-                advs, has_liga = cls.get_shaped_char_advances(font_name, font_size, bold, italic, underline, strikeout, text)
-                if has_liga and len(advs) == len(text):
+                kerning = _to_bool(style.get("kerning") if "kerning" in style else style.get("Kerning"))
+                advs, has_liga = cls.get_shaped_char_advances(font_name, font_size, bold, italic, underline, strikeout, text, kerning=kerning)
+                if (has_liga or kerning) and len(advs) == len(text) and any(a > 0.0 for a in advs):
                     scale_x = float(style.get("scale_x") or style.get("ScaleX") or 100.0)
                     return [cls.snap_26_6(a * (scale_x / 100.0)) for a in advs]
             except Exception:
@@ -407,110 +673,88 @@ class FontEngine:
         strikeout = _to_bool(style.get("strikeout") if "strikeout" in style else style.get("StrikeOut"))
         scale_x = float(style.get("scale_x") or style.get("ScaleX") or 100.0)
         spacing = float(style.get("spacing") or style.get("Spacing") or 0.0)
+        kerning = _to_bool(style.get("kerning") if "kerning" in style else style.get("Kerning"))
 
-        cache_key = (font_name.lower(), font_size, bold, italic, underline, strikeout, scale_x, spacing, text)
+        active_fid = cls._get_active_font_id(font_name, bold, italic)
+        cache_key = (font_name.lower(), active_fid, font_size, bold, italic, underline, strikeout, scale_x, spacing, kerning, text)
         if cache_key in cls._char_layout_cache:
             return cls._char_layout_cache[cache_key]
 
         cInChars = len(text)
-        if abs(spacing) < 1e-4 and platform.system() == "Windows" and cInChars > 1:
+        override_path = cls._get_gdi_collision_override_path(font_name, bold, italic) if platform.system() == "Windows" else None
+        if override_path is None and abs(spacing) < 1e-4 and platform.system() == "Windows" and cInChars > 1:
             try:
-                usp10 = ctypes.windll.usp10
                 gdi32 = ctypes.windll.gdi32
                 hdc = cls._get_dc()
                 hfont, _ = cls._get_scaled_font(font_name, font_size, bold, italic, underline, strikeout)
                 old_font = gdi32.SelectObject(hdc, hfont)
+                try:
+                    shaped = cls.shape_and_place_gdi(hdc, text, kerning=kerning)
+                    if shaped is not None:
+                        runs, has_ligatures = shaped
+                        if not (has_ligatures or kerning):
+                            shaped = None
+                    if shaped is not None:
+                        runs, _has_ligatures = shaped
+                        char_advances = [0.0] * cInChars
+                        char_isolated = [0.0] * cInChars
+                        is_liga_list = [False] * cInChars
 
-                items = (SCRIPT_ITEM * (cInChars + 2))()
-                cItems = wintypes.INT()
-                hr = usp10.ScriptItemize(text, cInChars, cInChars + 2, None, None, items, ctypes.byref(cItems))
-                if hr == 0 and cItems.value > 0:
-                    sc = ctypes.c_void_p()
-                    char_advances = [0.0] * cInChars
-                    char_isolated = [0.0] * cInChars
-                    is_liga_list = [False] * cInChars
-                    has_ligatures = False
+                        for run in runs:
+                            sc_pos = run["start_pos"]
+                            run_len = run["length"]
+                            run_text = run["text"]
+                            cl = run["clusters"]
+                            advs_64 = run["advances_64"]
+                            g_cnt = run["glyph_count"]
 
-                    for idx in range(cItems.value):
-                        sc_pos = items[idx].iCharPos
-                        ec_pos = items[idx + 1].iCharPos
-                        l = ec_pos - sc_pos
-                        if l <= 0:
-                            continue
-                        it = text[sc_pos:ec_pos]
-                        mg = l * 2 + 16
-                        g = (wintypes.WORD * mg)()
-                        cl = (wintypes.WORD * l)()
-                        at = (wintypes.BYTE * mg)()
-                        pg = wintypes.INT()
+                            cluster_chars: Dict[int, List[int]] = {}
+                            for c_idx in range(run_len):
+                                c_cluster = int(cl[c_idx])
+                                cluster_chars.setdefault(c_cluster, []).append(c_idx)
 
-                        hr_s = usp10.ScriptShape(hdc, ctypes.byref(sc), it, l, mg, ctypes.byref(items[idx].a), g, cl, at, ctypes.byref(pg))
-                        if hr_s != 0 or pg.value <= 0:
-                            for k in range(l):
-                                sz = SIZE()
-                                gdi32.GetTextExtentPoint32W(hdc, it[k], 1, ctypes.byref(sz))
-                                w_k = float(sz.cx) / 64.0
-                                char_advances[sc_pos + k] = w_k
-                                char_isolated[sc_pos + k] = w_k
-                            continue
-
-                        if pg.value < l or any(cl[k] == cl[k + 1] for k in range(l - 1)):
-                            has_ligatures = True
-
-                        gw = (wintypes.INT * pg.value)()
-                        gdi32.GetCharWidthI(hdc, g[0], pg.value, g, gw)
-
-                        cluster_chars: Dict[int, List[int]] = {}
-                        for c_idx in range(l):
-                            c_cluster = cl[c_idx]
-                            if c_cluster not in cluster_chars:
-                                cluster_chars[c_cluster] = []
-                            cluster_chars[c_cluster].append(c_idx)
-
-                        for g_idx, c_indices in cluster_chars.items():
-                            if g_idx < pg.value:
-                                w = float(gw[g_idx]) / 64.0
-                                if len(c_indices) > 1:
-                                    w_isos = []
-                                    for ci in c_indices:
-                                        sz_i = SIZE()
-                                        gdi32.GetTextExtentPoint32W(hdc, it[ci], 1, ctypes.byref(sz_i))
-                                        w_isos.append(float(sz_i.cx) / 64.0)
-                                    w_last = w_isos[-1]
-                                    if w >= w_last:
-                                        lead_w = w - w_last
-                                        sum_lead = sum(w_isos[:-1]) or 1.0
-                                        for k in range(len(c_indices) - 1):
-                                            ci_k = c_indices[k]
-                                            char_advances[sc_pos + ci_k] = lead_w * (w_isos[k] / sum_lead)
-                                            char_isolated[sc_pos + ci_k] = w_isos[k]
-                                            is_liga_list[sc_pos + ci_k] = True
-                                        ci_last = c_indices[-1]
-                                        char_advances[sc_pos + ci_last] = w_last
-                                        char_isolated[sc_pos + ci_last] = w_last
-                                        is_liga_list[sc_pos + ci_last] = True
+                            for g_idx, c_indices in cluster_chars.items():
+                                if g_idx < g_cnt:
+                                    w = float(advs_64[g_idx]) / 64.0
+                                    if len(c_indices) > 1:
+                                        w_isos = []
+                                        for ci in c_indices:
+                                            sz_i = SIZE()
+                                            gdi32.GetTextExtentPoint32W(hdc, run_text[ci], 1, ctypes.byref(sz_i))
+                                            w_isos.append(float(sz_i.cx) / 64.0)
+                                        w_last = w_isos[-1]
+                                        if w >= w_last:
+                                            lead_w = w - w_last
+                                            sum_lead = sum(w_isos[:-1]) or 1.0
+                                            for k in range(len(c_indices) - 1):
+                                                ci_k = c_indices[k]
+                                                char_advances[sc_pos + ci_k] = lead_w * (w_isos[k] / sum_lead)
+                                                char_isolated[sc_pos + ci_k] = w_isos[k]
+                                                is_liga_list[sc_pos + ci_k] = True
+                                            ci_last = c_indices[-1]
+                                            char_advances[sc_pos + ci_last] = w_last
+                                            char_isolated[sc_pos + ci_last] = w_last
+                                            is_liga_list[sc_pos + ci_last] = True
+                                        else:
+                                            sum_all = sum(w_isos) or 1.0
+                                            for k in range(len(c_indices)):
+                                                ci_k = c_indices[k]
+                                                char_advances[sc_pos + ci_k] = w * (w_isos[k] / sum_all)
+                                                char_isolated[sc_pos + ci_k] = w_isos[k]
+                                                is_liga_list[sc_pos + ci_k] = True
                                     else:
-                                        sum_all = sum(w_isos) or 1.0
-                                        for k in range(len(c_indices)):
-                                            ci_k = c_indices[k]
-                                            char_advances[sc_pos + ci_k] = w * (w_isos[k] / sum_all)
-                                            char_isolated[sc_pos + ci_k] = w_isos[k]
-                                            is_liga_list[sc_pos + ci_k] = True
-                                else:
-                                    ci = c_indices[0]
-                                    char_advances[sc_pos + ci] = w
-                                    char_isolated[sc_pos + ci] = w
+                                        ci = c_indices[0]
+                                        sz_i = SIZE()
+                                        gdi32.GetTextExtentPoint32W(hdc, run_text[ci], 1, ctypes.byref(sz_i))
+                                        char_advances[sc_pos + ci] = w
+                                        char_isolated[sc_pos + ci] = float(sz_i.cx) / 64.0
 
-                    usp10.ScriptFreeCache(ctypes.byref(sc))
-                    gdi32.SelectObject(hdc, old_font)
-
-                    if has_ligatures:
                         sc_factor = scale_x / 100.0
                         res = [
                             {
                                 "advance": cls.snap_26_6(char_advances[i] * sc_factor),
                                 "isolated_width": cls.snap_26_6(char_isolated[i] * sc_factor),
-                                "is_ligature": is_liga_list[i]
+                                "is_ligature": is_liga_list[i],
                             }
                             for i in range(cInChars)
                         ]
@@ -518,6 +762,8 @@ class FontEngine:
                             cls._char_layout_cache.clear()
                         cls._char_layout_cache[cache_key] = res
                         return res
+                finally:
+                    gdi32.SelectObject(hdc, old_font)
             except Exception:
                 pass
 
@@ -537,23 +783,11 @@ class FontEngine:
 
     @classmethod
     def get_shaped_char_advances(cls, font_name: str, font_size: float, bold: bool, italic: bool,
-                                 underline: bool, strikeout: bool, text: str) -> Tuple[List[float], bool]:
-        """Calculates character advances accounting for OpenType ligatures and glyph substitutions via Uniscribe.
-
-        Args:
-            font_name: Font family name.
-            font_size: Typographic point size.
-            bold: Bold weight flag.
-            italic: Italic styling flag.
-            underline: Underline flag.
-            strikeout: Strikeout flag.
-            text: Character sequence to shape.
-
-        Returns:
-            Tuple of (list of sub-pixel advances per character in FreeType 26.6 grid, boolean has_ligatures).
-        """
+                                 underline: bool, strikeout: bool, text: str, kerning: bool = False) -> Tuple[List[float], bool]:
+        """Calculates character advances accounting for OpenType ligatures (and GPOS kerning when kerning=True)."""
         fs_key = round(float(font_size), 2)
-        cache_key = (str(font_name).lower(), fs_key, bool(bold), bool(italic), bool(underline), bool(strikeout), str(text))
+        active_fid = cls._get_active_font_id(font_name, bold, italic)
+        cache_key = (str(font_name).lower(), active_fid, fs_key, bool(bold), bool(italic), bool(underline), bool(strikeout), bool(kerning), str(text))
         if cache_key in cls._shaped_advances_cache:
             return cls._shaped_advances_cache[cache_key]
 
@@ -562,82 +796,55 @@ class FontEngine:
             return [0.0] * cInChars, False
 
         try:
-            usp10 = ctypes.windll.usp10
             gdi32 = ctypes.windll.gdi32
             hdc = cls._get_dc()
             hfont, _ = cls._get_scaled_font(font_name, font_size, bold, italic, underline, strikeout)
             old_font = gdi32.SelectObject(hdc, hfont)
+            try:
+                shaped = cls.shape_and_place_gdi(hdc, text, kerning=kerning)
+                if shaped is None:
+                    return [0.0] * cInChars, False
 
-            items = (SCRIPT_ITEM * (cInChars + 2))()
-            cItems = wintypes.INT()
-            hr = usp10.ScriptItemize(text, cInChars, cInChars + 2, None, None, items, ctypes.byref(cItems))
-            if hr != 0:
-                gdi32.SelectObject(hdc, old_font)
-                return [0.0] * cInChars, False
+                runs, has_ligatures = shaped
+                char_advances = [0.0] * cInChars
 
-            char_advances = [0.0] * cInChars
-            has_ligatures = False
-            sc = ctypes.c_void_p()
+                for run in runs:
+                    sc_pos = run["start_pos"]
+                    run_len = run["length"]
+                    run_text = run["text"]
+                    cl = run["clusters"]
+                    advs_64 = run["advances_64"]
+                    g_cnt = run["glyph_count"]
 
-            for idx in range(cItems.value):
-                sc_pos = items[idx].iCharPos
-                ec_pos = items[idx + 1].iCharPos
-                l = ec_pos - sc_pos
-                if l <= 0:
-                    continue
-                it = text[sc_pos:ec_pos]
-                mg = l * 2 + 16
-                g = (wintypes.WORD * mg)()
-                cl = (wintypes.WORD * l)()
-                at = (wintypes.BYTE * mg)()
-                pg = wintypes.INT()
+                    cluster_chars: Dict[int, List[int]] = {}
+                    for c_idx in range(run_len):
+                        c_cluster = int(cl[c_idx])
+                        cluster_chars.setdefault(c_cluster, []).append(c_idx)
 
-                hr_shape = usp10.ScriptShape(hdc, ctypes.byref(sc), it, l, mg, ctypes.byref(items[idx].a), g, cl, at, ctypes.byref(pg))
-                if hr_shape != 0:
-                    for k in range(l):
-                        sz = SIZE()
-                        gdi32.GetTextExtentPoint32W(hdc, it[k], 1, ctypes.byref(sz))
-                        char_advances[sc_pos + k] = float(sz.cx) / 64.0
-                    continue
-
-                if pg.value < l or any(cl[k] == cl[k + 1] for k in range(l - 1)):
-                    has_ligatures = True
-
-                gw = (wintypes.INT * pg.value)()
-                gdi32.GetCharWidthI(hdc, g[0], pg.value, g, gw)
-
-                cluster_chars: Dict[int, List[int]] = {}
-                for c_idx in range(l):
-                    c_cluster = cl[c_idx]
-                    if c_cluster not in cluster_chars:
-                        cluster_chars[c_cluster] = []
-                    cluster_chars[c_cluster].append(c_idx)
-
-                for g_idx, c_indices in cluster_chars.items():
-                    if g_idx < pg.value:
-                        w = float(gw[g_idx]) / 64.0
-                        if len(c_indices) > 1:
-                            w_isos = []
-                            for ci in c_indices:
-                                sz_i = SIZE()
-                                gdi32.GetTextExtentPoint32W(hdc, it[ci], 1, ctypes.byref(sz_i))
-                                w_isos.append(float(sz_i.cx) / 64.0)
-                            w_last = w_isos[-1]
-                            if w >= w_last:
-                                lead_w = w - w_last
-                                sum_lead = sum(w_isos[:-1]) or 1.0
-                                for k in range(len(c_indices) - 1):
-                                    char_advances[sc_pos + c_indices[k]] = lead_w * (w_isos[k] / sum_lead)
-                                char_advances[sc_pos + c_indices[-1]] = w_last
+                    for g_idx, c_indices in cluster_chars.items():
+                        if g_idx < g_cnt:
+                            w = float(advs_64[g_idx]) / 64.0
+                            if len(c_indices) > 1:
+                                w_isos = []
+                                for ci in c_indices:
+                                    sz_i = SIZE()
+                                    gdi32.GetTextExtentPoint32W(hdc, run_text[ci], 1, ctypes.byref(sz_i))
+                                    w_isos.append(float(sz_i.cx) / 64.0)
+                                w_last = w_isos[-1]
+                                if w >= w_last:
+                                    lead_w = w - w_last
+                                    sum_lead = sum(w_isos[:-1]) or 1.0
+                                    for k in range(len(c_indices) - 1):
+                                        char_advances[sc_pos + c_indices[k]] = lead_w * (w_isos[k] / sum_lead)
+                                    char_advances[sc_pos + c_indices[-1]] = w_last
+                                else:
+                                    sum_all = sum(w_isos) or 1.0
+                                    for k in range(len(c_indices)):
+                                        char_advances[sc_pos + c_indices[k]] = w * (w_isos[k] / sum_all)
                             else:
-                                sum_all = sum(w_isos) or 1.0
-                                for k in range(len(c_indices)):
-                                    char_advances[sc_pos + c_indices[k]] = w * (w_isos[k] / sum_all)
-                        else:
-                            char_advances[sc_pos + c_indices[0]] = w
-
-            usp10.ScriptFreeCache(ctypes.byref(sc))
-            gdi32.SelectObject(hdc, old_font)
+                                char_advances[sc_pos + c_indices[0]] = w
+            finally:
+                gdi32.SelectObject(hdc, old_font)
 
             if len(cls._shaped_advances_cache) >= 1024:
                 cls._shaped_advances_cache.clear()
@@ -651,18 +858,21 @@ class FontEngine:
 
     @classmethod
     def _get_text_extents_gdi(cls, text: str, font_name: str, font_size: float, bold: bool, italic: bool,
-                              underline: bool, strikeout: bool, scale_x: float, spacing: float) -> Tuple[float, float, float, float]:
-        """Measures text extents using Win32 GDI GetTextExtentPoint32W at 64x sub-pixel resolution."""
+                              underline: bool, strikeout: bool, scale_x: float, spacing: float,
+                              kerning: bool = False) -> Tuple[float, float, float, float]:
+        """Measures text extents matching libass/Aegisub: applies GPOS kerning only when kerning=True
+        and GSUB ligatures whenever spacing is zero, falling back safely to GetTextExtentPoint32W."""
         gdi32 = ctypes.windll.gdi32
         hdc = cls._get_dc()
 
         hfont, tm = cls._get_scaled_font(font_name, font_size, bold, italic, underline, strikeout)
 
-        # Selective Capa 2: If spacing is zero and text has OpenType ligatures, use shaped metrics
         if abs(spacing) < 1e-4 and len(text) > 1:
             try:
-                advs, has_liga = cls.get_shaped_char_advances(font_name, font_size, bold, italic, underline, strikeout, text)
-                if has_liga:
+                advs, has_liga = cls.get_shaped_char_advances(
+                    font_name, font_size, bold, italic, underline, strikeout, text, kerning=kerning
+                )
+                if (has_liga or kerning) and len(advs) == len(text) and any(a > 0.0 for a in advs):
                     base_w = sum(advs) * (scale_x / 100.0)
                     height = float(font_size)
                     descent = float(tm.tmDescent) / 64.0
@@ -722,7 +932,7 @@ class FontEngine:
         return face
 
     @classmethod
-    def _get_char_widths_freetype(cls, style: Dict[str, Any], text: str) -> Optional[List[float]]:
+    def _get_char_widths_freetype(cls, style: Dict[str, Any], text: str, font_path_override: Optional[str] = None) -> Optional[List[float]]:
         """Measures individual character widths in a single FreeType pass at 26.6 sub-pixel precision."""
         try:
             import freetype
@@ -736,7 +946,7 @@ class FontEngine:
         scale_x = float(style.get("scale_x") or style.get("ScaleX") or 100.0)
         sc_factor = scale_x / 100.0
 
-        path = cls._resolve_font_path(font_name, bold, italic)
+        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
         if not path:
             return None
 
@@ -754,39 +964,38 @@ class FontEngine:
             return None
 
     @classmethod
-    def _get_font_metrics_freetype(cls, font_name: str, font_size: float, bold: bool = False, italic: bool = False) -> Optional[Tuple[float, float, float]]:
+    def _get_font_metrics_freetype(cls, font_name: str, font_size: float, bold: bool = False, italic: bool = False, font_path_override: Optional[str] = None) -> Optional[Tuple[float, float, float]]:
         """Calculates (height, descent, extlead) using FreeType at 26.6 sub-pixel precision."""
         try:
             import freetype  # noqa: F401
         except ImportError:
             return None
 
-        path = cls._resolve_font_path(font_name, bold, italic)
+        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
         if not path:
             return None
 
         try:
             with cls._ft_lock:
-                face = cls._get_freetype_face(path, font_size)
+                _ = cls._get_freetype_face(path, font_size)
+                _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path)
                 h = cls.snap_26_6(font_size)
-                d = cls.snap_26_6(abs(face.size.descender) / 64.0)
-                asc = abs(face.size.ascender) / 64.0
-                tot_h = abs(face.size.height) / 64.0
-                extlead = cls.snap_26_6(max(0.0, tot_h - (asc + d)))
-                return h, d, extlead
+                d = cls.snap_26_6(float(font_size) * desc_ratio)
+                return h, d, 0.0
         except Exception:
             return None
 
     @classmethod
     def _get_text_extents_freetype(cls, text: str, font_name: str, font_size: float, bold: bool = False, italic: bool = False,
-                                   scale_x: float = 100.0, spacing: float = 0.0) -> Optional[Tuple[float, float, float, float]]:
+                                   scale_x: float = 100.0, spacing: float = 0.0, kerning: bool = False,
+                                   font_path_override: Optional[str] = None) -> Optional[Tuple[float, float, float, float]]:
         """Measures text extents using FreeType at 26.6 sub-pixel precision."""
         try:
             import freetype
         except ImportError:
             return None
 
-        path = cls._resolve_font_path(font_name, bold, italic)
+        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
         if not path:
             return None
 
@@ -794,30 +1003,38 @@ class FontEngine:
             with cls._ft_lock:
                 face = cls._get_freetype_face(path, font_size)
                 load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
+                use_kern = bool(kerning) and abs(spacing) < 1e-4 and bool(getattr(face, "has_kerning", False))
+                kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
                 total_advance = 0.0
+                prev_gidx = 0
                 for char in text:
-                    face.load_char(char, load_flags)
+                    gidx = face.get_char_index(char)
+                    if use_kern and prev_gidx and gidx:
+                        try:
+                            kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                            total_advance += float(kern.x) / 64.0
+                        except Exception:
+                            pass
+                    face.load_glyph(gidx, load_flags)
                     total_advance += float(face.glyph.metrics.horiAdvance) / 64.0
+                    prev_gidx = gidx
 
                 base_w = total_advance * (scale_x / 100.0)
                 extra_spacing = float(spacing) * max(0, len(text) - 1) * (scale_x / 100.0)
                 final_w = base_w + extra_spacing
 
+                _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path)
                 h = cls.snap_26_6(font_size)
-                d = cls.snap_26_6(abs(face.size.descender) / 64.0)
-                asc = abs(face.size.ascender) / 64.0
-                tot_h = abs(face.size.height) / 64.0
-                extlead = cls.snap_26_6(max(0.0, tot_h - (asc + d)))
-
-                return cls.snap_26_6(final_w), h, d, extlead
+                d = cls.snap_26_6(float(font_size) * desc_ratio)
+                return cls.snap_26_6(final_w), h, d, 0.0
         except Exception:
             return None
 
     @classmethod
     def _get_text_extents_fallback(cls, text: str, font_name: str, font_size: float, bold: bool, italic: bool,
-                                   scale_x: float, spacing: float) -> Tuple[float, float, float, float]:
+                                   scale_x: float, spacing: float, kerning: bool = False) -> Tuple[float, float, float, float]:
         """Fallback measuring text extents via FreeType, PIL ImageFont, or analytical bounding approximations."""
-        ft_res = cls._get_text_extents_freetype(text, font_name, font_size, bold, italic, scale_x, spacing)
+        ft_res = cls._get_text_extents_freetype(text, font_name, font_size, bold, italic, scale_x, spacing, kerning=kerning)
         if ft_res is not None:
             return ft_res
 

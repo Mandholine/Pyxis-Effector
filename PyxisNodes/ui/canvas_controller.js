@@ -347,6 +347,42 @@
             }, { passive: false });
         }
 
+        const DRAG_ICON_SELECT = '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><line x1="12" y1="4" x2="12.01" y2="4"/><line x1="12" y1="20" x2="12.01" y2="20"/><line x1="4" y1="12" x2="4.01" y2="12"/><line x1="20" y1="12" x2="20.01" y2="12"/></svg>';
+        const DRAG_ICON_PAN = '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>';
+
+        function syncCanvasDragModeUI() {
+            const isPan = Boolean(canvas && canvas.pan_mode);
+            const btn = document.getElementById("btn-tb-drag-mode");
+            if (btn) {
+                btn.classList.toggle("active", isPan);
+                btn.setAttribute("aria-pressed", isPan ? "true" : "false");
+                btn.innerHTML = isPan ? DRAG_ICON_PAN : DRAG_ICON_SELECT;
+                const key = isPan ? "toolbar.drag_mode_pan" : "toolbar.drag_mode_select";
+                const fallback = isPan ? "Drag Mode: Pan Canvas" : "Drag Mode: Select Box";
+                btn.setAttribute("data-i18n-tooltip", key);
+                const label = (window.PyxisI18n && window.PyxisI18n.t) ? window.PyxisI18n.t(key) : fallback;
+                btn.setAttribute("data-tooltip", label || fallback);
+            }
+            if (canvas && canvas.canvas) {
+                canvas.canvas.classList.toggle("pyxis-pan-mode", isPan);
+            }
+        }
+
+        function toggleCanvasDragMode(forcePan, persist = true) {
+            if (!canvas) return false;
+            canvas.pan_mode = (typeof forcePan === "boolean") ? forcePan : !Boolean(canvas.pan_mode);
+            syncCanvasDragModeUI();
+            if (canvas.setDirty) canvas.setDirty(true, true);
+            if (persist && window.PyxisThemeManager && typeof window.PyxisThemeManager.saveConfig === "function") {
+                window.PyxisThemeManager.saveConfig();
+            }
+            return canvas.pan_mode;
+        }
+        window.toggleCanvasDragMode = toggleCanvasDragMode;
+        window.addEventListener("pyxis:languageChanged", syncCanvasDragModeUI);
+        canvas.pan_mode = false;
+        syncCanvasDragModeUI();
+
         if (canvas && canvas.ds) {
             const _origOnRedraw = canvas.ds.onredraw;
             canvas.ds.onredraw = function(ds) {
@@ -419,15 +455,24 @@
                 }
             }
             if (window.graph && window.graph._nodes) {
+                const lifecycle = window.PyxisUINodeLifecycle;
                 window.graph._nodes.forEach(node => {
-                    const isPreviewer = node && (node.type === "System/Previewer" || node.type === "Previewer" || (node.title && (node.title.includes("Previewer") || node.title.includes("Previsualizador"))));
-                    if (!isPreviewer) {
-                        if (typeof node.computeSize === "function") {
+                    if (lifecycle && typeof lifecycle.reconcileNode === "function") {
+                        const skipResize = typeof lifecycle.shouldSkipLanguageResize === "function" && lifecycle.shouldSkipLanguageResize(node);
+                        if (!skipResize) {
+                            lifecycle.reconcileNode(node, { reason: "language" });
+                            if (typeof node.computeSize === "function") {
+                                node.size = node.computeSize();
+                            }
+                        }
+                    } else {
+                        const isPreviewer = node && (node.type === "System/Previewer" || node.type === "Previewer" || (node.title && (node.title.includes("Previewer") || node.title.includes("Previsualizador"))));
+                        if (!isPreviewer && typeof node.computeSize === "function") {
                             node.size = node.computeSize();
                         }
-                    }
-                    if (typeof node.updateVarsSize === "function") {
-                        node.updateVarsSize();
+                        if (typeof node.updateVarsSize === "function") {
+                            node.updateVarsSize();
+                        }
                     }
                     if (typeof node.setDirtyCanvas === "function") {
                         node.setDirtyCanvas(true, true);
@@ -895,8 +940,8 @@
                 node.title === "Text on Path" ||
                 node.title === "Concentric Borders" ||
                 node.title === "Bordes Concéntricos" ||
-                node.title === "Move Tag" ||
-                node.title === "Move Text" ||
+                node.title === "Move by Tags" ||
+                node.title === "Move by Return" ||
                 (node.type && (
                     String(node.type).includes("Polares") ||
                     String(node.type).includes("Concatenate") ||
@@ -912,8 +957,8 @@
                     String(node.type).includes("Time") ||
                     String(node.type).includes("Audio") ||
                     String(node.type).includes("Interpolator") ||
-                    String(node.type).includes("Move Tag") ||
-                    String(node.type).includes("Move Text")
+                    String(node.type).includes("Move by Tags") ||
+                    String(node.type).includes("Move by Return")
                 ))
             ));
             const isInlineWidgetNode = isSalidaNode || isPolaresNode;
@@ -1010,7 +1055,6 @@
             overlay.style.display = "block";
             overlay.style.whiteSpace = initialLines === 1 ? "nowrap" : "pre-wrap";
 
-            overlay.spellcheck = false;
             overlay.value = initialVal;
 
             if (!isSalidaNode) {
@@ -1259,7 +1303,8 @@
                 const isCollapsed = !!(n.flags && n.flags.collapsed);
                 const nw = isCollapsed ? (n._collapsed_width || sz[0]) : sz[0];
                 const nh = isCollapsed ? titleHeight : sz[1];
-                if (!n.pos || !Array.isArray(n.pos) || isNaN(n.pos[0]) || isNaN(n.pos[1])) {
+                const hasValidPos = window.PyxisUICanvasKit.isVec2(n.pos);
+                if (!hasValidPos || isNaN(n.pos[0]) || isNaN(n.pos[1])) {
                     n.pos = [180 + i * 260, 220];
                 }
                 const leftX = n.pos[0];
@@ -1782,8 +1827,594 @@
             ctx.restore();
         }
 
+        // --- Pyxis Tree Fold Manager (System/Output upstream folding) ---
+        const PYXIS_TREE_FOLD_ANIM_MAX_NODES = 50;
+
+        function _isOutputNode(n) {
+            return Boolean(n && (n.type === "System/Output" || n.type === "Output"));
+        }
+
+        function _isPreviewerNode(n) {
+            return Boolean(n && (n.type === "System/Previewer" || n.type === "Previewer"));
+        }
+
+        function _getNodeByIdSafe(g, id) {
+            if (!g) return null;
+            if (typeof g.getNodeById === "function") return g.getNodeById(id);
+            return (g._nodes_by_id && g._nodes_by_id[id]) || null;
+        }
+
+        function _closeInlineEditorsForNodes(nodeSet) {
+            if (!nodeSet || nodeSet.size === 0) return;
+            const active = document.activeElement;
+            if (active && (active.id === "pyxis-inline-text-editor" || active.classList && active.classList.contains("pyxis-inline-editor"))) {
+                try { active.blur(); } catch (_) {}
+            }
+        }
+
+        function _easeInCubic(t) { return t * t * t; }
+        function _easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+        function _getAnimatedNodeTransform(node, now) {
+            const anim = node && node._pyxis_fold_anim;
+            if (!anim) return null;
+            const elapsed = now - anim.startTime - (anim.delay || 0);
+            const MIN_SCALE = 0.08;
+            if (elapsed <= 0) {
+                return anim.mode === "fold"
+                    ? { x: anim.fromPos[0], y: anim.fromPos[1], scale: 1, alpha: 1, done: false }
+                    : { x: anim.fromPos[0], y: anim.fromPos[1], scale: anim.reduced ? 1 : MIN_SCALE, alpha: 0, done: false };
+            }
+            const rawT = Math.min(1, elapsed / Math.max(1, anim.duration));
+            const easedPos = anim.mode === "fold"
+                ? (anim.reduced ? _easeOutCubic(rawT) : _easeInCubic(rawT))
+                : _easeOutCubic(rawT);
+            const x = anim.reduced ? node.pos[0] : (anim.fromPos[0] + (anim.toPos[0] - anim.fromPos[0]) * easedPos);
+            const y = anim.reduced ? node.pos[1] : (anim.fromPos[1] + (anim.toPos[1] - anim.fromPos[1]) * easedPos);
+            const scale = anim.reduced
+                ? 1
+                : (anim.mode === "fold"
+                    ? (1 - (1 - MIN_SCALE) * easedPos)
+                    : (MIN_SCALE + (1 - MIN_SCALE) * easedPos));
+            // Fade out cleanly before reaching the center of Output so nodes never flash across it
+            const alpha = anim.reduced
+                ? (anim.mode === "fold" ? (1 - easedPos) : easedPos)
+                : (anim.mode === "fold"
+                    ? Math.max(0, 1 - Math.pow(rawT, 1.15) * 1.12)
+                    : Math.min(1, Math.pow(rawT, 0.72)));
+            return { x, y, scale, alpha, done: rawT >= 1 };
+        }
+
+        function _transformLinkPoint(pt, node, tr) {
+            if (!pt || !node || !tr) return pt;
+            const nw = node.size ? node.size[0] : 140;
+            const nh = node.size ? node.size[1] : 60;
+            const cx = node.pos[0] + nw * 0.5;
+            const cy = node.pos[1] + nh * 0.5;
+            const dx = tr.x - node.pos[0];
+            const dy = tr.y - node.pos[1];
+            return [
+                cx + dx + (pt[0] - cx) * tr.scale,
+                cy + dy + (pt[1] - cy) * tr.scale
+            ];
+        }
+
+        const PyxisTreeFoldManager = {
+            MAX_ANIM_NODES: PYXIS_TREE_FOLD_ANIM_MAX_NODES,
+
+            collectUpstreamTree: function(g, outputNode) {
+                const nodes = [];
+                const depthMap = new Map();
+                let maxDepth = 0;
+                if (!g || !outputNode) {
+                    return { nodes, depthMap, maxDepth };
+                }
+
+                // Build reverse adjacency directly from g.links (SSOT) so empty inp.links=[]
+                // or dynamic slots never hide upstream links from BFS traversal.
+                const reverseAdj = new Map();
+                function addEdge(targetId, originId) {
+                    if (targetId === undefined || targetId === null || originId === undefined || originId === null) return;
+                    const tKey = String(targetId);
+                    if (!reverseAdj.has(tKey)) reverseAdj.set(tKey, new Set());
+                    reverseAdj.get(tKey).add(originId);
+                }
+
+                if (g.links) {
+                    if (typeof g.links.forEach === "function" && g.links instanceof Map) {
+                        g.links.forEach((lk) => {
+                            if (lk) addEdge(lk.target_id, lk.origin_id);
+                        });
+                    } else {
+                        const vals = Object.values(g.links);
+                        for (let i = 0; i < vals.length; i++) {
+                            const lk = vals[i];
+                            if (lk) addEdge(lk.target_id, lk.origin_id);
+                        }
+                    }
+                }
+
+                // Also union per-input link references in case any custom node keeps local pointers
+                const allNodes = g._nodes || [];
+                for (let nIdx = 0; nIdx < allNodes.length; nIdx++) {
+                    const nd = allNodes[nIdx];
+                    if (!nd || !nd.inputs) continue;
+                    for (let i = 0; i < nd.inputs.length; i++) {
+                        const inp = nd.inputs[i];
+                        if (!inp) continue;
+                        if (Array.isArray(inp.links) && inp.links.length > 0) {
+                            for (let j = 0; j < inp.links.length; j++) {
+                                const lk = g.links ? g.links[inp.links[j]] : null;
+                                if (lk) addEdge(nd.id, lk.origin_id);
+                            }
+                        }
+                        if (inp.link !== null && inp.link !== undefined) {
+                            const lk = g.links ? g.links[inp.link] : null;
+                            if (lk) addEdge(nd.id, lk.origin_id);
+                        }
+                    }
+                }
+
+                const visited = new Set([String(outputNode.id)]);
+                const queue = [];
+
+                const rootOrigins = reverseAdj.get(String(outputNode.id));
+                if (rootOrigins) {
+                    rootOrigins.forEach((origId) => {
+                        const key = String(origId);
+                        if (visited.has(key)) return;
+                        const src = _getNodeByIdSafe(g, origId);
+                        if (!src || _isOutputNode(src) || _isPreviewerNode(src)) return;
+                        visited.add(key);
+                        depthMap.set(src.id, 1);
+                        queue.push({ node: src, depth: 1 });
+                    });
+                }
+
+                while (queue.length > 0) {
+                    const item = queue.shift();
+                    nodes.push(item);
+                    if (item.depth > maxDepth) maxDepth = item.depth;
+                    const cur = item.node;
+                    const origins = reverseAdj.get(String(cur.id));
+                    if (!origins) continue;
+                    origins.forEach((origId) => {
+                        const key = String(origId);
+                        if (visited.has(key)) return;
+                        const src = _getNodeByIdSafe(g, origId);
+                        if (!src || _isOutputNode(src) || _isPreviewerNode(src)) return;
+                        visited.add(key);
+                        const nextDepth = item.depth + 1;
+                        depthMap.set(src.id, nextDepth);
+                        queue.push({ node: src, depth: nextDepth });
+                    });
+                }
+                return { nodes, depthMap, maxDepth };
+            },
+
+            recomputeVisibility: function(g, options) {
+                const targetGraph = g || graph;
+                if (!targetGraph || !targetGraph._nodes) return;
+                const clearAnims = Boolean(options && options.clearAnims);
+
+                const allNodes = targetGraph._nodes;
+                const foldedReach = new Map();
+                const unfoldedReach = new Map();
+                const disabledGenReach = new Map();
+                const enabledGenReach = new Map();
+                const outputs = [];
+
+                for (let i = 0; i < allNodes.length; i++) {
+                    const n = allNodes[i];
+                    if (!n) continue;
+                    n._pyxis_fold_owners = new Set();
+                    n._pyxis_upstream_all_disabled = false;
+                    if (clearAnims) n._pyxis_fold_anim = null;
+                    if (_isOutputNode(n)) outputs.push(n);
+                }
+
+                for (let i = 0; i < outputs.length; i++) {
+                    const out = outputs[i];
+                    if (clearAnims && out.pos) {
+                        // Prevent stale drag delta from shifting hidden nodes after load/undo/redo
+                        out._pyxis_last_drag_pos = [out.pos[0], out.pos[1]];
+                    }
+                    const tree = this.collectUpstreamTree(targetGraph, out);
+                    out._pyxis_upstream_count = tree.nodes.length;
+                    if (out._pyxis_upstream_count === 0 && out.properties && out.properties.tree_folded) {
+                        out.properties.tree_folded = false;
+                    }
+                    const isFolded = Boolean(out.properties && out.properties.tree_folded);
+                    const isEnabled = !(out.properties && out.properties.enabled === false);
+                    for (let j = 0; j < tree.nodes.length; j++) {
+                        const nid = tree.nodes[j].node.id;
+                        if (isFolded) {
+                            if (!foldedReach.has(nid)) foldedReach.set(nid, new Set());
+                            foldedReach.get(nid).add(out.id);
+                        } else {
+                            if (!unfoldedReach.has(nid)) unfoldedReach.set(nid, new Set());
+                            unfoldedReach.get(nid).add(out.id);
+                        }
+                        if (isEnabled) {
+                            if (!enabledGenReach.has(nid)) enabledGenReach.set(nid, new Set());
+                            enabledGenReach.get(nid).add(out.id);
+                        } else {
+                            if (!disabledGenReach.has(nid)) disabledGenReach.set(nid, new Set());
+                            disabledGenReach.get(nid).add(out.id);
+                        }
+                    }
+                }
+
+                for (let i = 0; i < allNodes.length; i++) {
+                    const n = allNodes[i];
+                    if (!n || _isOutputNode(n) || _isPreviewerNode(n)) {
+                        if (n) {
+                            n._pyxis_tree_hidden = false;
+                            n._pyxis_upstream_all_disabled = false;
+                        }
+                        continue;
+                    }
+                    const fSet = foldedReach.get(n.id);
+                    const uSet = unfoldedReach.get(n.id);
+                    n._pyxis_fold_shared = Boolean(uSet && uSet.size > 0);
+                    if (fSet && fSet.size > 0) {
+                        n._pyxis_fold_owners = fSet;
+                        n._pyxis_tree_hidden = !(uSet && uSet.size > 0);
+                    } else {
+                        n._pyxis_tree_hidden = false;
+                    }
+                    if (n._pyxis_tree_hidden && canvas && canvas.selected_nodes && canvas.selected_nodes[n.id]) {
+                        if (typeof canvas.deselectNode === "function") {
+                            canvas.deselectNode(n);
+                        } else {
+                            delete canvas.selected_nodes[n.id];
+                            n.is_selected = false;
+                        }
+                    }
+                    const dSet = disabledGenReach.get(n.id);
+                    const eSet = enabledGenReach.get(n.id);
+                    n._pyxis_upstream_all_disabled = Boolean(dSet && dSet.size > 0 && !(eSet && eSet.size > 0));
+                }
+
+                for (let i = 0; i < outputs.length; i++) {
+                    const out = outputs[i];
+                    if (clearAnims && out.pos) {
+                        // Prevent stale drag delta from shifting hidden nodes after load/undo/redo
+                        out._pyxis_last_drag_pos = [out.pos[0], out.pos[1]];
+                    }
+                    const tree = this.collectUpstreamTree(targetGraph, out);
+                    let hiddenCount = 0;
+                    for (let j = 0; j < tree.nodes.length; j++) {
+                        if (tree.nodes[j].node._pyxis_tree_hidden) hiddenCount++;
+                    }
+                    out._pyxis_folded_hidden_count = hiddenCount;
+                }
+            },
+
+            toggleOutputFold: function(outputNode) {
+                if (!outputNode || !graph) return;
+                if (!outputNode.properties) outputNode.properties = {};
+                const tree = this.collectUpstreamTree(graph, outputNode);
+                if (tree.nodes.length === 0) {
+                    outputNode.properties.tree_folded = false;
+                    this.recomputeVisibility(graph);
+                    return;
+                }
+
+                const nextFolded = !Boolean(outputNode.properties.tree_folded);
+                const prevHidden = new Set();
+                for (let i = 0; i < tree.nodes.length; i++) {
+                    if (tree.nodes[i].node._pyxis_tree_hidden) prevHidden.add(tree.nodes[i].node.id);
+                }
+
+                outputNode.properties.tree_folded = nextFolded;
+                if (outputNode.pos) {
+                    outputNode._pyxis_last_drag_pos = [outputNode.pos[0], outputNode.pos[1]];
+                }
+                this.recomputeVisibility(graph);
+
+                const affected = [];
+                for (let i = 0; i < tree.nodes.length; i++) {
+                    const item = tree.nodes[i];
+                    const nowHidden = Boolean(item.node._pyxis_tree_hidden);
+                    if (nowHidden !== prevHidden.has(item.node.id)) {
+                        affected.push(item);
+                    }
+                }
+
+                if (nextFolded && affected.length > 0) {
+                    _closeInlineEditorsForNodes(new Set(affected.map(a => a.node.id)));
+                }
+
+                // Always respect the user's reduced_canvas_animations preference instead of forcing reduced mode above 50 nodes
+                const useReduced = Boolean(window.pyxisReducedAnimations);
+                const now = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+                // Converge behind the left-center of the Output node so nodes tuck in cleanly without crossing through
+                const anchorX = outputNode.pos[0] + (outputNode.size ? outputNode.size[0] * 0.35 : 78);
+                const anchorY = outputNode.pos[1] + (outputNode.size ? outputNode.size[1] * 0.5 : 107);
+                const duration = useReduced ? 200 : (nextFolded ? 280 : 320);
+
+                // Ensure the target Output node renders ABOVE the animating upstream nodes
+                if (Array.isArray(graph._nodes)) {
+                    const outIdx = graph._nodes.indexOf(outputNode);
+                    if (outIdx !== -1 && outIdx !== graph._nodes.length - 1) {
+                        graph._nodes.splice(outIdx, 1);
+                        graph._nodes.push(outputNode);
+                    }
+                }
+
+                for (let i = 0; i < affected.length; i++) {
+                    const item = affected[i];
+                    const n = item.node;
+                    const nw = n.size ? n.size[0] : 140;
+                    const nh = n.size ? n.size[1] : 60;
+                    const targetPos = [anchorX - nw * 0.5, anchorY - nh * 0.5];
+                    const delay = useReduced
+                        ? 0
+                        : Math.min(180, (nextFolded ? (tree.maxDepth - item.depth) : (item.depth - 1)) * 42);
+                    n._pyxis_fold_anim = {
+                        startTime: now,
+                        delay: delay,
+                        duration: duration,
+                        mode: nextFolded ? "fold" : "unfold",
+                        fromPos: nextFolded ? [n.pos[0], n.pos[1]] : targetPos,
+                        toPos: nextFolded ? targetPos : [n.pos[0], n.pos[1]],
+                        reduced: useReduced
+                    };
+                }
+
+                if (nextFolded) {
+                    outputNode._pyxis_fold_pulse_until = now + (useReduced ? 180 : (duration + 260));
+                }
+
+                if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.commitNodeState === "function") {
+                    window.PyxisUINodeLifecycle.commitNodeState(outputNode, { resize: false, undoTag: "toggle_output_fold", saveDelay: 80 });
+                } else if (window.__pyxis_schedule_save) {
+                    window.__pyxis_schedule_save(80);
+                }
+                if (canvas) canvas.setDirty(true, true);
+            },
+
+            translateExclusiveHiddenNodes: function(outputNode, dx, dy) {
+                if (!outputNode || !graph || !graph._nodes || (!dx && !dy)) return;
+                const oid = outputNode.id;
+                for (let i = 0; i < graph._nodes.length; i++) {
+                    const n = graph._nodes[i];
+                    if (!n || !n._pyxis_tree_hidden || !n._pyxis_fold_owners) continue;
+                    if (n._pyxis_fold_owners.size === 1 && n._pyxis_fold_owners.has(oid) && !n._pyxis_fold_shared) {
+                        n.pos[0] += dx;
+                        n.pos[1] += dy;
+                    }
+                }
+            },
+
+            ensureNodeVisible: function(node) {
+                if (!node || !node._pyxis_tree_hidden || !graph) return false;
+                let changed = false;
+                if (node._pyxis_fold_owners) {
+                    node._pyxis_fold_owners.forEach(oid => {
+                        const out = _getNodeByIdSafe(graph, oid);
+                        if (out && out.properties && out.properties.tree_folded) {
+                            out.properties.tree_folded = false;
+                            changed = true;
+                        }
+                    });
+                }
+                if (changed) {
+                    this.recomputeVisibility(graph, { clearAnims: true });
+                    if (canvas) canvas.setDirty(true, true);
+                }
+                return changed;
+            }
+        };
+
+        window.PyxisTreeFoldManager = PyxisTreeFoldManager;
+
+        // Ignore hidden nodes during pointer hit-testing
+        if (graph && typeof graph.getNodeOnPos === "function") {
+            const _origGetNodeOnPos = graph.getNodeOnPos;
+            graph.getNodeOnPos = function(x, y, nodes_list, margin) {
+                const list = nodes_list || this._nodes;
+                if (!list) return null;
+                const visible = list.filter(n => n && !n._pyxis_tree_hidden);
+                return _origGetNodeOnPos.call(this, x, y, visible, margin);
+            };
+        }
+
+        // Recompute fold visibility deterministically after template/session load
+        if (graph && typeof graph.configure === "function") {
+            const _origGraphConfigure = graph.configure;
+            graph.configure = function() {
+                const res = _origGraphConfigure.apply(this, arguments);
+                try { PyxisTreeFoldManager.recomputeVisibility(this, { clearAnims: true }); } catch (_) {}
+                return res;
+            };
+        }
+
+        // Interpolate links live with folding/unfolding nodes, and dim/dash disabled branches
+        if (canvas && typeof canvas.renderLink === "function") {
+            const _origRenderLink = canvas.renderLink;
+            canvas.renderLink = function(ctx, a, b, link, skip_border, flow, color, start_dir, end_dir, num_sublines) {
+                let dimLink = false;
+                let animAlpha = 1;
+                let modA = a;
+                let modB = b;
+                if (link && graph) {
+                    const src = _getNodeByIdSafe(graph, link.origin_id);
+                    const dst = _getNodeByIdSafe(graph, link.target_id);
+                    if ((src && src._pyxis_tree_hidden && !src._pyxis_fold_anim) || (dst && dst._pyxis_tree_hidden && !dst._pyxis_fold_anim)) {
+                        return;
+                    }
+                    const nowPerf = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+                    if (src && src._pyxis_fold_anim) {
+                        const trS = _getAnimatedNodeTransform(src, nowPerf);
+                        if (trS) {
+                            modA = _transformLinkPoint(a, src, trS);
+                            animAlpha = Math.min(animAlpha, trS.alpha);
+                        }
+                    }
+                    if (dst && dst._pyxis_fold_anim) {
+                        const trD = _getAnimatedNodeTransform(dst, nowPerf);
+                        if (trD) {
+                            modB = _transformLinkPoint(b, dst, trD);
+                            animAlpha = Math.min(animAlpha, trD.alpha);
+                        }
+                    }
+                    if (dst && _isOutputNode(dst) && dst.properties && dst.properties.enabled === false) {
+                        dimLink = true;
+                    }
+                    if (dst && dst._pyxis_upstream_all_disabled) {
+                        dimLink = true;
+                    }
+                    if (src && _isOutputNode(src) && dst && _isPreviewerNode(dst)) {
+                        const dis = (dst.properties && Array.isArray(dst.properties.disabled_outputs)) ? dst.properties.disabled_outputs : [];
+                        if (dis.includes("node:" + src.id)) dimLink = true;
+                    }
+                }
+                const hasAnim = animAlpha < 0.999 || modA !== a || modB !== b;
+                if (!dimLink && !hasAnim) {
+                    return _origRenderLink.apply(this, arguments);
+                }
+                if (animAlpha <= 0.01) return;
+                ctx.save();
+                ctx.globalAlpha = (dimLink ? 0.55 : 1) * Math.max(0, Math.min(1, animAlpha));
+                if (dimLink && typeof ctx.setLineDash === "function") ctx.setLineDash([6, 5]);
+                try {
+                    return _origRenderLink.call(this, ctx, modA, modB, link, skip_border, flow, color, start_dir, end_dir, num_sublines);
+                } finally {
+                    ctx.restore();
+                }
+            };
+        }
+
+        function _scheduleFoldFrameRedraw() {
+            if (!canvas || canvas._pyxis_fold_raf_scheduled) return;
+            canvas._pyxis_fold_raf_scheduled = true;
+            requestAnimationFrame(() => {
+                if (canvas) {
+                    canvas._pyxis_fold_raf_scheduled = false;
+                    canvas.setDirty(true, true);
+                }
+            });
+        }
+
+        let _pyxisDimScratchCanvas = null;
+
+        function _captureNodeSnapshot(canvasInst, node, origDrawNode, reuseCanvas) {
+            const isCol = Boolean(node.flags && node.flags.collapsed);
+            const hasSize = Boolean(window.PyxisUICanvasKit && window.PyxisUICanvasKit.isVec2(node.size));
+            const nw = Math.max(hasSize ? node.size[0] : 140, isCol ? (node._collapsed_width || 120) : 0, 80);
+            const nh = isCol ? 10 : Math.max(hasSize ? node.size[1] : 60, 24);
+            const padLeft = 20;
+            const padTop = 44;
+            const padRight = 20;
+            const padBottom = 20;
+            const logicalW = Math.ceil(nw + padLeft + padRight);
+            const logicalH = Math.ceil(nh + padTop + padBottom);
+            const viewScale = (canvasInst && canvasInst.ds && canvasInst.ds.scale) ? canvasInst.ds.scale : 1;
+            const dpr = Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * Math.min(1.5, Math.max(0.75, viewScale))));
+            const pixelW = Math.max(1, Math.ceil(logicalW * dpr));
+            const pixelH = Math.max(1, Math.ceil(logicalH * dpr));
+
+            const snapCanvas = reuseCanvas || document.createElement("canvas");
+            if (snapCanvas.width !== pixelW || snapCanvas.height !== pixelH) {
+                snapCanvas.width = pixelW;
+                snapCanvas.height = pixelH;
+            }
+            const sctx = snapCanvas.getContext("2d");
+            if (!sctx) return null;
+
+            sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            sctx.clearRect(0, 0, logicalW, logicalH);
+            sctx.translate(padLeft, padTop);
+            origDrawNode.call(canvasInst, node, sctx);
+
+            return {
+                canvas: snapCanvas,
+                offsetX: -padLeft,
+                offsetY: -padTop,
+                width: logicalW,
+                height: logicalH
+            };
+        }
+
         const _origDrawNode = canvas.drawNode;
         canvas.drawNode = function(node, ctx) {
+            const nowPerf = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+            if (node && node._pyxis_fold_anim) {
+                const tr = _getAnimatedNodeTransform(node, nowPerf);
+                if (tr) {
+                    if (tr.done) {
+                        node._pyxis_fold_anim = null;
+                        // Single coalesced final full redraw (including bg/links) so no residual pixels linger
+                        _scheduleFoldFrameRedraw();
+                        if (node._pyxis_tree_hidden) return;
+                    } else if (tr.alpha <= 0.01) {
+                        _scheduleFoldFrameRedraw();
+                        return;
+                    } else {
+                        const dx = tr.x - node.pos[0];
+                        const dy = tr.y - node.pos[1];
+                        const cx = (node.size ? node.size[0] : 140) * 0.5;
+                        const cy = (node.size ? node.size[1] : 60) * 0.5;
+                        const clampedAlpha = Math.max(0, Math.min(1, tr.alpha));
+
+                        // Capture the node once per fold animation into an offscreen bitmap and blit it with
+                        // GPU-fast globalAlpha instead of ctx.filter (which stalls Skia on every draw primitive).
+                        let snap = node._pyxis_fold_anim._snap;
+                        if (!snap && typeof document !== "undefined") {
+                            snap = _captureNodeSnapshot(this, node, _origDrawNode, null);
+                            node._pyxis_fold_anim._snap = snap;
+                        }
+
+                        ctx.save();
+                        if (dx !== 0 || dy !== 0 || tr.scale !== 1) {
+                            ctx.translate(dx + cx, dy + cy);
+                            ctx.scale(tr.scale, tr.scale);
+                            ctx.translate(-cx, -cy);
+                        }
+                        if (snap && snap.canvas) {
+                            ctx.globalAlpha *= clampedAlpha;
+                            ctx.drawImage(snap.canvas, snap.offsetX, snap.offsetY, snap.width, snap.height);
+                        } else {
+                            ctx.globalAlpha *= clampedAlpha;
+                            _origDrawNode.apply(this, arguments);
+                        }
+                        ctx.restore();
+                        _scheduleFoldFrameRedraw();
+                        return;
+                    }
+                }
+            }
+            if (node && node._pyxis_tree_hidden) {
+                return;
+            }
+            // Dim entire System/Output node (title, labels, dots, ID Cola, Orden Cola) when generator is OFF
+            // via a reusable offscreen scratch blit (avoids expensive per-primitive ctx.filter), then draw ON/OFF at full brightness.
+            if (_isOutputNode(node) && node.properties && node.properties.enabled === false) {
+                if (!_pyxisDimScratchCanvas && typeof document !== "undefined") {
+                    _pyxisDimScratchCanvas = document.createElement("canvas");
+                }
+                const dimSnap = _pyxisDimScratchCanvas
+                    ? _captureNodeSnapshot(this, node, _origDrawNode, _pyxisDimScratchCanvas)
+                    : null;
+                ctx.save();
+                if (dimSnap && dimSnap.canvas) {
+                    ctx.globalAlpha *= 0.48;
+                    ctx.drawImage(dimSnap.canvas, dimSnap.offsetX, dimSnap.offsetY, dimSnap.width, dimSnap.height);
+                } else {
+                    ctx.globalAlpha *= 0.50;
+                    _origDrawNode.apply(this, arguments);
+                }
+                ctx.restore();
+                if (typeof node._drawGeneratorSwitch === "function" && !(node.flags && node.flags.collapsed)) {
+                    ctx.save();
+                    ctx.globalAlpha = 1;
+                    node._drawGeneratorSwitch(ctx);
+                    ctx.restore();
+                }
+                return;
+            }
             // Render active glows ONCE per frame before any visible node is drawn,
             // placing the glow completely UNDER every node and embracing the full title bar.
             if (this._pyxis_last_glow_frame !== this.frame) {
@@ -2072,6 +2703,10 @@
             const targetOffsetY = Math.round(targetCenterY / targetScale - nodeCenterY);
 
             smoothPanAndZoomTo(targetOffsetX, targetOffsetY, targetScale, 800);
+
+            if (window.PyxisTreeFoldManager && typeof window.PyxisTreeFoldManager.ensureNodeVisible === "function") {
+                window.PyxisTreeFoldManager.ensureNodeVisible(node);
+            }
 
             node._pyxis_glow_until = Date.now() + durationMs;
             node._pyxis_glow_color = (severity === "critical") ? "#ef4444" : "#f59e0b";
@@ -2561,7 +3196,7 @@
                             if (n.size && n.size[0] >= 200) {
                                 n.properties.pinned_width = Math.round(n.size[0]);
                             }
-                        } else if (n.size && Array.isArray(n.size) && n.size[0] >= 200 && n.size[1] >= 140) {
+                        } else if (window.PyxisUICanvasKit.isVec2(n.size) && n.size[0] >= 200 && n.size[1] >= 140) {
                             n.properties.previewer_width = Math.round(n.size[0]);
                             n.properties.previewer_height = Math.round(n.size[1]);
                         }
@@ -2588,7 +3223,7 @@
                             if (!isNaN(fh) && fh > 0) n.properties.floating_height = Math.round(fh);
                             else if (activeP.savedFloatingHeight) n.properties.floating_height = Math.round(parseFloat(activeP.savedFloatingHeight));
                         }
-                    } else if (n.size && Array.isArray(n.size) && n.size[0] > 0 && n.size[1] >= 140) {
+                    } else if (window.PyxisUICanvasKit.isVec2(n.size) && n.size[0] > 0 && n.size[1] >= 140) {
                         n.properties.is_pinned = false;
                         delete n.properties.pinned_width;
                         delete n.properties.floating_x;

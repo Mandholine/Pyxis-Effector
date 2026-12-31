@@ -210,9 +210,7 @@
                 ctx.fillStyle = "rgba(18, 22, 31, 0.92)";
                 ctx.strokeStyle = "rgba(139, 92, 246, 0.65)";
                 ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(cardX, cardY, cardW, cardH, 10);
-                else ctx.rect(cardX, cardY, cardW, cardH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 10);
                 ctx.fill();
                 ctx.stroke();
 
@@ -229,9 +227,7 @@
                     ctx.fillStyle = "#a7f3d0";
                     ctx.strokeStyle = "#a7f3d0";
                     ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardCenterX - pw / 2, cardCenterY - ph / 2, pw, ph, 2);
-                    else ctx.rect(cardCenterX - pw / 2, cardCenterY - ph / 2, pw, ph);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, cardCenterX - pw / 2, cardCenterY - ph / 2, pw, ph, 2);
                     ctx.fill();
                     ctx.stroke();
                     ctx.restore();
@@ -388,6 +384,7 @@
                 const resetZoomY = cardY + 6;
 
                 return {
+                    barMode: "segmented",
                     nodeW: base.nodeW,
                     nodeH: base.nodeH,
                     cardX, cardY, cardW, cardH,
@@ -731,9 +728,7 @@
                         const nextMode = target === "view_overlay" ? "Overlay" : (target === "view_image" ? "Image" : "Vector");
                         if (this.properties.view_mode !== nextMode) {
                             this.properties.view_mode = nextMode;
-                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("view_mode-select");
-                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(100);
+                            window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "view_mode-select", saveDelay: 100 });
                         }
                         return true;
                     }
@@ -892,9 +887,7 @@
                 if (viewMode === "Imagen") viewMode = "Image";
 
                 const drawRoundedRect = (x, y, w, h, r) => {
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
-                    else ctx.rect(x, y, w, h);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, x, y, w, h, r);
                 };
 
                 const tr = (key, fallbackEn, fallbackEs) => {
@@ -932,9 +925,7 @@
                 ctx.fillStyle = "rgba(18, 22, 31, 0.95)";
                 ctx.strokeStyle = cardStroke;
                 ctx.lineWidth = (isCardHover || (this._missingImgFlash && Date.now() - this._missingImgFlash < 800)) ? 2.0 : 1.6;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(cardX, cardY, cardW, cardH, 10);
-                else ctx.rect(cardX, cardY, cardW, cardH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 10);
                 ctx.fill();
                 ctx.stroke();
 
@@ -974,9 +965,7 @@
 
                 if (this._imgObj && (viewMode === "Overlay" || viewMode === "Image" || viewMode === "Superposición" || viewMode === "Imagen")) {
                     ctx.save();
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
-                    else ctx.rect(cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
                     ctx.clip();
 
                     ctx.translate(cardCenterX + cardPanX, cardCenterY + cardPanY);
@@ -1009,9 +998,7 @@
                         const effScale = fitScale * cardZoom;
 
                         ctx.save();
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
-                        else ctx.rect(cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
                         ctx.clip();
 
                         ctx.translate(cardCenterX + cardPanX, cardCenterY + cardPanY);
@@ -1036,9 +1023,7 @@
                             const effScale = scale * cardZoom;
 
                             ctx.save();
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
-                            else ctx.rect(cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
                             ctx.clip();
 
                             ctx.translate(cardCenterX + cardPanX, cardCenterY + cardPanY);
@@ -1059,9 +1044,7 @@
 
                 if (isTracing) {
                     ctx.save();
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
-                    else ctx.rect(cardX + 2, cardY + 2, cardW - 4, cardH - 4);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, cardX + 2, cardY + 2, cardW - 4, cardH - 4, 8);
                     ctx.fillStyle = "rgba(18, 22, 31, 0.65)";
                     ctx.fill();
 
@@ -1118,5 +1101,707 @@
                 node.size[1] = Math.max(node.size[1], initSz[1]);
             }
         }
+
+        /**
+         * Custom UI setup for Shape/Reveal node.
+         * Renders the header mode pill, contextual parameters per reveal engine,
+         * and the compact inline edge row (edge_style + amplitude size + organic seed).
+         * @param {LGraphNode} node
+         */
+        function setupRevealNode(node) {
+            const REVEAL_MODES = [
+                "wipe", "split_center", "blinds", "radial", "clock", "shaped_iris",
+                "ink_drops", "noise_dissolve", "halftone", "blocks", "voronoi",
+                "brush_path", "islands"
+            ];
+            const EDGE_STYLES = ["clean", "wave", "zigzag", "jagged", "brush", "burn", "pixel_steps"];
+            const ORGANIC_EDGES = { jagged: true, brush: true, burn: true, pixel_steps: true };
+            const EDGE_ENABLED_MODES = {
+                wipe: true, split_center: true, blinds: true,
+                radial: true, clock: true, shaped_iris: true,
+                ink_drops: true, noise_dissolve: true, halftone: true,
+                blocks: true, voronoi: true, brush_path: true, islands: true
+            };
+            const ANGLE_MODES = {
+                wipe: true, split_center: true, blinds: true,
+                clock: true, shaped_iris: true, noise_dissolve: true, halftone: true
+            };
+            const ORDER_BY_MODE = {
+                wipe: ["normal", "invert"],
+                split_center: ["5", "-5"],
+                radial: ["5", "-5"],
+                shaped_iris: ["5", "-5"],
+                clock: ["cw", "ccw", "mirror"],
+                blinds: ["normal", "invert", "5", "-5", "odd_even", "rand"],
+                brush_path: ["normal", "invert", "5", "-5", "odd_even", "rand"],
+                ink_drops: ["normal", "invert", "5", "-5", "odd_even", "rand"],
+                blocks: ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand"],
+                voronoi: ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand"],
+                islands: ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand"],
+                halftone: ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand"],
+                noise_dissolve: ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand"]
+            };
+            const ANCHOR_VALUES = ["center", "origin", "relative", "absolute"];
+            const OUT_MODE_VALUES = ["clip", "iclip", "shape"];
+            const ACTION_VALUES = ["draw", "erase"];
+            const PATH_MODE_VALUES = ["onepath", "subpaths"];
+            const MULTI_PIECE_MODES = {
+                blinds: true, ink_drops: true, noise_dissolve: true,
+                halftone: true, blocks: true, voronoi: true,
+                brush_path: true, islands: true
+            };
+            const DOT_SHAPE_VALUES = ["circle", "diamond", "square"];
+            const ISLAND_MODE_VALUES = ["step", "progressive"];
+
+            const DEFAULTS = {
+                mode: "wipe", shape: "", guide_path: "", iris_shape: "",
+                progress: "1.0", angle: "0", edge_style: "clean",
+                amplitude: "12", frequency: "0.08", subdivs: "0",
+                slats: "6", stagger: "0.35", drops: "8",
+                cols: "12", rows: "8", bias: "0.4", dot_shape: "circle",
+                cells: "24", brush_width: "24", order: "normal",
+                island_mode: "step", seed: "1", anchor: "center",
+                out_mode: "clip", action: "draw",
+                path_mode: "onepath", subpath_offset: "0"
+            };
+
+            if (!node.properties) node.properties = {};
+            Object.keys(DEFAULTS).forEach(k => {
+                if (node.properties[k] === undefined) node.properties[k] = DEFAULTS[k];
+            });
+
+            node.widgets_up = true;
+            node._revealHitBoxes = [];
+            node._revealHeaderPill = null;
+
+            function kit() {
+                return window.PyxisUICanvasKit || null;
+            }
+            function isVec2Safe(v) {
+                const k = kit();
+                if (k && typeof k.isVec2 === "function") return k.isVec2(v);
+                return Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2);
+            }
+            function measureText(txt, font) {
+                const k = kit();
+                if (k && typeof k.getExactTextWidth === "function") return k.getExactTextWidth(txt, font);
+                return String(txt || "").length * 7.0;
+            }
+            function trKey(key, fallback) {
+                if (window.PyxisI18n && typeof window.PyxisI18n.t === "function") {
+                    const v = window.PyxisI18n.t(key);
+                    if (v && v !== key) return v;
+                }
+                return fallback;
+            }
+            function getOrderList(mode) {
+                return ORDER_BY_MODE[mode] || ORDER_BY_MODE.wipe;
+            }
+            function ensureValidOrder(mode) {
+                const allowed = getOrderList(mode);
+                const cur = String(node.properties.order || "").trim().toLowerCase();
+                if (allowed.indexOf(cur) === -1) {
+                    node.properties.order = allowed[0];
+                }
+            }
+
+            function buildRowSpecs() {
+                const mode = String(node.properties.mode || "wipe").trim().toLowerCase();
+                const edge = String(node.properties.edge_style || "clean").trim().toLowerCase();
+                const islandMode = String(node.properties.island_mode || "step").trim().toLowerCase();
+                ensureValidOrder(mode);
+
+                const showEdgeRow = Boolean(EDGE_ENABLED_MODES[mode] && !(mode === "islands" && islandMode === "step"));
+                const edgeShowsInlineSeed = Boolean(showEdgeRow && ORGANIC_EDGES[edge]);
+                let hasFreqRow = false;
+                let hasSubdivsRow = false;
+                let hasSeedRow = edgeShowsInlineSeed;
+
+                const rows = [
+                    { kind: "text", name: "Shape / Text", property: "shape", placeholder: "Shape / Text" }
+                ];
+                if (mode === "brush_path") {
+                    rows.push({ kind: "text", name: "Guide Path", property: "guide_path", placeholder: "Guide Path" });
+                }
+                if (mode === "shaped_iris") {
+                    rows.push({ kind: "text", name: "Iris Shape", property: "iris_shape", placeholder: "Iris Shape" });
+                }
+                rows.push({ kind: "text", name: "Progress (t)", property: "progress", placeholder: "1.0" });
+
+                if (ANGLE_MODES[mode]) {
+                    rows.push({ kind: "text", name: "Angle", property: "angle", placeholder: "0" });
+                }
+
+                if (mode === "islands") {
+                    rows.push({ kind: "cycle", name: "Island Mode", property: "island_mode", values: ISLAND_MODE_VALUES, no_socket: true });
+                }
+
+                if (showEdgeRow) {
+                    rows.push({ kind: "edge_row", name: "Edge Style", property: "edge_style", no_socket: true });
+                    if (edge !== "clean") {
+                        rows.push({ kind: "text", name: "Frequency", property: "frequency", placeholder: "0.08" });
+                        hasFreqRow = true;
+                        rows.push({ kind: "text", name: "Subdivs", property: "subdivs", placeholder: "0" });
+                        hasSubdivsRow = true;
+                    } else if (mode === "radial" || mode === "clock") {
+                        rows.push({ kind: "text", name: "Subdivs", property: "subdivs", placeholder: "0" });
+                        hasSubdivsRow = true;
+                    }
+                }
+
+                if (mode === "blinds") {
+                    rows.push({ kind: "text", name: "Slats", property: "slats", placeholder: "6" });
+                    rows.push({ kind: "text", name: "Stagger", property: "stagger", placeholder: "0.35" });
+                }
+                if (mode === "ink_drops") {
+                    rows.push({ kind: "text", name: "Drops", property: "drops", placeholder: "8" });
+                    if (edge === "clean") {
+                        rows.push({ kind: "text", name: "Amplitude", property: "amplitude", placeholder: "12" });
+                    }
+                    if (!hasFreqRow) {
+                        rows.push({ kind: "text", name: "Frequency", property: "frequency", placeholder: "0.08" });
+                        hasFreqRow = true;
+                    }
+                    if (!hasSubdivsRow) {
+                        rows.push({ kind: "text", name: "Subdivs", property: "subdivs", placeholder: "0" });
+                        hasSubdivsRow = true;
+                    }
+                }
+                if (mode === "noise_dissolve" || mode === "halftone" || mode === "blocks") {
+                    rows.push({ kind: "text", name: "Cols", property: "cols", placeholder: "12" });
+                    rows.push({ kind: "text", name: "Rows", property: "rows", placeholder: "8" });
+                }
+                if (mode === "noise_dissolve") {
+                    if (!hasFreqRow) {
+                        rows.push({ kind: "text", name: "Frequency", property: "frequency", placeholder: "0.08" });
+                        hasFreqRow = true;
+                    }
+                    rows.push({ kind: "text", name: "Bias", property: "bias", placeholder: "0.4" });
+                }
+                if (mode === "halftone") {
+                    rows.push({ kind: "text", name: "Bias", property: "bias", placeholder: "0.4" });
+                    rows.push({ kind: "cycle", name: "Dot Shape", property: "dot_shape", values: DOT_SHAPE_VALUES, no_socket: true });
+                }
+                if (mode === "voronoi") {
+                    rows.push({ kind: "text", name: "Cells", property: "cells", placeholder: "24" });
+                }
+                if (mode === "brush_path") {
+                    rows.push({ kind: "text", name: "Brush Width", property: "brush_width", placeholder: "24" });
+                    if (!hasSubdivsRow) {
+                        rows.push({ kind: "text", name: "Subdivs", property: "subdivs", placeholder: "0" });
+                        hasSubdivsRow = true;
+                    }
+                }
+
+                const needsSeedRow = Boolean(
+                    !hasSeedRow && (
+                        mode === "ink_drops" || mode === "noise_dissolve"
+                        || mode === "blocks" || mode === "voronoi" || mode === "islands"
+                    )
+                );
+                if (needsSeedRow) {
+                    rows.push({ kind: "text", name: "Seed", property: "seed", placeholder: "1" });
+                    hasSeedRow = true;
+                }
+
+                const inlineOrderSeed = !hasSeedRow && String(node.properties.order || "").trim().toLowerCase() === "rand";
+
+                rows.push({ kind: "order_row", name: "Order", property: "order", values: getOrderList(mode), inlineSeed: inlineOrderSeed, no_socket: true });
+                rows.push({ kind: "cycle", name: "Anchor", property: "anchor", values: ANCHOR_VALUES, no_socket: true });
+                rows.push({ kind: "cycle", name: "Output Type", property: "out_mode", values: OUT_MODE_VALUES, no_socket: true });
+                if (MULTI_PIECE_MODES[mode]) {
+                    rows.push({ kind: "path_mode_row", name: "Path Mode", property: "path_mode", values: PATH_MODE_VALUES, no_socket: true });
+                }
+                rows.push({ kind: "cycle", name: "Action", property: "action", values: ACTION_VALUES, no_socket: true });
+
+                return rows;
+            }
+
+            function translateSlotLabel(slotName) {
+                if (window.PyxisI18n && typeof window.PyxisI18n.translateSlot === "function") {
+                    return window.PyxisI18n.translateSlot(slotName);
+                }
+                return slotName;
+            }
+
+            function formatCycleButtonLabel(propKey, rawVal) {
+                const val = String(rawVal || "").trim().toLowerCase();
+                if (propKey === "action") {
+                    return trKey("nodes.reveal.action." + val, val === "erase" ? "Erase" : "Draw");
+                }
+                if (propKey === "path_mode") {
+                    return trKey("nodes.reveal.path_mode." + val, val === "subpaths" ? "Subpaths" : "Onepath");
+                }
+                if (propKey === "out_mode") {
+                    if (val === "clip") return "\\clip";
+                    if (val === "iclip") return "\\iclip";
+                    return "Shape";
+                }
+                if (propKey === "anchor") {
+                    const map = { center: "Center", origin: "Origin", relative: "Relative", absolute: "Absolute" };
+                    return map[val] || val;
+                }
+                if (propKey === "order") {
+                    if (val === "normal") return trKey("nodes.modes.order_1d.normal", "Normal");
+                    if (val === "invert") return trKey("nodes.modes.order_1d.reverse", "Invert");
+                    if (val === "odd_even") return trKey("nodes.modes.order.odd_even", "Odd/Even");
+                    if (val === "rand") return trKey("nodes.modes.order.rand", "Rand");
+                    if (val === "cw") return trKey("nodes.modes.order_radial.cw", "CW");
+                    if (val === "ccw") return trKey("nodes.modes.order_radial.ccw", "CCW");
+                    if (val === "mirror") return (window.PyxisI18n && window.PyxisI18n.currentLang === "es") ? "Espejo" : "Mirror";
+                    return val;
+                }
+                if (propKey === "dot_shape") {
+                    const isEs = Boolean(window.PyxisI18n && window.PyxisI18n.currentLang === "es");
+                    if (val === "diamond") return isEs ? "Rombo" : "Diamond";
+                    if (val === "square") return isEs ? "Cuadrado" : "Square";
+                    return isEs ? "Círculo" : "Circle";
+                }
+                if (propKey === "island_mode") {
+                    const isEs = Boolean(window.PyxisI18n && window.PyxisI18n.currentLang === "es");
+                    if (val === "progressive") return isEs ? "Progresivo" : "Progressive";
+                    return isEs ? "Paso" : "Step";
+                }
+                return val;
+            }
+
+            function commitChange(reason) {
+                if (window.PyxisUndoManager && typeof window.PyxisUndoManager.recordState === "function") {
+                    window.PyxisUndoManager.recordState(reason || "Shape/Reveal update");
+                }
+                if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+            }
+
+            function syncOutputPositions() {
+                if (!Array.isArray(node.outputs) || !isVec2Safe(node.size)) return;
+                for (let idx = 0; idx < node.outputs.length; idx++) {
+                    if (node.outputs[idx]) {
+                        node.outputs[idx].pos = [node.size[0] - 10, 13 + idx * 20];
+                    }
+                }
+            }
+
+            function reconcileRevealInputs() {
+                const rows = buildRowSpecs();
+                node._revealRows = rows;
+
+                // Preserve existing input links mapped strictly by inp.property
+                const savedLinksByProp = {};
+                if (Array.isArray(node.inputs)) {
+                    node.inputs.forEach(inp => {
+                        if (inp && inp.property && inp.link != null) {
+                            savedLinksByProp[inp.property] = inp.link;
+                        }
+                    });
+                }
+
+                const socketRows = rows.filter(r => !r.no_socket);
+                node.inputs = [];
+                socketRows.forEach((row, idx) => {
+                    const rowIdx = rows.indexOf(row);
+                    const rowY = 11 + rowIdx * 23;
+                    const linkId = savedLinksByProp[row.property] != null ? savedLinksByProp[row.property] : null;
+                    node.inputs.push({
+                        name: row.name,
+                        type: "data",
+                        label: " ",
+                        property: row.property,
+                        link: linkId,
+                        pos: [10, rowY + 9]
+                    });
+                    if (linkId != null && node.graph && node.graph.links && node.graph.links[linkId]) {
+                        node.graph.links[linkId].target_slot = idx;
+                    }
+                });
+
+                // Ensure the 3 canonical outputs exist
+                const reqOuts = [
+                    { name: "Output", label: "Output" },
+                    { name: "Mask Shape", label: trKey("nodes.reveal.slot.mask_shape", "Mask Shape") },
+                    { name: "Edge Path", label: trKey("nodes.reveal.slot.edge_path", "Edge Path") }
+                ];
+                if (!Array.isArray(node.outputs)) node.outputs = [];
+                while (node.outputs.length < reqOuts.length) {
+                    node.addOutput(reqOuts[node.outputs.length].name, "data");
+                }
+                if (node.outputs.length > reqOuts.length) {
+                    node.outputs.length = reqOuts.length;
+                }
+                reqOuts.forEach((ro, idx) => {
+                    node.outputs[idx].name = ro.name;
+                    node.outputs[idx].type = "data";
+                    node.outputs[idx].label = ro.label;
+                });
+
+                node.widgets = [];
+                const sz = node.computeSize();
+                if (isVec2Safe(sz)) {
+                    node.size = [sz[0], sz[1]];
+                }
+                syncOutputPositions();
+                if (node.setDirtyCanvas && node.graph) node.setDirtyCanvas(true, true);
+            }
+
+            node.reconcileRevealInputs = reconcileRevealInputs;
+
+            node.computeSize = function() {
+                const rows = node._revealRows || buildRowSpecs();
+                const rightRes = (kit() && typeof kit().getNodeRightReserve === "function")
+                    ? kit().getNodeRightReserve(node)
+                    : 105;
+                let maxRowW = 110;
+                const edge = String(node.properties.edge_style || "clean").trim().toLowerCase();
+
+                rows.forEach(row => {
+                    if (row.kind === "edge_row") {
+                        const edgeLbl = trKey("nodes.reveal.edge." + edge, edge);
+                        let w = Math.max(58, measureText(edgeLbl, "bold 11px monospace") + 16);
+                        if (edge !== "clean") {
+                            const ampTxt = String(node.properties.amplitude !== undefined ? node.properties.amplitude : "");
+                            const ampPh = translateSlotLabel("Amplitude");
+                            const ampDisp = ampTxt.length > 0 ? ampTxt : ampPh;
+                            w += 5 + Math.max(36, Math.min(200, Math.ceil(measureText(ampDisp, "bold 11px Consolas, monospace") + 16)));
+                            if (ORGANIC_EDGES[edge]) {
+                                const seedTxt = String(node.properties.seed !== undefined ? node.properties.seed : "");
+                                const seedPh = translateSlotLabel("Seed");
+                                const seedDisp = seedTxt.length > 0 ? seedTxt : seedPh;
+                                w += 5 + Math.max(32, Math.min(160, Math.ceil(measureText(seedDisp, "bold 11px Consolas, monospace") + 16)));
+                            }
+                        }
+                        if (w > maxRowW) maxRowW = w;
+                    } else if (row.kind === "path_mode_row") {
+                        const val = String(node.properties.path_mode || "onepath").trim().toLowerCase();
+                        const disp = formatCycleButtonLabel("path_mode", val);
+                        let w = Math.max(68, measureText(disp, "bold 11px monospace") + 18);
+                        if (val === "subpaths") {
+                            const offTxt = String(node.properties.subpath_offset !== undefined ? node.properties.subpath_offset : "");
+                            const offPh = trKey("nodes.reveal.subpath_offset", "Offset");
+                            const offDisp = offTxt.length > 0 ? offTxt : offPh;
+                            w += 5 + Math.max(42, Math.min(120, Math.ceil(measureText(offDisp, "bold 11px Consolas, monospace") + 16)));
+                        }
+                        if (w > maxRowW) maxRowW = w;
+                    } else if (row.kind === "order_row") {
+                        const val = String(node.properties[row.property] || (row.values && row.values[0]) || "");
+                        const disp = formatCycleButtonLabel(row.property, val);
+                        let w = Math.max(68, measureText(disp, "bold 11px monospace") + 18);
+                        if (row.inlineSeed) {
+                            const seedTxt = String(node.properties.seed !== undefined ? node.properties.seed : "");
+                            const seedPh = translateSlotLabel("Seed");
+                            const seedDisp = seedTxt.length > 0 ? seedTxt : seedPh;
+                            w += 5 + Math.max(36, Math.min(160, Math.ceil(measureText(seedDisp, "bold 11px Consolas, monospace") + 16)));
+                        }
+                        if (w > maxRowW) maxRowW = w;
+                    } else if (row.kind === "cycle") {
+                        const val = String(node.properties[row.property] || (row.values && row.values[0]) || "");
+                        const disp = formatCycleButtonLabel(row.property, val);
+                        const w = Math.max(68, measureText(disp, "bold 11px monospace") + 18);
+                        if (w > maxRowW) maxRowW = w;
+                    } else {
+                        const val = String(node.properties[row.property] !== undefined ? node.properties[row.property] : "");
+                        const ph = translateSlotLabel(row.name);
+                        const disp = val.length > 0 ? val : ph;
+                        const w = Math.max(68, Math.min(260, measureText(disp, "bold 11px Consolas, monospace") + 18));
+                        if (w > maxRowW) maxRowW = w;
+                    }
+                });
+
+                const width = Math.max(220, Math.ceil(22 + maxRowW + rightRes));
+                const height = Math.max(90, 14 + rows.length * 23 + 22);
+                return [width, height];
+            };
+
+            function drawBox(ctx, x, y, w, h, r, fill, stroke, lineW) {
+                const k = kit();
+                ctx.save();
+                if (k && typeof k.traceRoundedRect === "function") {
+                    k.traceRoundedRect(ctx, x, y, w, h, r);
+                } else {
+                    ctx.beginPath();
+                    ctx.rect(x, y, w, h);
+                }
+                if (fill) {
+                    ctx.fillStyle = fill;
+                    ctx.fill();
+                }
+                if (stroke) {
+                    ctx.strokeStyle = stroke;
+                    ctx.lineWidth = lineW || 1.5;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            function drawInlineTextBox(ctx, propKey, x, y, w, h, placeholderText) {
+                if (node._editingRevealProp === propKey) return;
+                const rawVal = String(node.properties[propKey] !== undefined ? node.properties[propKey] : "");
+                const dispText = rawVal.length > 0 ? rawVal : placeholderText;
+                drawBox(ctx, x, y, w, h, 5, "#12161f", "#8b5cf6", 1.5);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(x + 2, y, Math.max(4, w - 4), h);
+                ctx.clip();
+                ctx.font = "bold 11px Consolas, monospace";
+                ctx.fillStyle = rawVal.length > 0 ? "#a7f3d0" : "#64748b";
+                ctx.textAlign = "left";
+                ctx.textBaseline = "alphabetic";
+                ctx.fillText(dispText, x + 7, y + 13);
+                ctx.restore();
+            }
+
+            node.onDrawForeground = function(ctx) {
+                if (this.flags && this.flags.collapsed) return;
+                const rows = this._revealRows || buildRowSpecs();
+                const nodeW = isVec2Safe(this.size) ? this.size[0] : 240;
+                const rightRes = (kit() && typeof kit().getNodeRightReserve === "function")
+                    ? kit().getNodeRightReserve(this)
+                    : 105;
+                const maxFieldW = Math.max(65, nodeW - 22 - rightRes);
+                this._revealHitBoxes = [];
+
+                // Draw header mode pill
+                const curMode = String(this.properties.mode || "wipe").trim().toLowerCase();
+                const modeLbl = trKey("nodes.reveal.mode." + curMode, curMode);
+                ctx.save();
+                ctx.font = "bold 10px monospace";
+                const pillW = Math.max(46, Math.ceil(measureText(modeLbl, "bold 10px monospace") + 16));
+                const pillX = nodeW - pillW - 10;
+                const pillY = -25;
+                const pillH = 20;
+                drawBox(ctx, pillX, pillY, pillW, pillH, 10, "rgba(18, 22, 31, 0.85)", "#8b5cf6", 1.2);
+                ctx.fillStyle = "#a7f3d0";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(modeLbl, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+                this._revealHeaderPill = { x: pillX, y: pillY, w: pillW, h: pillH };
+                ctx.restore();
+
+                const edge = String(this.properties.edge_style || "clean").trim().toLowerCase();
+
+                rows.forEach((row, idx) => {
+                    const y = 11 + idx * 23;
+                    const h = 18;
+
+                    if (row.kind === "edge_row") {
+                        const edgeLbl = trKey("nodes.reveal.edge." + edge, edge);
+                        const btnW = Math.max(58, Math.min(maxFieldW, Math.ceil(measureText(edgeLbl, "bold 11px monospace") + 16)));
+                        drawBox(ctx, 22, y, btnW, h, 5, "#12161f", "#8b5cf6", 1.5);
+                        ctx.save();
+                        ctx.font = "bold 11px monospace";
+                        ctx.fillStyle = "#a7f3d0";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(edgeLbl, 22 + btnW / 2, y + h / 2 + 0.5);
+                        ctx.restore();
+                        this._revealHitBoxes.push({ kind: "cycle", property: "edge_style", values: EDGE_STYLES, x: 22, y: y, w: btnW, h: h });
+
+                        let curX = 22 + btnW + 5;
+                        if (edge !== "clean") {
+                            const ampVal = String(this.properties.amplitude !== undefined ? this.properties.amplitude : "");
+                            const ampPh = translateSlotLabel("Amplitude");
+                            const ampDisp = ampVal.length > 0 ? ampVal : ampPh;
+                            const ampW = Math.max(36, Math.min(200, Math.ceil(measureText(ampDisp, "bold 11px Consolas, monospace") + 16)));
+                            drawInlineTextBox(ctx, "amplitude", curX, y, ampW, h, ampPh);
+                            this._revealHitBoxes.push({ kind: "inline", property: "amplitude", placeholder: ampPh, minW: 36, maxW: 200, x: curX, y: y, w: ampW, h: h });
+                            curX += ampW + 5;
+
+                            if (ORGANIC_EDGES[edge]) {
+                                const seedVal = String(this.properties.seed !== undefined ? this.properties.seed : "");
+                                const seedPh = translateSlotLabel("Seed");
+                                const seedDisp = seedVal.length > 0 ? seedVal : seedPh;
+                                const seedW = Math.max(32, Math.min(160, Math.ceil(measureText(seedDisp, "bold 11px Consolas, monospace") + 16)));
+                                drawInlineTextBox(ctx, "seed", curX, y, seedW, h, seedPh);
+                                this._revealHitBoxes.push({ kind: "inline", property: "seed", placeholder: seedPh, minW: 32, maxW: 160, x: curX, y: y, w: seedW, h: h });
+                            }
+                        }
+                        return;
+                    }
+
+                    if (row.kind === "order_row") {
+                        const val = String(this.properties[row.property] || (row.values && row.values[0]) || "");
+                        const disp = formatCycleButtonLabel(row.property, val);
+                        const btnW = Math.max(68, Math.min(maxFieldW, Math.ceil(measureText(disp, "bold 11px monospace") + 18)));
+                        drawBox(ctx, 22, y, btnW, h, 5, "#12161f", "#8b5cf6", 1.5);
+                        ctx.save();
+                        ctx.font = "bold 11px monospace";
+                        ctx.fillStyle = "#a7f3d0";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(disp, 22 + btnW / 2, y + h / 2 + 0.5);
+                        ctx.restore();
+                        this._revealHitBoxes.push({ kind: "cycle", property: row.property, values: row.values, x: 22, y: y, w: btnW, h: h });
+
+                        if (row.inlineSeed) {
+                            const curX = 22 + btnW + 5;
+                            const seedVal = String(this.properties.seed !== undefined ? this.properties.seed : "");
+                            const seedPh = translateSlotLabel("Seed");
+                            const seedDisp = seedVal.length > 0 ? seedVal : seedPh;
+                            const seedW = Math.max(36, Math.min(160, Math.ceil(measureText(seedDisp, "bold 11px Consolas, monospace") + 16)));
+                            drawInlineTextBox(ctx, "seed", curX, y, seedW, h, seedPh);
+                            this._revealHitBoxes.push({ kind: "inline", property: "seed", placeholder: seedPh, minW: 36, maxW: 160, x: curX, y: y, w: seedW, h: h });
+                        }
+                        return;
+                    }
+
+                    if (row.kind === "path_mode_row") {
+                        const val = String(this.properties.path_mode || "onepath").trim().toLowerCase();
+                        const disp = formatCycleButtonLabel("path_mode", val);
+                        const btnW = Math.max(68, Math.min(maxFieldW, Math.ceil(measureText(disp, "bold 11px monospace") + 18)));
+                        drawBox(ctx, 22, y, btnW, h, 5, "#12161f", "#8b5cf6", 1.5);
+                        ctx.save();
+                        ctx.font = "bold 11px monospace";
+                        ctx.fillStyle = "#a7f3d0";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(disp, 22 + btnW / 2, y + h / 2 + 0.5);
+                        ctx.restore();
+                        this._revealHitBoxes.push({ kind: "cycle", property: "path_mode", values: row.values, x: 22, y: y, w: btnW, h: h });
+
+                        if (val === "subpaths") {
+                            const curX = 22 + btnW + 5;
+                            const offVal = String(this.properties.subpath_offset !== undefined ? this.properties.subpath_offset : "");
+                            const offPh = trKey("nodes.reveal.subpath_offset", "Offset");
+                            const offDisp = offVal.length > 0 ? offVal : offPh;
+                            const offW = Math.max(42, Math.min(120, Math.ceil(measureText(offDisp, "bold 11px Consolas, monospace") + 16)));
+                            drawInlineTextBox(ctx, "subpath_offset", curX, y, offW, h, offPh);
+                            this._revealHitBoxes.push({ kind: "inline", property: "subpath_offset", placeholder: offPh, minW: 42, maxW: 120, x: curX, y: y, w: offW, h: h });
+                        }
+                        return;
+                    }
+
+                    if (row.kind === "cycle") {
+                        const val = String(this.properties[row.property] || (row.values && row.values[0]) || "");
+                        const disp = formatCycleButtonLabel(row.property, val);
+                        const btnW = Math.max(68, Math.min(maxFieldW, Math.ceil(measureText(disp, "bold 11px monospace") + 18)));
+                        drawBox(ctx, 22, y, btnW, h, 5, "#12161f", "#8b5cf6", 1.5);
+                        ctx.save();
+                        ctx.font = "bold 11px monospace";
+                        ctx.fillStyle = "#a7f3d0";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(disp, 22 + btnW / 2, y + h / 2 + 0.5);
+                        ctx.restore();
+                        this._revealHitBoxes.push({ kind: "cycle", property: row.property, values: row.values, x: 22, y: y, w: btnW, h: h });
+                        return;
+                    }
+
+                    // Standard single-line inline text box
+                    const rawVal = String(this.properties[row.property] !== undefined ? this.properties[row.property] : "");
+                    const phText = translateSlotLabel(row.name);
+                    const dispText = rawVal.length > 0 ? rawVal : phText;
+                    const boxW = Math.max(68, Math.min(maxFieldW, Math.ceil(measureText(dispText, "bold 11px Consolas, monospace") + 18)));
+                    drawInlineTextBox(ctx, row.property, 22, y, boxW, h, phText);
+                    this._revealHitBoxes.push({ kind: "inline", property: row.property, placeholder: phText, minW: 68, maxW: 260, x: 22, y: y, w: boxW, h: h });
+                });
+            };
+
+            node.onMouseDown = function(e, localPos) {
+                const pos = (kit() && typeof kit().getSafeLocalPos === "function")
+                    ? kit().getSafeLocalPos(this, localPos, e)
+                    : localPos;
+                if (!isVec2Safe(pos)) return false;
+                const mx = pos[0];
+                const my = pos[1];
+
+                // Check header mode pill click (opens animated Reveal Engine Gallery modal)
+                const pill = this._revealHeaderPill;
+                if (pill && mx >= pill.x && mx <= pill.x + pill.w && my >= pill.y && my <= pill.y + pill.h) {
+                    if (typeof window.openRevealModePicker === "function") {
+                        window.openRevealModePicker(this);
+                        return true;
+                    }
+                    const cur = String(this.properties.mode || "wipe").trim().toLowerCase();
+                    const nextIdx = (REVEAL_MODES.indexOf(cur) + 1) % REVEAL_MODES.length;
+                    this.properties.mode = REVEAL_MODES[nextIdx];
+                    reconcileRevealInputs();
+                    commitChange("Shape/Reveal mode");
+                    return true;
+                }
+
+                // Check body hit boxes
+                const boxes = this._revealHitBoxes || [];
+                for (let i = 0; i < boxes.length; i++) {
+                    const box = boxes[i];
+                    if (mx >= box.x && mx <= box.x + box.w && my >= box.y && my <= box.y + box.h) {
+                        if (box.kind === "cycle") {
+                            const vals = box.values || [];
+                            if (vals.length > 0) {
+                                const cur = String(this.properties[box.property] || vals[0]).trim().toLowerCase();
+                                const nextIdx = (vals.indexOf(cur) + 1) % vals.length;
+                                this.properties[box.property] = vals[nextIdx];
+                                reconcileRevealInputs();
+                                commitChange("Shape/Reveal " + box.property);
+                            }
+                            return true;
+                        }
+                        if (box.kind === "inline" && window.PyxisUIEditorKit && typeof window.PyxisUIEditorKit.openSingleLineOverlay === "function") {
+                            const selfNode = this;
+                            const prevVal = String(selfNode.properties[box.property] !== undefined ? selfNode.properties[box.property] : "");
+                            selfNode._editingRevealProp = box.property;
+                            if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, true);
+
+                            window.PyxisUIEditorKit.openSingleLineOverlay({
+                                node: selfNode,
+                                x: box.x,
+                                y: box.y,
+                                w: box.w,
+                                h: box.h,
+                                value: prevVal,
+                                placeholder: box.placeholder || "",
+                                mountGuardMs: 30,
+                                selectAll: true,
+                                boxShadow: "0 0 10px rgba(139, 92, 246, 0.6)",
+                                padding: function(sc) {
+                                    return "0px " + Math.max(0, 4.5 * sc) + "px 0px " + Math.max(0, 5.5 * sc) + "px";
+                                },
+                                lineHeight: function(sr) {
+                                    return (sr.height - 3 * sr.scale) + "px";
+                                },
+                                onInput: function(val, _el, helpers) {
+                                    const cleanVal = String(val || "").replace(/[\r\n]+/g, " ");
+                                    selfNode.properties[box.property] = cleanVal;
+                                    const sz = selfNode.computeSize();
+                                    if (isVec2Safe(sz)) {
+                                        selfNode.size = [sz[0], sz[1]];
+                                        syncOutputPositions();
+                                    }
+                                    const disp = cleanVal.length > 0 ? cleanVal : (box.placeholder || "");
+                                    const minW = box.minW || 68;
+                                    const maxW = box.maxW || 260;
+                                    const nextW = Math.max(minW, Math.min(maxW, Math.ceil(measureText(disp, "bold 11px Consolas, monospace") + 16)));
+                                    if (helpers && typeof helpers.applyBox === "function") {
+                                        helpers.applyBox(box.x, box.y, nextW, box.h);
+                                    }
+                                    if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, true);
+                                },
+                                onCommit: function(newVal) {
+                                    selfNode._editingRevealProp = null;
+                                    selfNode.properties[box.property] = String(newVal || "").replace(/[\r\n]+/g, " ");
+                                    reconcileRevealInputs();
+                                    commitChange("Shape/Reveal " + box.property);
+                                },
+                                onCancel: function() {
+                                    selfNode._editingRevealProp = null;
+                                    selfNode.properties[box.property] = prevVal;
+                                    reconcileRevealInputs();
+                                    if (selfNode.setDirtyCanvas) selfNode.setDirtyCanvas(true, true);
+                                }
+                            });
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+
+            const origConfigure = node.onConfigure;
+            node.onConfigure = function(info) {
+                if (typeof origConfigure === "function") origConfigure.apply(this, arguments);
+                reconcileRevealInputs();
+            };
+
+            reconcileRevealInputs();
+        }
+        window.setupRevealNode = setupRevealNode;
 
 

@@ -38,6 +38,8 @@ _SLICE_GRID_CACHE = OrderedDict()
 _PARSE_ASSDRAW_CACHE = OrderedDict()
 _MAX_VORONOI_CELL_CACHE = 4096
 _VORONOI_CELL_CACHE = OrderedDict()
+_MAX_STROKE_CONTOUR_CACHE = 2048
+_STROKE_CONTOUR_CACHE = OrderedDict()
 
 
 def _clip_convex_poly_halfplane(poly, mx, my, nx, ny):
@@ -149,6 +151,7 @@ class ClipperEngine:
         _SLICE_GRID_CACHE.clear()
         _VORONOI_CELL_CACHE.clear()
         _PARSE_ASSDRAW_CACHE.clear()
+        _STROKE_CONTOUR_CACHE.clear()
 
     @staticmethod
     def sample_cubic_bezier(p0, p1, p2, p3, steps=10):
@@ -420,6 +423,421 @@ class ClipperEngine:
             return ClipperEngine.solution_to_shape(solution, scale=scale)
         except Exception:
             return ""
+
+    @staticmethod
+    def partition_shape_by_seeds(shape_str: str, seeds: list, scale: float = 10000.0) -> list:
+        """Partition an ASSDraw shape into N Voronoi regions driven by arbitrary 2D seed points.
+
+        Each seed receives the exact intersection between the subject shape and its
+        convex Voronoi cell computed via Sutherland-Hodgman half-plane clipping in memory.
+        The subject shape is parsed and scaled once, avoiding repeated tokenisation across seeds.
+
+        Args:
+            shape_str: ASSDraw string defining the subject geometry to partition.
+            seeds: Sequence of (x, y) float tuples representing seed centroids in the
+                same coordinate space as `shape_str`.
+            scale: Integer coordinate scaling multiplier for Clipper2 (default: 10000.0).
+
+        Returns:
+            list[str]: List of ASSDraw strings of length `len(seeds)`. Entries whose
+            Voronoi cell does not intersect the subject shape are returned as empty strings.
+        """
+        n_seeds = len(seeds) if seeds else 0
+        if n_seeds == 0:
+            return []
+        if not shape_str or not isinstance(shape_str, str) or pyclipper is None:
+            return [""] * n_seeds
+        if n_seeds == 1:
+            return [shape_str]
+
+        subj_contours = ClipperEngine.parse_assdraw(shape_str)
+        if not subj_contours:
+            return [""] * n_seeds
+        subj_paths = ClipperEngine.clean_subject_paths(subj_contours, scale=scale)
+        if not subj_paths:
+            return [""] * n_seeds
+
+        min_x, min_y, max_x, max_y = ClipperEngine.get_bbox(subj_contours)[:4]
+        # Ensure the bounding box encloses both subject geometry and all seed points.
+        adj_seeds = []
+        for idx, pt in enumerate(seeds):
+            sx, sy = float(pt[0]), float(pt[1])
+            for prev_x, prev_y in adj_seeds:
+                if abs(sx - prev_x) < 1e-3 and abs(sy - prev_y) < 1e-3:
+                    angle = (idx + 1) * 2.399963229728653  # Golden angle deterministic nudge
+                    sx += math.cos(angle) * 1e-2
+                    sy += math.sin(angle) * 1e-2
+            adj_seeds.append((sx, sy))
+            if sx < min_x:
+                min_x = sx
+            if sx > max_x:
+                max_x = sx
+            if sy < min_y:
+                min_y = sy
+            if sy > max_y:
+                max_y = sy
+
+        w = max(1.0, max_x - min_x)
+        h = max(1.0, max_y - min_y)
+        pad = max(w, h) * 0.75 + 20.0
+        base_poly = [
+            (min_x - pad, min_y - pad),
+            (max_x + pad, min_y - pad),
+            (max_x + pad, max_y + pad),
+            (min_x - pad, max_y + pad),
+        ]
+
+        partitions = []
+        for i in range(n_seeds):
+            sxi, syi = adj_seeds[i]
+            cell = base_poly
+            for j in range(n_seeds):
+                if i == j:
+                    continue
+                sxj, syj = adj_seeds[j]
+                mx = (sxi + sxj) * 0.5
+                my = (syi + syj) * 0.5
+                nx = sxi - sxj
+                ny = syi - syj
+                cell = _clip_convex_poly_halfplane(cell, mx, my, nx, ny)
+                if len(cell) < 3:
+                    break
+            if len(cell) < 3:
+                partitions.append("")
+                continue
+
+            clip_path = [[int(round(px * scale)), int(round(py * scale))] for px, py in cell]
+            if abs(pyclipper.Area(clip_path)) <= 1.0:
+                partitions.append("")
+                continue
+
+            try:
+                pc = pyclipper.Pyclipper()
+                for sp in subj_paths:
+                    pc.AddPath(sp, pyclipper.PT_SUBJECT, True)
+                pc.AddPath(clip_path, pyclipper.PT_CLIP, True)
+                solution = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, pyclipper.PFT_EVENODD)
+                partitions.append(
+                    ClipperEngine.solution_to_shape(solution, scale=scale, close_contour=True) if solution else ""
+                )
+            except Exception:
+                partitions.append("")
+
+        return partitions
+
+    @staticmethod
+    def partition_shape_path_segments(shape_str: str, num_segments: int = 6, gap_px: float = 0.0, scale: float = 10000.0) -> list:
+        """Partition an ASSDraw shape into N stroke-following segments using geodesic Voronoi.
+
+        Distributes N seed points along the interior of the ink via multi-component
+        farthest-point geodesic sampling (so paths never jump across gaps or holes),
+        then assigns each interior cell to its nearest geodesic seed. Region masks are
+        dilated across exterior boundaries, simplified with CleanPolygons + smoothing
+        for clean internal cuts, and intersected against the exact original vector paths.
+
+        Args:
+            shape_str: ASSDraw string defining the subject geometry to slice.
+            num_segments: Target number of segments along the strokes (>= 1).
+            gap_px: Optional gutter width in pixels subtracted between neighbouring cuts.
+            scale: Integer coordinate scaling multiplier for Clipper2 (default: 10000.0).
+
+        Returns:
+            list[str]: List of ASSDraw strings (up to `num_segments` non-empty segments)
+            with explicitly closed contours (`close_contour=True`).
+        """
+        import heapq
+
+        n_seg = max(1, int(num_segments or 1))
+        if not shape_str or not isinstance(shape_str, str) or pyclipper is None:
+            return []
+        if n_seg == 1:
+            return [shape_str]
+
+        subj_contours = ClipperEngine.parse_assdraw(shape_str)
+        if not subj_contours:
+            return []
+        subj_paths = ClipperEngine.clean_subject_paths(subj_contours, scale=scale)
+        if not subj_paths:
+            return []
+
+        min_x, min_y, max_x, max_y = ClipperEngine.get_bbox(subj_contours)[:4]
+        w = max(1.0, max_x - min_x)
+        h = max(1.0, max_y - min_y)
+
+        # Build a compact even-odd raster mask (longest side ~84 px) for fast geodesic distance.
+        max_dim = 84
+        if w >= h:
+            gw = max(16, max_dim)
+            gh = max(12, int(round(max_dim * h / w)))
+        else:
+            gh = max(16, max_dim)
+            gw = max(12, int(round(max_dim * w / h)))
+
+        pad_cells = 2
+        grid_w = gw + pad_cells * 2
+        grid_h = gh + pad_cells * 2
+        cell_x = w / float(gw)
+        cell_y = h / float(gh)
+        cell_diag = math.hypot(cell_x, cell_y)
+
+        # Vectorised even-odd scanline fill using PIL XOR layer per contour.
+        mask = np.zeros((grid_h, grid_w), dtype=bool)
+        try:
+            from PIL import Image, ImageDraw
+            for cnt in subj_contours:
+                if len(cnt) < 3:
+                    continue
+                img = Image.new("1", (grid_w, grid_h), 0)
+                draw = ImageDraw.Draw(img)
+                poly_px = [
+                    (
+                        (float(px) - min_x) / cell_x + pad_cells,
+                        (float(py) - min_y) / cell_y + pad_cells,
+                    )
+                    for px, py in cnt
+                ]
+                draw.polygon(poly_px, fill=1)
+                mask ^= (np.asarray(img, dtype=np.uint8) > 0)
+        except Exception:
+            # Fallback to bounding-box fill if PIL is unavailable.
+            mask[pad_cells:grid_h - pad_cells, pad_cells:grid_w - pad_cells] = True
+
+        ys, xs = np.nonzero(mask)
+        if len(xs) == 0:
+            return ClipperEngine.partition_shape_by_seeds(
+                shape_str,
+                [(min_x + w * (k + 0.5) / n_seg, min_y + h * 0.5) for k in range(n_seg)],
+                scale=scale,
+            )
+
+        # Identify connected components inside the ink mask (BFS 8-connected).
+        comp_id = np.full((grid_h, grid_w), -1, dtype=np.int32)
+        components = []
+        neighbors = [
+            (-1, 0, cell_x), (1, 0, cell_x), (0, -1, cell_y), (0, 1, cell_y),
+            (-1, -1, cell_diag), (1, -1, cell_diag), (-1, 1, cell_diag), (1, 1, cell_diag),
+        ]
+        for y0, x0 in zip(ys.tolist(), xs.tolist()):
+            if comp_id[y0, x0] != -1:
+                continue
+            cid = len(components)
+            queue = [(y0, x0)]
+            comp_id[y0, x0] = cid
+            comp_pts = [(y0, x0)]
+            q_idx = 0
+            while q_idx < len(queue):
+                cy, cx = queue[q_idx]
+                q_idx += 1
+                for dx, dy, _ in neighbors:
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < grid_w and 0 <= ny < grid_h and mask[ny, nx] and comp_id[ny, nx] == -1:
+                        comp_id[ny, nx] = cid
+                        queue.append((ny, nx))
+                        comp_pts.append((ny, nx))
+            components.append(comp_pts)
+
+        # Sort components left-to-right for natural typographic ordering.
+        components.sort(key=lambda pts: (sum(p[1] for p in pts) / len(pts)))
+
+        # Allocate target seed counts per component proportionally to area.
+        n_comps = len(components)
+        total_px = sum(len(c) for c in components)
+        if n_comps >= n_seg:
+            # Merge smallest components into the nearest larger seed count up to n_seg.
+            comp_alloc = [1 if idx < n_seg else 0 for idx in range(n_comps)]
+        else:
+            comp_alloc = [1] * n_comps
+            rem = n_seg - n_comps
+            if rem > 0:
+                raw_shares = [(len(c) / float(total_px)) * rem for c in components]
+                floors = [int(math.floor(s)) for s in raw_shares]
+                for idx in range(n_comps):
+                    comp_alloc[idx] += floors[idx]
+                leftover = rem - sum(floors)
+                frac_order = sorted(
+                    range(n_comps),
+                    key=lambda idx: raw_shares[idx] - floors[idx],
+                    reverse=True,
+                )
+                for k in range(leftover):
+                    comp_alloc[frac_order[k]] += 1
+
+        def _dijkstra_from_seeds(seed_list, allowed_comp=None):
+            dist = np.full((grid_h, grid_w), np.inf, dtype=np.float64)
+            lbl = np.full((grid_h, grid_w), -1, dtype=np.int32)
+            heap = []
+            for s_idx, (sy, sx) in enumerate(seed_list):
+                dist[sy, sx] = 0.0
+                lbl[sy, sx] = s_idx
+                heapq.heappush(heap, (0.0, sy, sx, s_idx))
+            while heap:
+                d, cy, cx, s_idx = heapq.heappop(heap)
+                if d > dist[cy, cx]:
+                    continue
+                for dx, dy, step_cost in neighbors:
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < grid_w and 0 <= ny < grid_h and mask[ny, nx]:
+                        if allowed_comp is not None and comp_id[ny, nx] != allowed_comp:
+                            continue
+                        nd = d + step_cost
+                        if nd < dist[ny, nx]:
+                            dist[ny, nx] = nd
+                            lbl[ny, nx] = s_idx
+                            heapq.heappush(heap, (nd, ny, nx, s_idx))
+            return dist, lbl
+
+        # Select seeds via geodesic farthest-point sampling within each component.
+        all_labels = np.full((grid_h, grid_w), -1, dtype=np.int32)
+        next_label_base = 0
+        for c_idx, comp_pts in enumerate(components):
+            k_seeds = comp_alloc[c_idx]
+            if k_seeds <= 0:
+                continue
+            cid_val = comp_id[comp_pts[0][0], comp_pts[0][1]]
+            # Anchor the first seed at the top-leftmost interior pixel of the component.
+            first_pt = min(comp_pts, key=lambda p: p[1] * 1.2 + p[0])
+            comp_seeds = [first_pt]
+            if k_seeds > 1:
+                dist_map, _ = _dijkstra_from_seeds(comp_seeds, allowed_comp=cid_val)
+                for _ in range(k_seeds - 1):
+                    # Pick the interior pixel with maximum geodesic distance to existing seeds.
+                    farthest_pt = max(comp_pts, key=lambda p: dist_map[p[0], p[1]])
+                    if not np.isfinite(dist_map[farthest_pt[0], farthest_pt[1]]) or dist_map[farthest_pt[0], farthest_pt[1]] <= 0.0:
+                        break
+                    comp_seeds.append(farthest_pt)
+                    # Incrementally relax distances from the newly added seed.
+                    heap = [(0.0, farthest_pt[0], farthest_pt[1])]
+                    dist_map[farthest_pt[0], farthest_pt[1]] = 0.0
+                    while heap:
+                        d, cy, cx = heapq.heappop(heap)
+                        if d > dist_map[cy, cx]:
+                            continue
+                        for dx, dy, step_cost in neighbors:
+                            nx, ny = cx + dx, cy + dy
+                            if 0 <= nx < grid_w and 0 <= ny < grid_h and comp_id[ny, nx] == cid_val:
+                                nd = d + step_cost
+                                if nd < dist_map[ny, nx]:
+                                    dist_map[ny, nx] = nd
+                                    heapq.heappush(heap, (nd, ny, nx))
+
+            _, comp_lbl = _dijkstra_from_seeds(comp_seeds, allowed_comp=cid_val)
+            for py, px in comp_pts:
+                if comp_lbl[py, px] >= 0:
+                    all_labels[py, px] = next_label_base + int(comp_lbl[py, px])
+            next_label_base += len(comp_seeds)
+
+        total_labels = next_label_base
+        if total_labels == 0:
+            return [shape_str]
+
+        # Propagate nearest label outward across non-ink cells so masks overshoot exterior edges cleanly.
+        ext_dist = np.where(all_labels >= 0, 0.0, np.inf)
+        ext_lbl = all_labels.copy()
+        heap = []
+        ly, lx = np.nonzero(all_labels >= 0)
+        for py, px in zip(ly.tolist(), lx.tolist()):
+            heapq.heappush(heap, (0.0, py, px, int(all_labels[py, px])))
+        max_dilate = max(cell_x, cell_y) * 2.6
+        while heap:
+            d, cy, cx, lbl_val = heapq.heappop(heap)
+            if d > ext_dist[cy, cx] or d > max_dilate:
+                continue
+            for dx, dy, step_cost in neighbors:
+                nx, ny = cx + dx, cy + dy
+                if 0 <= nx < grid_w and 0 <= ny < grid_h:
+                    nd = d + step_cost
+                    if nd < ext_dist[ny, nx] and nd <= max_dilate:
+                        ext_dist[ny, nx] = nd
+                        ext_lbl[ny, nx] = lbl_val
+                        heapq.heappush(heap, (nd, ny, nx, lbl_val))
+
+        def _smooth_closed_poly(poly, passes=1):
+            """Apply light Chaikin corner-cutting to soften staircase seams inside the ink."""
+            pts = list(poly)
+            for _ in range(passes):
+                if len(pts) < 4:
+                    break
+                nxt = []
+                m = len(pts)
+                for idx in range(m):
+                    p0 = pts[idx]
+                    p1 = pts[(idx + 1) % m]
+                    nxt.append((
+                        int(round(0.75 * p0[0] + 0.25 * p1[0])),
+                        int(round(0.75 * p0[1] + 0.25 * p1[1])),
+                    ))
+                    nxt.append((
+                        int(round(0.25 * p0[0] + 0.75 * p1[0])),
+                        int(round(0.25 * p0[1] + 0.75 * p1[1])),
+                    ))
+                pts = nxt
+            return pts
+
+        clean_tol_scaled = int(round(max(cell_x, cell_y) * 0.65 * scale))
+        gap_val = max(0.0, float(gap_px or 0.0))
+
+        partitions = []
+        for lbl_val in range(total_labels):
+            reg_mask = (ext_lbl == lbl_val)
+            # Build horizontal run rectangles and union them in Clipper2.
+            run_paths = []
+            for r in range(grid_h):
+                row = reg_mask[r]
+                if not np.any(row):
+                    continue
+                c = 0
+                y0_s = int(round((min_y + (r - pad_cells) * cell_y) * scale))
+                y1_s = int(round((min_y + (r + 1 - pad_cells) * cell_y) * scale))
+                while c < grid_w:
+                    if row[c]:
+                        c_end = c + 1
+                        while c_end < grid_w and row[c_end]:
+                            c_end += 1
+                        x0_s = int(round((min_x + (c - pad_cells) * cell_x) * scale))
+                        x1_s = int(round((min_x + (c_end - pad_cells) * cell_x) * scale))
+                        run_paths.append([[x0_s, y0_s], [x1_s, y0_s], [x1_s, y1_s], [x0_s, y1_s]])
+                        c = c_end
+                    else:
+                        c += 1
+            if not run_paths:
+                continue
+
+            try:
+                pc_u = pyclipper.Pyclipper()
+                for rp in run_paths:
+                    pc_u.AddPath(rp, pyclipper.PT_SUBJECT, True)
+                reg_polys = pc_u.Execute(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+                if not reg_polys:
+                    continue
+                if clean_tol_scaled > 0:
+                    reg_polys = pyclipper.CleanPolygons(reg_polys, distance=clean_tol_scaled) or reg_polys
+                reg_polys = [_smooth_closed_poly(rp, passes=1) for rp in reg_polys if len(rp) >= 3]
+                if not reg_polys:
+                    continue
+
+                if gap_val > 0.0:
+                    pco = pyclipper.PyclipperOffset()
+                    for rp in reg_polys:
+                        pco.AddPath(rp, pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
+                    shrunk = pco.Execute(-gap_val * 0.5 * scale)
+                    if shrunk:
+                        reg_polys = shrunk
+
+                pc_i = pyclipper.Pyclipper()
+                for sp in subj_paths:
+                    pc_i.AddPath(sp, pyclipper.PT_SUBJECT, True)
+                for cp in reg_polys:
+                    if len(cp) >= 3:
+                        pc_i.AddPath(cp, pyclipper.PT_CLIP, True)
+                sol = pc_i.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, pyclipper.PFT_EVENODD)
+                if sol:
+                    code = ClipperEngine.solution_to_shape(sol, scale=scale, close_contour=True)
+                    if code:
+                        partitions.append(code)
+            except Exception:
+                continue
+
+        return partitions
 
     @staticmethod
     def boolean_difference(subject_shape: str, clip_shape: str, scale: float = 10000.0) -> str:
@@ -1112,7 +1530,9 @@ class ClipperEngine:
             - Distinguishes open vs. closed contours by testing coincidence of the first
               and last vertices within a 0.0001 px tolerance.
             - Utilises `ET_OPENROUND`, `ET_OPENSQUARE`, or `ET_OPENBUTT` for open paths,
-              and `PyclipperOffset` + `boolean_difference` for closed contours.
+              and single-pass `ET_CLOSEDLINE` for closed contours.
+            - Caches individual contour stroke outputs in `_STROKE_CONTOUR_CACHE` so
+              completed contours in progressive FBF animations are stroked only once.
             - Consumed by the `Shape/Stroke` node and kinetic line animations.
         """
         if not shape_str or not str(shape_str).strip() or pyclipper is None:
@@ -1143,45 +1563,72 @@ class ClipperEngine:
         else:
             et_open = pyclipper.ET_OPENROUND
 
+        miter_f = float(miter_limit)
+        w_key = round(w, 4)
+        miter_key = round(miter_f, 4)
+        half_w_scaled = (w / 2.0) * scale
+        arc_tol_scaled = 0.25 * scale
+        clean_dist_scaled = 0.1 * scale
+        inv_scale = 1.0 / scale
+
         results = []
         for c in contours:
             if len(c) < 2:
                 continue
-            is_closed = len(c) >= 3 and (abs(float(c[0][0]) - float(c[-1][0])) < 1e-4 and abs(float(c[0][1]) - float(c[-1][1])) < 1e-4)
+            is_closed = (
+                len(c) >= 3
+                and abs(float(c[0][0]) - float(c[-1][0])) < 1e-4
+                and abs(float(c[0][1]) - float(c[-1][1])) < 1e-4
+            )
+            pts_src = c[:-1] if is_closed else c
+            if is_closed and len(pts_src) < 3:
+                continue
 
-            if is_closed:
-                c_str = ClipperEngine.contours_to_assdraw([c])
-                outer = ClipperEngine.offset_shape(c_str, delta=w / 2.0, join_type=jt, scale=scale)
-                inner = ClipperEngine.offset_shape(c_str, delta=-w / 2.0, join_type=jt, scale=scale)
-                diff = ClipperEngine.boolean_difference(outer, inner, scale=scale)
-                if diff and diff.strip():
-                    results.append(diff)
-                elif outer and outer.strip():
-                    results.append(outer)
-            else:
-                try:
-                    pco = pyclipper.PyclipperOffset(miter_limit=float(miter_limit), arc_tolerance=0.25 * scale)
-                    path = [[int(round(float(pt[0]) * scale)), int(round(float(pt[1]) * scale))] for pt in c]
-                    pco.AddPath(path, jt, et_open)
-                    solution = pco.Execute((w / 2.0) * scale)
-                    if not solution:
-                        continue
+            path_tuple = tuple(
+                (int(round(float(pt[0]) * scale)), int(round(float(pt[1]) * scale)))
+                for pt in pts_src
+            )
+            et = pyclipper.ET_CLOSEDLINE if is_closed else et_open
+            cache_key = (path_tuple, is_closed, w_key, jt, et, miter_key, scale)
+
+            cached_str = _STROKE_CONTOUR_CACHE.get(cache_key)
+            if cached_str is not None:
+                _STROKE_CONTOUR_CACHE.move_to_end(cache_key)
+                if cached_str:
+                    results.append(cached_str)
+                continue
+
+            try:
+                pco = pyclipper.PyclipperOffset(miter_limit=miter_f, arc_tolerance=arc_tol_scaled)
+                pco.AddPath(path_tuple, jt, et)
+                solution = pco.Execute(half_w_scaled)
+                if not solution:
+                    stroked_str = ""
+                else:
                     try:
-                        clean_sol = pyclipper.CleanPolygons(solution, distance=0.1 * scale)
+                        clean_sol = pyclipper.CleanPolygons(solution, distance=clean_dist_scaled)
                         if clean_sol:
                             solution = clean_sol
                     except Exception:
                         pass
                     code_parts = []
-                    for path in solution:
-                        if len(path) >= 3:
-                            pts = [[round(x / scale, 2), round(y / scale, 2)] for x, y in path]
-                            path_str = f"m {pts[0][0]} {pts[0][1]} " + " ".join([f"l {p[0]} {p[1]}" for p in pts[1:]])
-                            code_parts.append(path_str)
-                    if code_parts:
-                        results.append(" ".join(code_parts))
-                except Exception:
-                    continue
+                    for poly in solution:
+                        if len(poly) >= 3:
+                            p0 = poly[0]
+                            seg_str = " ".join(
+                                f"l {round(x * inv_scale, 2)} {round(y * inv_scale, 2)}"
+                                for x, y in poly[1:]
+                            )
+                            code_parts.append(f"m {round(p0[0] * inv_scale, 2)} {round(p0[1] * inv_scale, 2)} {seg_str}")
+                    stroked_str = " ".join(code_parts)
+            except Exception:
+                continue
+
+            if len(_STROKE_CONTOUR_CACHE) >= _MAX_STROKE_CONTOUR_CACHE:
+                _STROKE_CONTOUR_CACHE.popitem(last=False)
+            _STROKE_CONTOUR_CACHE[cache_key] = stroked_str
+            if stroked_str:
+                results.append(stroked_str)
 
         return " ".join(results)
 

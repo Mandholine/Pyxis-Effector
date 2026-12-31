@@ -907,6 +907,25 @@ class MediaPipelineService:
                 info_dict["par"] = meta.get("par", 1.0)
                 info_dict["is_audio_decoupled"] = False
 
+                source_meta = parsed.to_source_metadata(
+                    source_kind="aegisub",
+                    real_video_file=real_video or "",
+                    real_audio_file=real_audio or "",
+                    media_meta=meta,
+                )
+                info_dict["source_metadata"] = source_meta
+                info_dict["res_x"] = source_meta.res_x
+                info_dict["res_y"] = source_meta.res_y
+                info_dict["storage_x"] = source_meta.storage_x
+                info_dict["storage_y"] = source_meta.storage_y
+                info_dict["par"] = source_meta.par
+                info_dict["aspect_ratio"] = source_meta.aspect_ratio
+                info_dict["fps"] = source_meta.fps
+                info_dict["frame_dur"] = source_meta.frame_dur_ms
+                info_dict["video_x_correct_factor"] = source_meta.video_x_correct_factor
+                info_dict["scaled_border_and_shadow"] = source_meta.scaled_border_and_shadow
+                info_dict["ycbcr_matrix"] = source_meta.ycbcr_matrix
+
                 self._cached_aegisub_info = info_dict
                 self._aegisub_target_output_id = str(target_output_id)
                 self._aegisub_scope_sig = scope_sig
@@ -1600,10 +1619,14 @@ class MediaPipelineService:
                     "cancelled": bool(self._is_cancelled()),
                 }
             audio_url = self.resolve_preview_audio_url_from_info(info)
+            font_collisions: List[Dict[str, Any]] = []
             if self._font_preview_service is not None:
                 fonts_map, fonts_hash = self._font_preview_service.resolve_preview_fonts_from_info(
                     info, source=effective_source
                 )
+                font_collisions = self._font_preview_service.get_font_collisions()
+                if isinstance(info, dict):
+                    info["font_collisions"] = font_collisions
             else:
                 fonts_map, fonts_hash = {}, None
             if last_fonts_hash and fonts_hash and last_fonts_hash == fonts_hash:
@@ -1619,6 +1642,7 @@ class MediaPipelineService:
                 "audio_url": audio_url,
                 "fonts_map": fonts_map,
                 "fonts_hash": fonts_hash,
+                "font_collisions": font_collisions,
                 "base_ass": base_ass,
                 "cancelled": bool(self._is_cancelled()),
             }

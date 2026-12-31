@@ -179,13 +179,9 @@ def resolve_audio_data(audio_path: Optional[str] = None, context: Optional[dict]
     src = str(audio_path or "").strip()
     ctx = context if isinstance(context, dict) else {}
     if not src:
-        src = str(
-            ctx.get("default_audio_source", "") or
-            ctx.get("real_audio_file", "") or
-            ctx.get("real_video_file", "") or
-            ctx.get("audio_file", "") or
-            ctx.get("video_file", "")
-        ).strip()
+        from domain.source_metadata import get_default_audio_source
+
+        src = get_default_audio_source(ctx)
 
     if not src:
         return None
@@ -613,7 +609,9 @@ def audio_waveform_master(
     fx_st = float(ctx.get("frame_start_time", ctx.get("fx_start_time", ctx.get("effect_st", ctx.get("start_time", getattr(unit, "start_time", getattr(line, "start_time", 0.0)))))))
     fx_et = float(ctx.get("frame_end_time", ctx.get("fx_end_time", ctx.get("effect_et", ctx.get("end_time", getattr(unit, "end_time", getattr(line, "end_time", 0.0)))))))
     if fx_et <= fx_st:
-        frame_dur = float(ctx.get("frame_dur", ctx.get("fd", 41.708)))
+        from domain.source_metadata import get_active_step_dur_ms
+
+        frame_dur = get_active_step_dur_ms(ctx)
         fx_et = fx_st + max(10.0, frame_dur)
 
     st_str = str(start_time if start_time is not None else "").strip()

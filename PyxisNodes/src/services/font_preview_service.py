@@ -1,9 +1,15 @@
-"""Host font discovery and preview font asset mapping service."""
+"""Host font discovery and content-addressed preview font asset mapping service."""
 
+import hashlib
 import os
 import sys
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from infrastructure.font_identity import (
+    FontIdentity,
+    extract_font_identity,
+    extract_font_identity_from_bytes,
+)
 from infrastructure.paths import get_user_data_dir
 
 try:
@@ -13,7 +19,11 @@ except ImportError:
 
 
 class FontPreviewService:
-    """Resolves host font files (Win32 GDI, Registry, cross-platform fallback) for ASS preview."""
+    """Resolves host font files (Win32 GDI, Registry, cross-platform fallback) for ASS preview.
+
+    Uses content-addressed caching under ``<user_data_dir>/fonts/by_hash/<font_id><ext>``
+    to prevent name-based collisions and tracks multi-candidate family ambiguities.
+    """
 
     _EXT_MIMES = {
         ".otf": "font/otf",
@@ -36,10 +46,15 @@ class FontPreviewService:
         self._aegisub_hash_provider = aegisub_hash_provider
         self._preview_base_hash_provider = preview_base_hash_provider
         self._font_file_cache: Dict[str, str] = {}
-        self._cached_fonts_map: Dict[str, Dict[str, Dict[str, str]]] = {}
+        self._font_identity_cache: Dict[str, FontIdentity] = {}
+        self._font_collisions: Dict[str, List[Dict[str, Any]]] = {}
+        self._cached_fonts_map: Dict[str, Dict[str, Dict[str, Any]]] = {}
 
     def invalidate_cache(self, source: Optional[str] = None) -> None:
-        """Clear cached font maps globally or for a given source prefix ('base' or 'aegisub')."""
+        """Clear cached font maps and resolved font identities globally or for a given source prefix."""
+        self._font_file_cache.clear()
+        self._font_identity_cache.clear()
+        self._font_collisions.clear()
         if source is None:
             self._cached_fonts_map.clear()
             return
@@ -47,6 +62,37 @@ class FontPreviewService:
         for key in list(self._cached_fonts_map.keys()):
             if key.startswith(prefix):
                 del self._cached_fonts_map[key]
+
+    def get_font_identity(self, font_name: str) -> Optional[FontIdentity]:
+        """Returns the last resolved FontIdentity for font_name, if available."""
+        if not font_name:
+            return None
+        return self._font_identity_cache.get(str(font_name).strip().lower())
+
+    def get_font_collisions(self, font_names: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        """Returns structured collision reports for resolved fonts that have >= 2 distinct font_id candidates."""
+        results: List[Dict[str, Any]] = []
+        seen_families = set()
+        keys = [str(n).strip().lower() for n in font_names] if font_names is not None else list(self._font_collisions.keys())
+        for k in keys:
+            if not k or k in seen_families:
+                continue
+            candidates = self._font_collisions.get(k)
+            if not candidates or len(candidates) < 2:
+                continue
+            seen_families.add(k)
+            selected = self._font_identity_cache.get(k)
+            results.append(
+                {
+                    "family_name": selected.family_name if (selected and selected.family_name) else k,
+                    "query_name": k,
+                    "selected_font_id": selected.font_id if selected else "",
+                    "selected_postscript": selected.postscript_name if selected else "",
+                    "selected_path": selected.file_path if selected else "",
+                    "candidates": list(candidates),
+                }
+            )
+        return results
 
     def extract_font_data_from_gdi(self, font_name: str) -> Optional[Tuple[bytes, str]]:
         """Extract raw binary font table data directly from a Windows GDI device context."""
@@ -106,42 +152,101 @@ class FontPreviewService:
             print(f"[Pyxis Font GDI Error] {e}", flush=True)
         return None
 
+    def _record_collisions(self, font_name_clean: str, active_identity: Optional[FontIdentity], disk_candidates: List[FontIdentity]) -> None:
+        """Records distinct font_id candidates when multiple fonts collide under the same family name."""
+        by_id: Dict[str, FontIdentity] = {}
+        if active_identity is not None:
+            by_id[active_identity.font_id] = active_identity
+        for cand in disk_candidates:
+            if cand.font_id not in by_id:
+                by_id[cand.font_id] = cand
+            elif by_id[cand.font_id].source_origin in ("gdi", "user_cache") and cand.source_origin not in ("gdi", "user_cache"):
+                # Prefer physical disk path metadata when sha256 matches GDI bytes
+                by_id[cand.font_id] = cand
+
+        if len(by_id) >= 2:
+            self._font_collisions[font_name_clean] = [
+                c.to_diagnostic_dict()
+                for c in sorted(by_id.values(), key=lambda x: (x.source_origin, x.file_path.lower()))
+            ]
+        else:
+            self._font_collisions.pop(font_name_clean, None)
+
+    def _write_content_addressed_font(self, raw_bytes: bytes, user_data_dir: str) -> Tuple[Optional[str], Optional[FontIdentity]]:
+        """Writes raw font bytes to <user_data_dir>/fonts/by_hash/<font_id><ext> without name collisions."""
+        ext = ".otf" if raw_bytes[:4] == b"OTTO" else ".ttf"
+        ident = extract_font_identity_from_bytes(raw_bytes, source_origin="gdi")
+        font_id = ident.font_id if ident is not None else hashlib.sha256(raw_bytes).hexdigest()[:16]
+
+        cache_dir = os.path.join(user_data_dir, "fonts", "by_hash")
+        os.makedirs(cache_dir, exist_ok=True)
+        cached_file = os.path.join(cache_dir, f"{font_id}{ext}")
+
+        try:
+            if not (os.path.isfile(cached_file) and os.path.getsize(cached_file) == len(raw_bytes)):
+                with open(cached_file, "wb") as f:
+                    f.write(raw_bytes)
+            if ident is not None:
+                ident = extract_font_identity(cached_file, face_index=ident.face_index, source_origin="gdi") or ident
+            return cached_file, ident
+        except Exception as e:
+            print(f"[Pyxis Font Cache Error] {e}", flush=True)
+            return None, ident
+
     def find_font_file(self, font_name: str) -> Optional[str]:
-        """Locate the physical font file path on the host system or extract it into cache."""
+        """Locate the physical font file path on the host system or extract it into content-addressed cache."""
         if not font_name:
             print("[Pyxis Font] _find_font_file called with empty name", flush=True)
             return None
 
         font_name_clean = str(font_name).strip().lower()
-        if font_name_clean in self._font_file_cache:
-            cached_fp = self._font_file_cache[font_name_clean]
-            if cached_fp and os.path.isfile(cached_fp):
-                return cached_fp
-
         res_path = self.resolve_font_file_uncached(font_name, font_name_clean)
         if res_path and os.path.isfile(res_path):
             self._font_file_cache[font_name_clean] = res_path
-        return res_path
+            return res_path
+
+        cached_fp = self._font_file_cache.get(font_name_clean)
+        if cached_fp and os.path.isfile(cached_fp):
+            return cached_fp
+        return None
 
     def resolve_font_file_uncached(self, font_name: str, font_name_clean: str) -> Optional[str]:
-        """Uncached multi-tier font file resolution routine (GDI, Windows Registry, font_resolver)."""
-        candidates_from_reg = []
+        """Uncached multi-tier font file resolution routine (GDI content-addressed, Registry, font_resolver)."""
+        candidates_from_reg: List[str] = []
         user_data_dir = self._user_data_dir_provider()
+
+        disk_candidates: List[FontIdentity] = []
+        try:
+            from infrastructure.font_resolver import resolve_font_candidates, resolve_font_identity
+
+            disk_candidates = resolve_font_candidates(font_name)
+        except Exception:
+            disk_candidates = []
+            resolve_font_identity = None  # type: ignore[assignment]
+
+        # When multiple distinct physical fonts collide under the same family name (e.g. Joan.otf vs Joan-Regular.ttf),
+        # prefer the libass/DirectWrite-aligned physical candidate over Windows GDI CreateFontW (which cannot disambiguate).
+        real_disk = [c for c in disk_candidates if c.source_origin != "user_cache" and c.file_path and os.path.isfile(c.file_path)]
+        if len({c.font_id for c in real_disk}) >= 2 and resolve_font_identity is not None:
+            winner = resolve_font_identity(font_name)
+            if winner is not None and winner.file_path and os.path.isfile(winner.file_path):
+                self._font_identity_cache[font_name_clean] = winner
+                self._record_collisions(font_name_clean, winner, disk_candidates)
+                return winner.file_path
 
         if sys.platform == "win32":
             gdi_res = self.extract_font_data_from_gdi(font_name)
             if gdi_res:
                 raw_bytes, _ = gdi_res
-                ext = ".otf" if raw_bytes[:4] == b"OTTO" else ".ttf"
-                cache_dir = os.path.join(user_data_dir, "fonts")
-                os.makedirs(cache_dir, exist_ok=True)
-                cached_file = os.path.join(cache_dir, f"{font_name}{ext}")
-                try:
-                    with open(cached_file, "wb") as f:
-                        f.write(raw_bytes)
+                cached_file, gdi_ident = self._write_content_addressed_font(raw_bytes, user_data_dir)
+                if cached_file and os.path.isfile(cached_file):
+                    if gdi_ident is not None:
+                        # Match GDI bytes against disk candidates by exact SHA-256 to identify physical source
+                        matched_disk = next((c for c in disk_candidates if c.sha256 == gdi_ident.sha256), None)
+                        active_ident = matched_disk if matched_disk is not None else gdi_ident
+                        self._font_identity_cache[font_name_clean] = active_ident
+                        self._record_collisions(font_name_clean, active_ident, disk_candidates)
                     return cached_file
-                except Exception as e:
-                    print(f"[Pyxis Font Cache Error] {e}", flush=True)
 
             try:
                 import winreg
@@ -171,28 +276,39 @@ class FontPreviewService:
             win_font_dirs = [
                 os.path.join(win_dir, "Fonts") if win_dir else "",
                 os.path.join(local_app_data, "Microsoft", "Windows", "Fonts") if local_app_data else "",
-                os.path.join(user_data_dir, "fonts"),
             ]
             for val in candidates_from_reg:
+                resolved_reg_path = None
                 if os.path.isabs(val) and os.path.exists(val):
-                    return val
-                for s_dir in win_font_dirs:
-                    if s_dir and os.path.isdir(s_dir):
-                        p = os.path.join(s_dir, val)
-                        if os.path.exists(p):
-                            return p
+                    resolved_reg_path = val
+                else:
+                    for s_dir in win_font_dirs:
+                        if s_dir and os.path.isdir(s_dir):
+                            p = os.path.join(s_dir, val)
+                            if os.path.exists(p):
+                                resolved_reg_path = p
+                                break
+                if resolved_reg_path:
+                    reg_ident = extract_font_identity(resolved_reg_path, source_origin="registry")
+                    if reg_ident is not None:
+                        self._font_identity_cache[font_name_clean] = reg_ident
+                        self._record_collisions(font_name_clean, reg_ident, disk_candidates)
+                    return resolved_reg_path
 
         try:
-            from infrastructure.font_resolver import resolve_font_file
+            from infrastructure.font_resolver import resolve_font_identity
 
-            resolved = resolve_font_file(font_name)
-            if resolved and os.path.isfile(resolved):
-                return resolved
+            ident = resolve_font_identity(font_name)
+            if ident is not None and ident.file_path and os.path.isfile(ident.file_path):
+                self._font_identity_cache[font_name_clean] = ident
+                self._record_collisions(font_name_clean, ident, disk_candidates)
+                return ident.file_path
             for fallback_family in ("Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"):
                 if fallback_family.lower() != font_name_clean:
-                    fb_res = resolve_font_file(fallback_family)
-                    if fb_res and os.path.isfile(fb_res):
-                        return fb_res
+                    fb_ident = resolve_font_identity(fallback_family)
+                    if fb_ident is not None and fb_ident.file_path and os.path.isfile(fb_ident.file_path):
+                        self._font_identity_cache[font_name_clean] = fb_ident
+                        return fb_ident.file_path
         except Exception as e:
             print(f"[Pyxis Font] font_resolver exception: {e}", flush=True)
 
@@ -217,14 +333,14 @@ class FontPreviewService:
         self,
         info: Optional[Dict[str, Any]],
         source: str = "base",
-    ) -> Tuple[Dict[str, Dict[str, str]], Optional[str]]:
+    ) -> Tuple[Dict[str, Dict[str, Any]], Optional[str]]:
         """Build and cache the font URL map and cache key from a resolved info payload."""
         sub_hash = self._get_source_hash(source)
         cache_key = f"{source}:{sub_hash}"
         if sub_hash and cache_key in self._cached_fonts_map:
             return self._cached_fonts_map[cache_key], cache_key
 
-        font_map: Dict[str, Dict[str, str]] = {}
+        font_map: Dict[str, Dict[str, Any]] = {}
         try:
             styles = (info or {}).get("styles", {}) or {}
             requested_fonts = set()
@@ -248,14 +364,24 @@ class FontPreviewService:
                     try:
                         mtime_ms = int(os.path.getmtime(f_path) * 1000)
                         http_url = self._build_url(f_path, mtime_ms)
-                        entry = {
+                        fn_lower = fn.lower()
+                        ident = self._font_identity_cache.get(fn_lower) or extract_font_identity(f_path)
+                        entry: Dict[str, Any] = {
                             "http_url": http_url,
                             "path": f_path,
                             "mime": mime,
                         }
-                        font_map[fn.lower()] = entry
+                        if ident is not None:
+                            entry["font_id"] = ident.font_id
+                            entry["postscript_name"] = ident.postscript_name
+                            entry["unique_id"] = ident.unique_id
+                        collisions = self._font_collisions.get(fn_lower)
+                        if collisions and len(collisions) >= 2:
+                            entry["collision_candidates"] = list(collisions)
+
+                        font_map[fn_lower] = entry
                         font_map[fn] = entry
-                        font_map[fn.lower().replace(" ", "")] = entry
+                        font_map[fn_lower.replace(" ", "")] = entry
                     except Exception as e:
                         print(f"[Pyxis Error indexing font file {f_path}] {e}", flush=True)
         except Exception as e:
@@ -265,7 +391,7 @@ class FontPreviewService:
             self._cached_fonts_map[cache_key] = font_map
         return font_map, (cache_key if sub_hash else None)
 
-    def get_preview_fonts_map(self, source: str = "base") -> Dict[str, Dict[str, str]]:
+    def get_preview_fonts_map(self, source: str = "base") -> Dict[str, Dict[str, Any]]:
         """Compile lightweight HTTP font asset descriptors for preview subtitles."""
         sub_hash = self._get_source_hash(source)
         cache_key = f"{source}:{sub_hash}"

@@ -786,7 +786,8 @@ def time_parse_ass(*args, **kwargs):
         context = kwargs.get("context", {})
         ass_str = args[0] if len(args) > 0 else kwargs.get("ass_time", kwargs.get("ass_str", ""))
 
-    raw = str(ass_str).strip()
+    from domain.property_schema import resolve_text_ref
+    raw = resolve_text_ref(ass_str, context).strip() if ass_str is not None else ""
     if not raw and isinstance(context, dict):
         unit = context.get('active_unit') or context.get('syl')
         line = context.get('active_line') or context.get('line')
@@ -1238,11 +1239,13 @@ def time_to_frame_node(*args, **kwargs):
         else:
             resolved_time = float(_eval_val(raw_val, context, 0.0))
 
+    from domain.source_metadata import DEFAULT_FRAME_DUR_MS, get_active_step_dur_ms
+
     raw_fd = frame_dur if (frame_dur is not None and str(frame_dur).strip() != "") else kwargs.get("frame_dur", None)
     if raw_fd is not None and str(raw_fd).strip() != "":
-        fd = float(_eval_val(raw_fd, context, 41.708))
+        fd = float(_eval_val(raw_fd, context, DEFAULT_FRAME_DUR_MS))
     else:
-        fd = float(context.get("frame_dur", context.get("fd", 41.708))) if isinstance(context, dict) else 41.708
+        fd = get_active_step_dur_ms(context)
 
     fd = max(0.001, fd)
 
@@ -1318,11 +1321,13 @@ def frame_to_time_node(*args, **kwargs):
         raw_val = frames if (frames is not None and str(frames).strip() != "") else kwargs.get("frames", 1)
         resolved_frames = float(_eval_val(raw_val, context, 1.0))
 
+    from domain.source_metadata import DEFAULT_FRAME_DUR_MS, get_active_step_dur_ms
+
     raw_fd = frame_dur if (frame_dur is not None and str(frame_dur).strip() != "") else kwargs.get("frame_dur", None)
     if raw_fd is not None and str(raw_fd).strip() != "":
-        fd = float(_eval_val(raw_fd, context, 41.708))
+        fd = float(_eval_val(raw_fd, context, DEFAULT_FRAME_DUR_MS))
     else:
-        fd = float(context.get("frame_dur", context.get("fd", 41.708))) if isinstance(context, dict) else 41.708
+        fd = get_active_step_dur_ms(context)
 
     fd = max(0.001, fd)
     ms = resolved_frames * fd

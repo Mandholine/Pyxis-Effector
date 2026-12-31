@@ -79,6 +79,13 @@ from domain.engine.context import (
     clear_eval_expr_cache,
 )
 from domain.engine.handlers import default_node_registry, evaluate_registered_custom_node
+from domain.source_metadata import (
+    DEFAULT_FRAME_DUR_MS,
+    DEFAULT_RES_X,
+    DEFAULT_RES_Y,
+    DEFAULT_VIDEO_X_CORRECT_FACTOR,
+    SourceMetadata,
+)
 
 _PROFILER_ENABLED =False 
 _GLOBAL_ACTIVE_EXECUTOR =None 
@@ -103,6 +110,9 @@ _SUBLOOP_VOLATILE_VARS = frozenset({
     "c_i", "c_n", "c_max", "clip_i", "clip_n", "clip_max", "c_col", "c_row",
     "an_i", "an_n", "an_max",
     "bu_i", "bu_n", "max_bu",
+    "mt_i", "mt_n",
+    "mtg_i", "mtg_n",
+    "sh_i", "sh_n",
     "fx", "fx_i", "fx_n", "fx_st", "fx_et", "fx_dur", "fx_pos_x", "fx_pos_y",
     "x", "y", "pos_x", "pos_y", "org_x", "org_y", "return_raw",
     "recall", "remember", "random", "randint", "uniform", "choice",
@@ -504,7 +514,16 @@ class GraphEngine:
     Coordinates graph traversal, node evaluation, unit data binding, loop chains,
     telemetry profiling, and ASS dialogue line generation across subtitle units.
     """
-    def __init__ (self ,graph_data =None ,rx =1280 ,ry =720 ,fd =41.708 ,default_audio_source ="", video_x_correct_factor =1.0 ):
+    def __init__ (
+        self ,
+        graph_data =None ,
+        rx =DEFAULT_RES_X ,
+        ry =DEFAULT_RES_Y ,
+        fd =DEFAULT_FRAME_DUR_MS ,
+        default_audio_source ="",
+        video_x_correct_factor =DEFAULT_VIDEO_X_CORRECT_FACTOR ,
+        source_metadata =None ,
+    ):
         """Initialise the GraphEngine with graph topology, project dimensions, and audio settings.
 
         Args:
@@ -514,6 +533,7 @@ class GraphEngine:
             fd: Frame duration in milliseconds (default 41.708 ms for 23.976 fps).
             default_audio_source: Path to audio file or media track used by audio nodes.
             video_x_correct_factor: Anamorphic horizontal aspect ratio correction factor (default 1.0).
+            source_metadata: Optional immutable SourceMetadata snapshot (SSOT for video/audio truth).
         """
         if graph_data is None :
             graph_data ={"nodes":[],"links":[]}
@@ -543,9 +563,30 @@ class GraphEngine:
                 if n_type in ("Variables/Memory", "Memory"):
                     self._leaf_side_effect_nodes.append((n_id, n, n_type))
         self .all_generated_lines =[]
-        self .rx ,self .ry ,self .fd =rx ,ry ,fd 
-        self .video_x_correct_factor = float(video_x_correct_factor) if video_x_correct_factor is not None else 1.0
-        self .default_audio_source =default_audio_source 
+        if isinstance(source_metadata, SourceMetadata):
+            self.source_metadata = source_metadata
+        else:
+            self.source_metadata = SourceMetadata.from_dict(
+                {
+                    "res_x": rx,
+                    "res_y": ry,
+                    "frame_dur": fd,
+                    "video_x_correct_factor": video_x_correct_factor,
+                    "default_audio_source": default_audio_source,
+                },
+                source_kind="generation",
+            )
+        self.rx = self.source_metadata.res_x
+        self.ry = self.source_metadata.res_y
+        self.fd = self.source_metadata.frame_dur_ms
+        self.video_x_correct_factor = self.source_metadata.video_x_correct_factor
+        self.default_audio_source = (
+            default_audio_source
+            or self.source_metadata.real_audio_file
+            or self.source_metadata.real_video_file
+            or (self.source_metadata.audio_file if not self.source_metadata.is_dummy_audio else "")
+            or (self.source_metadata.video_file if not self.source_metadata.is_dummy_video else "")
+        )
         self .is_cancelled =False 
         self ._cancel_check_counter =0 
         self .memory ={}
@@ -763,6 +804,7 @@ class GraphEngine:
             Mutated and synchronised context dictionary.
         """
         context ['active_unit']=unit 
+        context ['source']=self .source_metadata 
         context ['default_audio_source']=self .default_audio_source 
         context ['video_x_correct_factor'] = getattr(self, 'video_x_correct_factor', context.get('video_x_correct_factor', 1.0))
         if unit :
@@ -1166,6 +1208,10 @@ class GraphEngine:
             except Exception:
                 pass
 
+        if return_raw and isinstance(return_raw, str) and return_raw.count("m 0 0 m 0 100") > 2:
+            from domain.nodes.text_nodes import merge_move_text_wrappers
+            return_raw = merge_move_text_wrappers(return_raw, context=context)
+
         leading_tags_list = []
         while return_raw and str(return_raw).lstrip().startswith("{"):
             ret_s = str(return_raw).lstrip()
@@ -1191,10 +1237,11 @@ class GraphEngine:
             return_raw = getattr(active_unit, 'text_stripped', getattr(active_unit, 'text', ''))
 
         mt_text_mode = bool(context and context.get("_move_text_wrapped") and not context.get("_move_text_is_shape"))
+        tags_for_p_check = re.sub(r"\\p1\}m\s+0\s+0\s+m\s+100\s+100\s*\{\\p0", "", tags_raw) if "m 0 0 m 100 100" in tags_raw else tags_raw
         is_shape_output = False if mt_text_mode else bool(
             (return_raw and (str(return_raw).lstrip().startswith(('m ', 'c ', 'l ', 'b ', 's ', 'p ')) or re.search(r'\bm\s+-?\d+', str(return_raw))))
             or (return_node_is_shape and return_connected)
-            or bool(re.search(r'\\p[1-9]', tags_raw))
+            or bool(re.search(r'\\p[1-9]', tags_for_p_check))
         )
 
         if is_shape_output:
@@ -1356,6 +1403,55 @@ class GraphEngine:
                 tags_raw = merge_ass_tags(return_tags_str="", port_tags_str=tags_raw, context=ctx)
         else:
             tags_raw = merge_ass_tags(return_tags_str="", port_tags_str=tags_raw, context=ctx)
+
+        if tags_raw and (ctx.get("_move_tag_pivot") or "m 0 0 m 100 100" in tags_raw):
+            from domain.engine.ass_tags import (
+                apply_move_tag_bias_to_pos_move,
+                merge_move_tag_wrappers,
+                reorder_move_tag_pivot_tags,
+            )
+            # Capture the user's intended alignment before Move by Tags' forced \an7 overwrites it.
+            # Strip one \an7 token (even if merge_ass_tags separated \an7 and \q2).
+            tags_no_pivot_an = re.sub(r"\\an7(?![0-9])", "", tags_raw, count=1)
+            explicit_an = re.findall(r"\\an([1-9])", tags_no_pivot_an)
+            if explicit_an:
+                intended_align = int(explicit_an[-1])
+            else:
+                try:
+                    raw_int_an = (
+                        ctx.get("fx_align", ctx.get("align", ctx.get("defvars_align", origin_align)))
+                        if ctx.get("align_overridden")
+                        else ctx.get("fx_align", ctx.get("align", origin_align))
+                    )
+                    intended_align = int(round(float(raw_int_an)))
+                    if intended_align < 1 or intended_align > 9:
+                        intended_align = origin_align
+                except Exception:
+                    intended_align = origin_align
+
+            align_dx = 0.0
+            if intended_align in (8, 5, 2):
+                align_dx = u_left - u_center
+            elif intended_align in (9, 6, 3):
+                align_dx = u_left - u_right
+
+            align_dy = 0.0
+            if intended_align in (4, 5, 6):
+                align_dy = u_top - u_middle
+            elif intended_align in (1, 2, 3):
+                align_dy = u_top - u_bottom
+
+            if tags_raw.count("m 0 0 m 100 100") >= 2:
+                tags_raw = merge_move_tag_wrappers(tags_raw, context=ctx)
+            tags_raw = reorder_move_tag_pivot_tags(tags_raw)
+            bias = ctx.get("_move_tag_bias")
+            bx = float(bias[0]) if isinstance(bias, (list, tuple)) and len(bias) == 2 else 0.0
+            by = float(bias[1]) if isinstance(bias, (list, tuple)) and len(bias) == 2 else 0.0
+            tags_raw = apply_move_tag_bias_to_pos_move(tags_raw, bx + align_dx, by + align_dy)
+
+        if tags_raw and tags_raw.count(r"\1a&HFF&\3a&HFF&\ko0") >= 2:
+            from domain.engine.ass_tags import merge_shadtrick_blocks
+            tags_raw = merge_shadtrick_blocks(tags_raw, context=ctx)
 
         return layer, st, et, tags_raw, return_raw 
 
@@ -1553,10 +1649,15 @@ class GraphEngine:
         progress_tracker['current'] += 1
         curr = progress_tracker['current']
         total = max(1, progress_tracker.get('total', 1))
+        est_lines = int(progress_tracker.get('estimated_lines', 0) or 0)
 
         has_audio = getattr(self, '_has_audio_nodes', False)
         base_min_pct = 25 if has_audio else 5
-        pct = min(89, base_min_pct + int((curr / total) * (89 - base_min_pct)))
+        current_lines = len(self.all_generated_lines)
+        if est_lines > total:
+            pct = min(89, base_min_pct + int((current_lines / est_lines) * (89 - base_min_pct)))
+        else:
+            pct = min(89, base_min_pct + int((curr / total) * (89 - base_min_pct)))
 
         now = time.time()
         last_pct = progress_tracker.get('last_pct', 0)
@@ -1565,8 +1666,6 @@ class GraphEngine:
         if not t_start:
             progress_tracker['start_time'] = now
             t_start = now
-
-        current_lines = len(self.all_generated_lines)
         if (pct > last_pct and (now - last_time >= 0.02 or pct - last_pct >= 1)) or (now - last_time >= 0.05) or (current_lines > 0 and current_lines % 25 == 0) or total <= 30:
             progress_tracker['last_pct'] = pct
             progress_tracker['last_time'] = now
@@ -1640,6 +1739,15 @@ class GraphEngine:
 
         from domain.nodes.tag_nodes import eval_condition_bool
 
+        _subloop_var_re = re.compile(
+            r'\b(?:p_i|p_n|p_max|p_x|p_y|tp_i|tp_n|tp_max|tp_x|tp_y|'
+            r'ip_i|ip_n|ip_max|ip_x|ip_y|s_i|s_n|s_max|s_x|s_y|'
+            r'd_i|d_n|d_max|d_x|d_y|a_i|a_n|a_max|a_x|a_y|'
+            r'm_i|m_n|m_max|b_i|b_n|b_max|c_i|c_n|c_max|an_i|an_n|an_max|'
+            r'bu_i|bu_n|max_bu|particle_i|text_p_i|img_p_i|slice_i|divide_i|array_i|ring_i)\b|'
+            r'\bfx\.(?:pos_x|pos_y|x|y)\b'
+        )
+
         def _dfs(node_id, stage, coming_from_slot=None):
             if node_id is None or node_id in visited:
                 return
@@ -1661,22 +1769,27 @@ class GraphEngine:
                 outputs_len = len(node_obj.get("outputs", [])) if isinstance(node_obj.get("outputs"), list) else 1
                 is_selector = (modo == "select") or (inputs_len >= 2 and outputs_len <= 1)
 
-                try:
-                    is_true = eval_condition_bool(cond_raw, context)
-                except Exception:
-                    is_true = True
-
-                if is_selector:
-                    # In selector mode, only traverse the chosen active input branch
-                    active_inp_idx = 0 if is_true else 1
-                    if active_inp_idx < len(inputs):
-                        inputs_to_traverse = [inputs[active_inp_idx]]
+                # If condition references per-particle / subloop generator vars, do not
+                # prematurely prune upstream generators before entering their subloop.
+                if _subloop_var_re.search(str(cond_raw or "")):
+                    inputs_to_traverse = inputs
                 else:
-                    # In split/filter mode, check if the edge originates from the active output slot
-                    active_slot = 0 if is_true else 1
-                    if coming_from_slot is None or coming_from_slot == active_slot:
-                        if len(inputs) > 0:
-                            inputs_to_traverse = [inputs[0]]
+                    try:
+                        is_true = eval_condition_bool(cond_raw, context)
+                    except Exception:
+                        is_true = True
+
+                    if is_selector:
+                        # In selector mode, only traverse the chosen active input branch
+                        active_inp_idx = 0 if is_true else 1
+                        if active_inp_idx < len(inputs):
+                            inputs_to_traverse = [inputs[active_inp_idx]]
+                    else:
+                        # In split/filter mode, check if the edge originates from the active output slot
+                        active_slot = 0 if is_true else 1
+                        if coming_from_slot is None or coming_from_slot == active_slot:
+                            if len(inputs) > 0:
+                                inputs_to_traverse = [inputs[0]]
             elif context is not None and ntype == "Functions/Conditioner":
                 props = node_obj.get("properties", {})
                 cond_raw = self.get_input_value(node_obj, 0, context)
@@ -1938,6 +2051,17 @@ class GraphEngine:
 
             if ntype == "Basics/Only":
                 cond_raw = _get_prop_value(props, "condition", "True")
+                # Defer subloop-dependent conditions until inside the upstream generator.
+                if re.search(
+                    r'\b(?:p_i|p_n|p_max|p_x|p_y|tp_i|tp_n|tp_max|tp_x|tp_y|'
+                    r'ip_i|ip_n|ip_max|ip_x|ip_y|s_i|s_n|s_max|s_x|s_y|'
+                    r'd_i|d_n|d_max|d_x|d_y|a_i|a_n|a_max|a_x|a_y|'
+                    r'm_i|m_n|m_max|b_i|b_n|b_max|c_i|c_n|c_max|an_i|an_n|an_max|'
+                    r'bu_i|bu_n|max_bu|particle_i|text_p_i|img_p_i|slice_i|divide_i|array_i|ring_i)\b|'
+                    r'\bfx\.(?:pos_x|pos_y|x|y)\b',
+                    str(cond_raw or ""),
+                ):
+                    return False
                 if line_only:
                     ok_inv, reason = _is_expr_line_invariant(cond_raw, subtitle_vars)
                     if not ok_inv:
@@ -2357,8 +2481,16 @@ class GraphEngine:
             if isinstance(context, dict):
                 context.pop("_move_text_wrapped", None)
                 context.pop("_move_text_is_shape", None)
+                context.pop("_move_tag_bias", None)
+                context.pop("_move_tag_pivot", None)
+                context.pop("_move_tag_biases", None)
+                context.pop("_move_tag_y_floor", None)
+                context.pop("_move_tag_y_descent", None)
+                context.pop("_shadtrick_min_shads", None)
             is_ret_conn = self.is_port_connected(output_node, 5)
             context["_return_port_connected"] = is_ret_conn
+            context["_builder_consumed_output_tags"] = False
+            context["_builder_output_tags_eval"] = lambda _loop_ctx, _out=output_node: self._eval_output_tags_raw(_out, _loop_ctx)
             if is_ret_conn:
                 inp_5 = output_node.get("inputs", [])[5] if len(output_node.get("inputs", [])) > 5 else None
                 link_id = inp_5.get("link") if isinstance(inp_5, dict) else None
@@ -2399,14 +2531,14 @@ class GraphEngine:
                 layer_val = post_ret_layer
 
             # 3. Evaluate Tags, Queues, and Defaults
-            tags_str = self.get_input_value(output_node, 4, context)
-            if "an" not in context and tags_str:
-                m_an = re.findall(r"\\an([1-9])", str(tags_str))
-                if m_an:
-                    context["an"] = int(m_an[-1])
-            loop_tags = str(context.get("loop_tags") or context.get("script_tags") or "").strip()
-            if loop_tags:
-                tags_str = merge_ass_tags(tags_str, loop_tags, context=context) if tags_str else loop_tags
+            if context.get("_builder_consumed_output_tags"):
+                tags_str = ""
+            else:
+                tags_str = self._eval_output_tags_raw(output_node, context)
+                if "an" not in context and tags_str:
+                    m_an = re.findall(r"\\an([1-9])", str(tags_str))
+                    if m_an:
+                        context["an"] = int(m_an[-1])
 
             queue_id = self.get_input_value(output_node, 6, context)
             if _is_empty_value(queue_id):
@@ -2447,7 +2579,10 @@ class GraphEngine:
 
             ret_clean = str(return_str or "")
             mt_text_ret = bool(context.get("_move_text_wrapped") and not context.get("_move_text_is_shape"))
-            is_shape_return = False if mt_text_ret else (context.get("_return_node_is_shape") or (r"\p1" in (evaluated_tags or tags_clean)) or ret_clean.startswith(("m ", "c ", "l ", "b ", "s ", "p ")))
+            eval_tags_for_p = evaluated_tags or tags_clean
+            if "m 0 0 m 100 100" in eval_tags_for_p:
+                eval_tags_for_p = re.sub(r"\\p1\}m\s+0\s+0\s+m\s+100\s+100\s*\{\\p0", "", eval_tags_for_p)
+            is_shape_return = False if mt_text_ret else (context.get("_return_node_is_shape") or (r"\p1" in eval_tags_for_p) or ret_clean.startswith(("m ", "c ", "l ", "b ", "s ", "p ")))
             if not is_shape_return and ret_clean:
                 if "{" in ret_clean:
                     evaluated_ret = evaluate_ass_line_tag_blocks(ret_clean, context)
@@ -2468,6 +2603,7 @@ class GraphEngine:
             ass_line = {
                 "line_idx": line_idx,
                 "unit_idx": int(context.get("_unit_sort_idx", 0)),
+                "maxloop_idx": int(context.get("_sharded_maxloop_idx", 0)),
                 "seq_idx": self._emit_seq_counter,
                 "layer": layer,
                 "start_time": st,
@@ -2505,7 +2641,24 @@ class GraphEngine:
                 if cancel_signal:
                     self.is_cancelled = True
         finally:
+            if isinstance(context, dict):
+                context.pop("_move_tag_bias", None)
+                context.pop("_move_tag_pivot", None)
+                context.pop("_move_tag_biases", None)
+                context.pop("_move_tag_y_floor", None)
+                context.pop("_move_tag_y_descent", None)
+                context.pop("_shadtrick_min_shads", None)
+                context.pop("_builder_output_tags_eval", None)
+                context.pop("_builder_consumed_output_tags", None)
             reset_active_fx_window(_fx_tok)
+
+    def _eval_output_tags_raw(self, output_node, eval_ctx):
+        """Evaluate Output.Tags (port 4) merged with active loop/script tags."""
+        tags_str = self.get_input_value(output_node, 4, eval_ctx)
+        loop_tags = str(eval_ctx.get("loop_tags") or eval_ctx.get("script_tags") or "").strip()
+        if loop_tags:
+            tags_str = merge_ass_tags(tags_str, loop_tags, context=eval_ctx) if tags_str else loop_tags
+        return tags_str
 
     def execute_loops_recursive (self ,chain ,context ,output_node ,active_unit =None ,check_cancel =None ,progress_tracker =None ,progress_callback =None ):
         """Recursively traverses and unrolls user-defined loop chains down to terminal sub-loop emission.
@@ -2665,9 +2818,14 @@ class GraphEngine:
             if base_type == "line":
                 if shard_total > 1 and shard_idx != 0:
                     return
-                context['_unit_sort_idx'] = 1
-                self.bind_active_unit(context, pyxis_line, is_noblank=is_noblank, output_node=output_node)
-                self.execute_loops_recursive(rest_chain, context, output_node, pyxis_line, check_cancel, progress_tracker, progress_callback)
+                from domain.models import CollectionSummaryProxy
+                ctx = context.copy()
+                ctx['_unit_sort_idx'] = 1
+                ctx['syl'] = CollectionSummaryProxy(getattr(pyxis_line, 'syls', []), is_noblank=is_noblank, role='syl')
+                ctx['word'] = CollectionSummaryProxy(getattr(pyxis_line, 'words', []), is_noblank=is_noblank, role='word')
+                ctx['char'] = CollectionSummaryProxy(getattr(pyxis_line, 'chars', []), is_noblank=is_noblank, role='char')
+                self.bind_active_unit(ctx, pyxis_line, is_noblank=is_noblank, output_node=output_node)
+                self.execute_loops_recursive(rest_chain, ctx, output_node, pyxis_line, check_cancel, progress_tracker, progress_callback)
                 self._update_progress(progress_tracker, progress_callback)
             elif base_type in ("syl", "word", "char"):
                 for unit_pos, unit in enumerate(getattr(pyxis_line, base_type + "s", []), 1):
@@ -2691,13 +2849,25 @@ class GraphEngine:
                         elif getattr(unit, 'syl', None) and getattr(unit.syl, 'word', None):
                             ctx['word'] = unit.syl.word
                     elif base_type == 'syl':
+                        from domain.models import CollectionSummaryProxy
                         if getattr(unit, 'word', None):
                             ctx['word'] = unit.word
                         elif getattr(unit, 'chars', None) and len(unit.chars) > 0 and getattr(unit.chars[0], 'word', None):
                             ctx['word'] = unit.chars[0].word
+                        ctx['char'] = CollectionSummaryProxy(getattr(unit, 'chars', []), is_noblank=is_noblank, role='char')
                     elif base_type == 'word':
-                        if getattr(unit, 'chars', None) and len(unit.chars) > 0 and getattr(unit.chars[0], 'syl', None):
-                            ctx['syl'] = unit.chars[0].syl
+                        from domain.models import CollectionSummaryProxy
+                        w_syls = getattr(unit, 'syls', None)
+                        if w_syls is None:
+                            seen_s = set()
+                            w_syls = []
+                            for _ch in getattr(unit, 'chars', []) or []:
+                                _s = getattr(_ch, 'syl', None)
+                                if _s is not None and id(_s) not in seen_s:
+                                    seen_s.add(id(_s))
+                                    w_syls.append(_s)
+                        ctx['syl'] = CollectionSummaryProxy(w_syls, is_noblank=is_noblank, role='syl')
+                        ctx['char'] = CollectionSummaryProxy(getattr(unit, 'chars', []), is_noblank=is_noblank, role='char')
                     self.bind_active_unit(ctx, unit, is_noblank=is_noblank, output_node=output_node)
                     self.execute_loops_recursive(rest_chain, ctx, output_node, unit, check_cancel, progress_tracker, progress_callback)
                     self._update_progress(progress_tracker, progress_callback)
@@ -2755,9 +2925,24 @@ class GraphEngine:
                 if loop_count <= 0:
                     return
 
+                ml_shard = getattr(self, "_active_maxloop_shard", None)
+                use_ml_shard = (
+                    isinstance(ml_shard, (tuple, list))
+                    and len(ml_shard) == 2
+                    and int(ml_shard[1]) > 1
+                    and not context.get("_maxloop_shard_consumed", False)
+                )
+                ml_shard_idx = int(ml_shard[0]) if use_ml_shard else 0
+                ml_shard_total = int(ml_shard[1]) if use_ml_shard else 1
+
                 for i in range (1 ,loop_count +1 ):
+                    if use_ml_shard and ((i - 1) % ml_shard_total) != ml_shard_idx:
+                        continue
                     if self .is_cancelled :break 
                     ctx =context .copy ()
+                    if use_ml_shard:
+                        ctx["_maxloop_shard_consumed"] = True
+                        ctx["_sharded_maxloop_idx"] = i
                     ctx ['_explicit_loop_vars'] = set(ctx.get('_explicit_loop_vars', ())) | {var_name}
                     ctx [var_name ],ctx [var_name +'_max']=i ,loop_count 
                     ctx ['fx_i'],ctx ['fx_n']=i ,loop_count 
@@ -2820,9 +3005,24 @@ class GraphEngine:
                     return
                 if rest_chain and self._has_zero_maxloop_ahead(rest_chain, context, output_node.get("id", 0)):
                     return
+                ml_shard = getattr(self, "_active_maxloop_shard", None)
+                use_ml_shard = (
+                    isinstance(ml_shard, (tuple, list))
+                    and len(ml_shard) == 2
+                    and int(ml_shard[1]) > 1
+                    and not context.get("_maxloop_shard_consumed", False)
+                )
+                ml_shard_idx = int(ml_shard[0]) if use_ml_shard else 0
+                ml_shard_total = int(ml_shard[1]) if use_ml_shard else 1
+
                 for i in range (1 ,loop_count +1 ):
+                    if use_ml_shard and ((i - 1) % ml_shard_total) != ml_shard_idx:
+                        continue
                     if self .is_cancelled :break 
                     ctx =context .copy ()
+                    if use_ml_shard:
+                        ctx["_maxloop_shard_consumed"] = True
+                        ctx["_sharded_maxloop_idx"] = i
                     ctx ['_explicit_loop_vars'] = set(ctx.get('_explicit_loop_vars', ())) | {var_name}
                     ctx [var_name ],ctx [var_name +'_max']=i ,loop_count 
                     ctx ['fx_i'],ctx ['fx_n']=i ,loop_count 
@@ -3069,6 +3269,7 @@ class GraphEngine:
                     return static_mult_cache [cache_key ]
 
                 target_u =sample_unit if sample_unit is not None else pyxis_line 
+                from domain.models import CollectionSummaryProxy
                 base_ctx ={
                     'line':pyxis_line ,
                     'l':pyxis_line ,
@@ -3080,6 +3281,15 @@ class GraphEngine:
                     '_explicit_loop_vars':explicit_loop_vars ,
                     '_scoped_rnd_cache':{},
                 }
+                if base_type == 'line':
+                    base_ctx['syl'] = CollectionSummaryProxy(getattr(pyxis_line, 'syls', []), is_noblank=is_noblank, role='syl')
+                    base_ctx['word'] = CollectionSummaryProxy(getattr(pyxis_line, 'words', []), is_noblank=is_noblank, role='word')
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(pyxis_line, 'chars', []), is_noblank=is_noblank, role='char')
+                elif base_type == 'word':
+                    base_ctx['syl'] = CollectionSummaryProxy(getattr(target_u, 'syls', []), is_noblank=is_noblank, role='syl')
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(target_u, 'chars', []), is_noblank=is_noblank, role='char')
+                elif base_type == 'syl':
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(target_u, 'chars', []), is_noblank=is_noblank, role='char')
                 try :
                     self .bind_active_unit (base_ctx ,target_u ,is_noblank =is_noblank ,output_node =out_node )
                 except Exception :
@@ -3307,10 +3517,13 @@ class GraphEngine:
         return True
 
     def _resolve_target_output_nodes (self ):
-        """Return Output nodes targeted by ``self.target_output_id`` or all Output nodes."""
+        """Return Output nodes targeted by ``self.target_output_id`` or all enabled Output nodes."""
         all_output_nodes =[node for node in self .nodes .values ()if 'output'in str (node .get ('type','')).lower ()]
         if not (hasattr (self ,'target_output_id')and self .target_output_id is not None ):
-            return all_output_nodes 
+            return [
+                node for node in all_output_nodes
+                if bool((node.get("properties") or {}).get("enabled", True))
+            ]
 
         if isinstance (self .target_output_id ,(list ,tuple ,set )):
             raw_list =[]
@@ -3384,6 +3597,8 @@ class GraphEngine:
         chunk_indices=None,
         preview_time_window=None,
         unit_shard=None,
+        maxloop_shard=None,
+        estimated_lines=0,
     ):
         """Executes the graph evaluation pipeline deterministically in a single process or worker thread.
 
@@ -3416,10 +3631,11 @@ class GraphEngine:
         self.is_cancelled = False
         self._emit_seq_counter = 0
         self._active_unit_shard = unit_shard
+        self._active_maxloop_shard = maxloop_shard
         self._early_abort_logged = set()
         from domain.particle_nodes import clear_particle_caches
         from domain.nodes.shape_nodes import clear_all_shape_caches
-        if chunk_indices is None and unit_shard is None:
+        if chunk_indices is None and unit_shard is None and maxloop_shard is None:
             clear_particle_caches()
         clear_all_shape_caches()
 
@@ -3536,7 +3752,13 @@ class GraphEngine:
         if total_work_units <1 :
             total_work_units =1 
 
-        progress_tracker ={'current':0 ,'total':total_work_units ,'last_pct':0 ,'last_time':0.0 }
+        progress_tracker = {
+            'current': 0,
+            'total': total_work_units,
+            'estimated_lines': int(estimated_lines or 0),
+            'last_pct': 0,
+            'last_time': 0.0,
+        }
 
         for out_node in output_nodes :
             if self .is_cancelled :break 
@@ -3570,7 +3792,7 @@ class GraphEngine:
                     continue
                 self .execute_loops_recursive (
                 loop_chain ,
-                {'line':pyxis_line ,'processor':processor ,'all_lines':parsed_lines ,'selected_lines':selected_lines_list ,'target_lines':target_lines_list ,'_scoped_rnd_cache':{}, 'frame_dur': self.fd, 'fd': self.fd, 'video_x_correct_factor': getattr(self, 'video_x_correct_factor', getattr(processor, 'video_x_correct_factor', 1.0)), '_subtitle_line_vars': subtitle_line_vars},
+                {'line':pyxis_line ,'processor':processor ,'source':self.source_metadata ,'all_lines':parsed_lines ,'selected_lines':selected_lines_list ,'target_lines':target_lines_list ,'_scoped_rnd_cache':{}, 'frame_dur': self.fd, 'fd': self.fd, 'video_x_correct_factor': getattr(self, 'video_x_correct_factor', getattr(processor, 'video_x_correct_factor', 1.0)), '_subtitle_line_vars': subtitle_line_vars},
                 out_node ,
                 None ,
                 check_cancel_callback ,
@@ -3696,13 +3918,15 @@ class GraphEngine:
         ]
         num_active = len(active_indices)
 
-        # 3-Level Adaptive Parallel Scheduler:
+        # 4-Level Adaptive Parallel Scheduler:
         #   Level 0 (Direct): Trivial workloads or graphs with mutable cross-unit state (Memory/Once).
         #   Level 1 (Line-sharded): Multiple active lines distributed round-robin (supports preview_time_window).
         #   Level 2 (Unit-sharded): 1 to (W-1) heavy lines sharded across base units (char/syl/word) via unit_shard.
+        #   Level 3 (MaxLoop-sharded): 1 to (W-1) heavy lines with Main Loop=line sharded across MaxLoop/FBF iterations.
         is_spawn = _is_spawn_platform()
         pool_warm = is_persistent_pool_warm(min_workers=2)
         est_info = None
+        est_lines_for_single = 0
         execution_level = 0
         max_workers = 1
 
@@ -3714,11 +3938,12 @@ class GraphEngine:
                 global_selected_styles=global_selected_styles,
             )
             est_lines = int(est_info.get("estimated_lines", 0) or 0)
+            est_lines_for_single = est_lines
             has_heavy = bool(
                 est_info.get("has_particles", False)
                 or est_info.get("has_slicer", False)
                 or any(
-                    str(n.get("type", "")) in ("Shape/Clipper", "Shape/IMG to Shape", "Shape/Union & Divide", "Functions/IMG to pixels")
+                    str(n.get("type", "")) in ("Shape/Clipper", "Shape/IMG to Shape", "Shape/Union & Divide", "Shape/Stroke", "Functions/IMG to pixels")
                     for n in self.nodes.values()
                 )
             )
@@ -3736,9 +3961,16 @@ class GraphEngine:
                         and str((n.get("properties") or {}).get("iterator", "syl")).strip().lower() in ("char", "syl", "word")
                         for n in self.nodes.values()
                     )
+                    has_maxloop = any(
+                        str(n.get("type", "")) == "Loops/MaxLoop"
+                        for n in self.nodes.values()
+                    )
                     if has_sub_unit_loop:
                         execution_level = 2
                         max_workers = target_pool_workers
+                    elif has_maxloop and est_lines >= 2:
+                        execution_level = 3
+                        max_workers = min(target_pool_workers, est_lines)
                     elif num_active > 1:
                         execution_level = 1
                         max_workers = min(target_pool_workers, num_active)
@@ -3748,7 +3980,7 @@ class GraphEngine:
 
         self._last_execution_level = execution_level
 
-        if execution_level in (1, 2):
+        if execution_level in (1, 2, 3):
             stop_monitor = threading.Event()
             monitor_th = None
             aborted_or_failed = False
@@ -3802,8 +4034,33 @@ class GraphEngine:
                             "global_selected_styles": list(global_selected_styles),
                             "chunk_indices": chunk_indices,
                             "unit_shard": None,
+                            "maxloop_shard": None,
                             "preview_time_window": preview_time_window,
                             "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
+                            "font_resolve_seed": font_resolve_seed,
+                        })
+                elif execution_level == 2:
+                    all_active_set = set(active_indices)
+                    for w_idx in range(max_workers):
+                        payloads.append({
+                            "graph_data": getattr(self, 'raw_graph', {}),
+                            "rx": self.rx,
+                            "ry": self.ry,
+                            "fd": self.fd,
+                            "default_audio_source": self.default_audio_source,
+                            "dialogue_items": non_comment_items,
+                            "styles": styles,
+                            "particle_caches": cached_particle_data,
+                            "target_output_id": target_out,
+                            "allow_fallback_select_all": allow_fallback_select_all,
+                            "global_selected_styles": list(global_selected_styles),
+                            "chunk_indices": all_active_set,
+                            "unit_shard": (w_idx, max_workers),
+                            "maxloop_shard": None,
+                            "preview_time_window": preview_time_window,
+                            "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
                             "font_resolve_seed": font_resolve_seed,
                         })
                 else:
@@ -3822,9 +4079,11 @@ class GraphEngine:
                             "allow_fallback_select_all": allow_fallback_select_all,
                             "global_selected_styles": list(global_selected_styles),
                             "chunk_indices": all_active_set,
-                            "unit_shard": (w_idx, max_workers),
+                            "unit_shard": None,
+                            "maxloop_shard": (w_idx, max_workers),
                             "preview_time_window": preview_time_window,
                             "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
                             "font_resolve_seed": font_resolve_seed,
                         })
 
@@ -3933,6 +4192,17 @@ class GraphEngine:
                 else :
                     _GLOBAL_ACTIVE_EXECUTOR =None 
         else :
+            if callable(progress_callback) and est_lines_for_single <= 0:
+                try:
+                    _est_single = self.estimate_workload(
+                        non_comment_items,
+                        styles,
+                        allow_fallback_select_all=allow_fallback_select_all,
+                        global_selected_styles=global_selected_styles,
+                    )
+                    est_lines_for_single = int(_est_single.get("estimated_lines", 0) or 0)
+                except Exception:
+                    est_lines_for_single = 0
             self.process_single(
                 dialogue_items,
                 styles,
@@ -3940,7 +4210,8 @@ class GraphEngine:
                 check_cancel_callback,
                 allow_fallback_select_all=allow_fallback_select_all,
                 global_selected_styles=global_selected_styles,
-                preview_time_window=preview_time_window
+                preview_time_window=preview_time_window,
+                estimated_lines=est_lines_for_single,
             )
 
         total_final_lines =len (self .all_generated_lines )
@@ -3993,6 +4264,7 @@ class GraphEngine:
                     _to_int_or_default(x.get('queue_order', 0), 0),
                     _to_int_or_default(x.get('line_idx', 0), 0),
                     _to_int_or_default(x.get('unit_idx', 0), 0),
+                    _to_int_or_default(x.get('maxloop_idx', 0), 0),
                     _to_int_or_default(x.get('seq_idx', 0), 0),
                 ),
             )
@@ -4038,8 +4310,10 @@ def _process_line_chunk_worker(payload: dict):
         global_selected_styles = payload["global_selected_styles"]
         chunk_indices = payload["chunk_indices"]
         unit_shard = payload["unit_shard"]
+        maxloop_shard = payload.get("maxloop_shard")
         preview_time_window = payload["preview_time_window"]
         video_x_correct_factor = payload["video_x_correct_factor"]
+        source_metadata = payload.get("source_metadata")
         font_resolve_seed = payload["font_resolve_seed"]
 
         if font_resolve_seed:
@@ -4063,6 +4337,7 @@ def _process_line_chunk_worker(payload: dict):
             fd,
             default_audio_source=default_audio_source,
             video_x_correct_factor=video_x_correct_factor,
+            source_metadata=source_metadata,
         )
         worker_engine.shared_line_counter = _WORKER_LINE_COUNTER
         worker_engine.shared_cancel_flag = _WORKER_CANCEL_FLAG
@@ -4081,6 +4356,7 @@ def _process_line_chunk_worker(payload: dict):
             chunk_indices=chunk_indices,
             preview_time_window=preview_time_window,
             unit_shard=unit_shard,
+            maxloop_shard=maxloop_shard,
         )
         return worker_engine.all_generated_lines
     except Exception:

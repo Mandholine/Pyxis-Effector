@@ -42,7 +42,9 @@ from services.logging_service import _LogBufferStream
 from shell.win32_hooks import (
     apply_app_user_model_id as _apply_app_user_model_id,
     apply_pyxis_window_icon as _apply_pyxis_window_icon,
+    disable_windows_power_throttling as _disable_windows_power_throttling,
     setup_windows_job_object as _setup_windows_job_object,
+    suppress_multiprocessing_spawn_cursor as _suppress_multiprocessing_spawn_cursor,
 )
 from shell.window_manager import WindowManager
 
@@ -68,6 +70,8 @@ except Exception:
     pass
 
 _apply_app_user_model_id(PYXIS_APP_ID)
+_disable_windows_power_throttling()
+_suppress_multiprocessing_spawn_cursor()
 _GLOBAL_JOB_OBJECT = _setup_windows_job_object()
 
 

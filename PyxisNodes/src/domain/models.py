@@ -47,6 +47,156 @@ Downstream Callers:
 
 from typing import Optional
 
+class PyxisUnitList(list):
+    """List of PyxisUnit items supporting index 'n' to address the last element."""
+
+    @property
+    def n(self) -> int:
+        return len(self)
+
+    @property
+    def cn(self) -> int:
+        return sum(
+            1 for u in self
+            if not getattr(u, "is_blank", False) and bool(str(getattr(u, "text_stripped", "")).strip())
+        )
+
+    def __getitem__(self, index):
+        if isinstance(index, str) and index.strip().lower() == "n":
+            if not self:
+                raise IndexError("PyxisUnitList is empty")
+            return super().__getitem__(-1)
+        return super().__getitem__(index)
+
+
+_AMBIGUOUS_SUMMARY_ATTRS = frozenset({
+    "i", "ci", "x", "y", "prev", "next",
+    "is_first", "is_last", "has_prev", "has_next",
+    "syl_i", "word_i",
+})
+
+
+class CollectionSummaryProxy:
+    """Read-only aggregate view over a collection of PyxisUnit objects for higher-order loop modes."""
+
+    def __init__(self, units, is_noblank: bool = True, role: str = "unit"):
+        raw = list(units) if units else []
+        self._raw = PyxisUnitList(raw)
+        vis = [
+            u for u in raw
+            if not getattr(u, "is_blank", False) and bool(str(getattr(u, "text_stripped", "")).strip())
+        ]
+        self._visible = PyxisUnitList(vis if vis else raw)
+        self._is_noblank = bool(is_noblank)
+        self._role = str(role or "unit")
+
+    @property
+    def _active(self) -> PyxisUnitList:
+        return self._visible if self._is_noblank else self._raw
+
+    @property
+    def n(self) -> int:
+        return len(self._active)
+
+    @property
+    def cn(self) -> int:
+        return len(self._visible)
+
+    def __len__(self) -> int:
+        return len(self._active)
+
+    def __iter__(self):
+        return iter(self._active)
+
+    def __getitem__(self, index):
+        return self._active[index]
+
+    @property
+    def start_time(self):
+        items = self._active
+        return getattr(items[0], "start_time", 0) if items else 0
+
+    @property
+    def st(self):
+        return self.start_time
+
+    @property
+    def end_time(self):
+        items = self._active
+        return getattr(items[-1], "end_time", 0) if items else 0
+
+    @property
+    def et(self):
+        return self.end_time
+
+    @property
+    def duration(self):
+        items = self._active
+        if not items:
+            return 0
+        return max(0, self.end_time - self.start_time)
+
+    @property
+    def dur(self):
+        return self.duration
+
+    @property
+    def mid_time(self):
+        return self.start_time + (self.duration / 2.0)
+
+    @property
+    def left(self) -> float:
+        items = self._active
+        return min((float(getattr(u, "left", 0.0)) for u in items), default=0.0)
+
+    @property
+    def right(self) -> float:
+        items = self._active
+        return max((float(getattr(u, "right", 0.0)) for u in items), default=0.0)
+
+    @property
+    def top(self) -> float:
+        items = self._active
+        return min((float(getattr(u, "top", 0.0)) for u in items), default=0.0)
+
+    @property
+    def bottom(self) -> float:
+        items = self._active
+        return max((float(getattr(u, "bottom", 0.0)) for u in items), default=0.0)
+
+    @property
+    def width(self) -> float:
+        return max(0.0, self.right - self.left)
+
+    @property
+    def height(self) -> float:
+        return max(0.0, self.bottom - self.top)
+
+    @property
+    def center(self) -> float:
+        return self.left + (self.width / 2.0)
+
+    @property
+    def middle(self) -> float:
+        return self.top + (self.height / 2.0)
+
+    @property
+    def text(self) -> str:
+        return "".join(str(getattr(u, "text", "")) for u in self._active)
+
+    @property
+    def text_stripped(self) -> str:
+        return "".join(str(getattr(u, "text_stripped", "")) for u in self._active)
+
+    def __getattr__(self, name: str):
+        if name in _AMBIGUOUS_SUMMARY_ATTRS:
+            raise AttributeError(
+                f"'{self._role}.{name}' is ambiguous in a summary context with {len(self._active)} items; "
+                f"index an item explicitly (e.g. {self._role}[0].{name} or {self._role}['n'].{name})."
+            )
+        raise AttributeError(f"'{type(self).__name__}' ({self._role}) has no attribute '{name}'")
+
+
 class PyxisUnit:
     """
     Canonical base entity for any typographic, syllabic, or character unit.
@@ -103,7 +253,8 @@ class PyxisUnit:
 
         self.line, self.word = None, None
         self._syl_obj = None
-        self.chars = []
+        self.chars = PyxisUnitList()
+        self.syls = PyxisUnitList()
         self.prev = None
         self.next = None
         self.style_override = None
@@ -167,11 +318,19 @@ class PyxisUnit:
     def descend(self, val):
         self.descent = float(val)
 
+    def get_ink(self, preserve_tags: bool = True):
+        """Returns cached InkMetrics honoring the active preserve_tags setting."""
+        if preserve_tags:
+            if getattr(self, '_ink_obj', None) is None:
+                self._ink_obj = InkMetrics(self, preserve_tags=True)
+            return self._ink_obj
+        if getattr(self, '_ink_obj_no_tags', None) is None:
+            self._ink_obj_no_tags = InkMetrics(self, preserve_tags=False)
+        return self._ink_obj_no_tags
+
     @property
     def ink(self):
-        if getattr(self, '_ink_obj', None) is None:
-            self._ink_obj = InkMetrics(self)
-        return self._ink_obj
+        return self.get_ink(True)
 
     @property
     def text_spacestripped(self):
@@ -406,8 +565,9 @@ class InkMetrics:
         center, middle (float): Net visual centroid of the glyph.
         x, y (float): Direct aliases for center and middle.
     """
-    def __init__(self, unit=None):
+    def __init__(self, unit=None, preserve_tags: bool = True):
         self._unit = unit
+        self._preserve_tags = bool(preserve_tags)
         self._computed = False
         self._left = 0.0
         self._top = 0.0
@@ -483,7 +643,14 @@ class InkMetrics:
 
             font_params = FontVectorEngine.extract_font_params(
                 text=str(text),
-                context={"active_unit": u, "active_line": line, "unit": u, "line": line, "styleref": styleref}
+                context={
+                    "active_unit": u,
+                    "active_line": line,
+                    "unit": u,
+                    "line": line,
+                    "styleref": styleref,
+                    "preserve_tags": self._preserve_tags,
+                }
             )
 
             metrics = FontVectorEngine.get_metrics(
@@ -591,12 +758,20 @@ class InkNamespace:
     def __init__(self, context=None):
         self._context = context or {}
 
+    def _get_ink(self, obj):
+        if not obj:
+            return InkMetrics(None)
+        preserve_tags = bool(self._context.get('preserve_tags', True))
+        if hasattr(obj, 'get_ink'):
+            return obj.get_ink(preserve_tags)
+        return obj.ink
+
     @property
     def l(self):
         line = self._context.get('active_line') or self._context.get('line')
         if not line and self._context.get('active_unit'):
             line = getattr(self._context.get('active_unit'), 'line', None)
-        return line.ink if line else InkMetrics(None)
+        return self._get_ink(line)
 
     @property
     def line(self):
@@ -611,7 +786,7 @@ class InkNamespace:
                 syl_obj = getattr(u, 'syl', None)
             elif getattr(u, 'unit_type', None) != 'word':
                 syl_obj = u
-        return syl_obj.ink if syl_obj else InkMetrics(None)
+        return self._get_ink(syl_obj)
 
     @property
     def char(self):
@@ -620,7 +795,7 @@ class InkNamespace:
             u = self._context.get('active_unit')
             if getattr(u, 'unit_type', None) in ('char', 'character'):
                 char_obj = u
-        return char_obj.ink if char_obj else InkMetrics(None)
+        return self._get_ink(char_obj)
 
     @property
     def word(self):
@@ -629,11 +804,11 @@ class InkNamespace:
             u = self._context.get('active_unit')
             if getattr(u, 'unit_type', None) == 'word':
                 word_obj = u
-        return word_obj.ink if word_obj else InkMetrics(None)
+        return self._get_ink(word_obj)
 
     def _active_ink(self):
         u = self._context.get('active_unit') or self._context.get('syl') or self._context.get('char') or self._context.get('word') or self._context.get('line')
-        return u.ink if u else InkMetrics(None)
+        return self._get_ink(u)
 
     @property
     def left(self): return self._active_ink().left
@@ -781,7 +956,7 @@ class PyxisLine(PyxisUnit):
         self.margin_t, self.margin_b = 0, 0
         self.is_selected = False
         self.is_comment = False
-        self.syls, self.words = [], []
+        self.syls, self.words = PyxisUnitList(), PyxisUnitList()
         self.line = self
         self.styleref = StyleRef()
         self.style_override = None
