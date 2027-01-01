@@ -6,34 +6,71 @@ name: Build release packages
 #
 # - Pushing a v* tag builds all 5 platform archives and attaches them + Pyxis_engine.lua
 #   to the corresponding GitHub Release.
-# - Triggering via workflow_dispatch builds the archives as downloadable CI artifacts.
+# - Triggering via workflow_dispatch builds the selected platform (or all) as downloadable
+#   CI artifacts without creating a Release.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform to build (or 'all' for all 5 platforms)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - win64
+          - linux64
+          - linux-arm64
+          - macos-arm64
+          - macos-x64
 
 permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Select build platforms
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Compute platform matrix
+        id: set-matrix
+        shell: python
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          import json, os
+
+          all_platforms = [
+              {"platform": "win64", "runner": "windows-latest"},
+              {"platform": "linux64", "runner": "ubuntu-latest"},
+              {"platform": "linux-arm64", "runner": "ubuntu-24.04-arm"},
+              {"platform": "macos-arm64", "runner": "macos-latest"},
+              {"platform": "macos-x64", "runner": "macos-15-intel"},
+          ]
+          event_name = os.environ.get("EVENT_NAME", "")
+          target = os.environ.get("TARGET_PLATFORM", "all")
+          if event_name == "workflow_dispatch" and target and target != "all":
+              selected = [p for p in all_platforms if p["platform"] == target]
+              if not selected:
+                  raise SystemExit(f"Unsupported platform input: {target}")
+          else:
+              selected = all_platforms
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"matrix={json.dumps({'include': selected})}\n")
+
   build:
     name: ${{ matrix.platform }}
+    needs: prepare
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: win64
-            runner: windows-latest
-          - platform: linux64
-            runner: ubuntu-latest
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos-arm64
-            runner: macos-latest
-          - platform: macos-x64
-            runner: macos-15-intel
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -48,10 +85,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config nasm libass-dev zlib1g-dev
 
-      - name: Install native build dependencies (macOS)
-        if: startsWith(matrix.platform, 'macos')
+      - name: Install native build dependencies (macOS ARM64)
+        if: matrix.platform == 'macos-arm64'
         run: |
           brew install pkg-config nasm libass
+
+      - name: Install native build dependencies (macOS Intel x64 via MacPorts)
+        if: matrix.platform == 'macos-x64'
+        run: |
+          if ! command -v port >/dev/null 2>&1; then
+            MACOS_VER="$(sw_vers -productVersion | cut -d. -f1)"
+            case "$MACOS_VER" in
+              15) OS_NAME="Sequoia" ;;
+              14) OS_NAME="Sonoma" ;;
+              13) OS_NAME="Ventura" ;;
+              *) echo "Unsupported macOS version for MacPorts bootstrap: $MACOS_VER"; exit 1 ;;
+            esac
+            PKG_URL="$(curl -fsSL https://api.github.com/repos/macports/macports-base/releases/latest \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name'].endswith('-${MACOS_VER}-${OS_NAME}.pkg')))")"
+            echo "Downloading MacPorts from $PKG_URL"
+            curl -fsSL "$PKG_URL" -o /tmp/macports.pkg
+            sudo installer -pkg /tmp/macports.pkg -target /
+            rm -f /tmp/macports.pkg
+          fi
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          sudo port selfupdate
+          sudo port install -N pkgconfig nasm libass
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig" >> "$GITHUB_ENV"
 
       - name: Build standalone release package
         env:
