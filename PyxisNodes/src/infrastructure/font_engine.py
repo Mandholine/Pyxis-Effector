@@ -1015,9 +1015,13 @@ class FontEngine:
                     iso_widths_64.append(float(face.glyph.metrics.horiAdvance))
 
             if abs(spacing) < 1e-4 and len(text) > 1:
-                from infrastructure.font_shaper import project_shaped_char_metrics, shape_text_harfbuzz
+                shaped = None
+                try:
+                    from infrastructure.font_shaper import project_shaped_char_metrics, shape_text_harfbuzz
 
-                shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
+                    shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
+                except Exception:
+                    shaped = None
                 if shaped:
                     advs_64, iso_64, is_liga_list, _has_liga = project_shaped_char_metrics(
                         shaped, text, isolated_widths_64=iso_widths_64
@@ -1031,9 +1035,29 @@ class FontEngine:
                         for i in range(len(text))
                     ]
 
+            adv_widths_64 = list(iso_widths_64)
+            if kerning and abs(spacing) < 1e-4 and len(text) > 1:
+                try:
+                    with cls._ft_lock:
+                        face = cls._get_freetype_face(path, font_size, face_index=face_index)
+                        if bool(getattr(face, "has_kerning", False)):
+                            kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
+                            prev_gidx = 0
+                            for i, char in enumerate(text):
+                                gidx = face.get_char_index(char)
+                                if prev_gidx and gidx:
+                                    try:
+                                        kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                                        adv_widths_64[i - 1] += float(kern.x)
+                                    except Exception:
+                                        pass
+                                prev_gidx = gidx
+                except Exception:
+                    pass
+
             return [
                 {
-                    "advance": cls.snap_26_6((iso_widths_64[i] / 64.0) * sc_factor),
+                    "advance": cls.snap_26_6((adv_widths_64[i] / 64.0) * sc_factor),
                     "isolated_width": cls.snap_26_6((iso_widths_64[i] / 64.0) * sc_factor),
                     "is_ligature": False,
                 }
@@ -1123,21 +1147,34 @@ class FontEngine:
         try:
             total_advance: Optional[float] = None
             if abs(spacing) < 1e-4 and len(text) > 1:
-                from infrastructure.font_shaper import shape_text_harfbuzz
+                try:
+                    from infrastructure.font_shaper import shape_text_harfbuzz
 
-                shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
-                if shaped:
-                    total_advance = sum(float(g["x_advance_64"]) for g in shaped) / 64.0
+                    shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
+                    if shaped:
+                        total_advance = sum(float(g["x_advance_64"]) for g in shaped) / 64.0
+                except Exception:
+                    total_advance = None
 
             if total_advance is None:
                 with cls._ft_lock:
                     face = cls._get_freetype_face(path, font_size, face_index=face_index)
                     load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
+                    use_kern = bool(kerning) and abs(spacing) < 1e-4 and bool(getattr(face, "has_kerning", False))
+                    kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
                     acc = 0.0
+                    prev_gidx = 0
                     for char in text:
                         gidx = face.get_char_index(char)
+                        if use_kern and prev_gidx and gidx:
+                            try:
+                                kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                                acc += float(kern.x) / 64.0
+                            except Exception:
+                                pass
                         face.load_glyph(gidx, load_flags)
                         acc += float(face.glyph.metrics.horiAdvance) / 64.0
+                        prev_gidx = gidx
                     total_advance = acc
 
             base_w = total_advance * (scale_x / 100.0)

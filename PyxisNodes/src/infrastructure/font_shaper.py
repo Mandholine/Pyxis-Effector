@@ -27,7 +27,15 @@ import os
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
-import uharfbuzz as hb
+try:
+    import uharfbuzz as hb
+except ImportError:
+    hb = None
+
+
+def is_available() -> bool:
+    """Returns True when uharfbuzz is importable in the active Python environment."""
+    return hb is not None
 
 _MAX_FONT_CACHE = 64
 _FONT_CACHE: "OrderedDict[Tuple[str, int, int, int], Tuple[hb.Font, float, int]]" = OrderedDict()
@@ -99,7 +107,7 @@ def shape_text_harfbuzz(
         'gid', 'cluster', 'x_advance_64', 'y_advance_64', 'x_offset_64', 'y_offset_64'.
         Returns None if the font file cannot be loaded or text is empty.
     """
-    if not text or not font_path or not os.path.isfile(font_path):
+    if hb is None or not text or not font_path or not os.path.isfile(font_path):
         return None
 
     hb_features: Dict[str, bool] = {"kern": bool(kerning)}

@@ -120,7 +120,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python tools/build_release.py --platform ${{ matrix.platform }}
 
-      - name: Verify native binaries in archive
+      - name: Verify native binaries and font shaping modules in archive
         shell: python
         run: |
           import sys, zipfile
@@ -128,6 +128,10 @@ jobs:
           plat = "${{ matrix.platform }}"
           ext = ".exe" if plat == "win64" else ""
           required = {f"PyxisNodes/bin/{name}{ext}" for name in ("ffmpeg", "potrace", "img2ass", "libass_profiler")}
+          required |= {
+              "PyxisNodes/src/infrastructure/font_shaper.py",
+              "PyxisNodes/src/infrastructure/_coretext_resolver.py",
+          }
           zips = list(Path("dist").glob(f"PyxisEffector-v*-{plat}.zip"))
           if not zips:
               sys.exit(f"No release archive found in dist/ for {plat}")
@@ -135,8 +139,11 @@ jobs:
               names = set(zf.namelist())
           missing = required - names
           if missing:
-              sys.exit(f"Archive {zips[0].name} is missing required native binaries: {sorted(missing)}")
-          print(f"Verified all 4 native binaries in {zips[0].name}: {sorted(required)}")
+              sys.exit(f"Archive {zips[0].name} is missing required artifacts: {sorted(missing)}")
+          has_uharfbuzz = any("/uharfbuzz/" in n for n in names)
+          if not has_uharfbuzz:
+              sys.exit(f"Archive {zips[0].name} is missing bundled uharfbuzz package")
+          print(f"Verified native binaries, font shaping modules, and uharfbuzz in {zips[0].name}")
 
       - uses: actions/upload-artifact@v4
         with:

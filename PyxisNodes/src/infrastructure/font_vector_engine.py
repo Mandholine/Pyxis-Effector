@@ -1107,10 +1107,21 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
                         pass
                     cur_cursor_x += x_adv
             else:
+                use_kern = bool(kerning) and abs(spacing) < 1e-4 and bool(getattr(face, "has_kerning", False))
+                kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
+                prev_gidx = 0
                 for idx, ch in enumerate(text_w):
+                    gidx = face.get_char_index(ch)
+                    if use_kern and prev_gidx and gidx:
+                        try:
+                            kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                            cur_cursor_x += float(kern.x)
+                        except Exception:
+                            pass
                     try:
-                        face.load_char(ch, load_flags)
+                        face.load_glyph(gidx, load_flags)
                     except Exception:
+                        prev_gidx = gidx
                         continue
                     _emit_outline(face.glyph.outline, cur_cursor_x, 0.0)
                     adv_64 = float(face.glyph.metrics.horiAdvance)
@@ -1118,6 +1129,7 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
                         cur_cursor_x += adv_64 + sp_64
                     else:
                         cur_cursor_x += adv_64
+                    prev_gidx = gidx
 
         scale_factor_x = (1.0 / 64.0) * float(scale) * (float(scale_x) / 100.0) * float(video_x_correct_factor)
         scale_factor_y = (1.0 / 64.0) * float(scale) * (float(scale_y) / 100.0)
