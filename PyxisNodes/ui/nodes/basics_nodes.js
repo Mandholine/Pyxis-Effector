@@ -25,197 +25,17 @@
  */
 
         function containsAssdrawDrawing(val) {
-            if (!val || typeof val !== "string") return false;
-            const str = val.trim();
-            if (/^m\s+[-?\d]/i.test(str) || /^m\s*[-?\d]/i.test(str) || str.startsWith("m ") || str.startsWith("m-") || str.startsWith("m0")) {
-                return true;
-            }
-            if (/\bm\s+[-?\d]/i.test(str) && (/\b[lbcs]\s+[-?\d]/i.test(str) || str.includes(" b ") || str.includes(" l ") || str.includes(" c ") || str.includes(" s "))) {
-                return true;
-            }
-            if (str.includes("m ") && (str.includes(" l ") || str.includes(" b ") || str.includes(" c ") || str.includes(" s "))) {
-                return true;
-            }
-            return false;
+            return window.PyxisUICanvasKit.containsAssdrawDrawing(val);
         }
         window.containsAssdrawDrawing = containsAssdrawDrawing;
 
-        /**
-         * Splits a single line (without newlines) into logical ASS tag / expression units
-         * so both Canvas wrapping and <wbr> injection break at identical boundaries.
-         */
         function splitLogicalUnits(line) {
-            if (!line || typeof line !== "string") return [];
-            const units = [];
-            let current = "";
-            for (let i = 0; i < line.length; i++) {
-                const ch = line[i];
-                const prev = i > 0 ? line[i - 1] : "";
-                if (current.length > 0) {
-                    if (ch === "\\" && prev !== "\\" && prev !== " " && prev !== "\t") {
-                        units.push(current);
-                        current = "";
-                    } else if ((ch === "+" || ch === "-" || ch === "*" || ch === "/") && /[a-zA-Z0-9_.)]/.test(prev)) {
-                        units.push(current);
-                        current = "";
-                    }
-                }
-                current += ch;
-                if (ch === " " || ch === "\t") {
-                    units.push(current);
-                    current = "";
-                } else if (ch === "," || ch === ";") {
-                    const next = i + 1 < line.length ? line[i + 1] : "";
-                    if (next !== " " && next !== "\t" && next !== "," && next !== ";") {
-                        units.push(current);
-                        current = "";
-                    }
-                }
-            }
-            if (current.length > 0) {
-                units.push(current);
-            }
-            return units;
+            return window.PyxisUICanvasKit.splitLogicalUnits(line);
         }
         window.splitLogicalUnits = splitLogicalUnits;
 
         function wrapTextToPixelWidth(text, maxPixelWidth, font, logicalBreak, maxLines) {
-            if (!text || typeof text !== "string") return [""];
-            const maxW = Math.max(20, maxPixelWidth || 300);
-            const fontStr = font || "bold 12px Consolas, monospace";
-
-            const rawLines = text.split("\n");
-            const result = [];
-            const maxResultLines = (typeof maxLines === "number" && maxLines > 0) ? maxLines : 200; // Cap to prevent massive arrays for huge text
-
-            for (let i = 0; i < rawLines.length; i++) {
-                if (result.length >= maxResultLines) {
-                    result.push("...");
-                    break;
-                }
-                const line = rawLines[i];
-                if (!line) {
-                    result.push("");
-                    continue;
-                }
-                if (getExactTextWidth(line, fontStr) <= maxW) {
-                    result.push(line);
-                    continue;
-                }
-
-                if (logicalBreak) {
-                    const units = splitLogicalUnits(line);
-                    let current = "";
-                    for (let j = 0; j < units.length; j++) {
-                        if (result.length >= maxResultLines) {
-                            current = "";
-                            result.push("...");
-                            break;
-                        }
-                        const unit = units[j];
-                        const testLine = current + unit;
-                        if (getExactTextWidth(testLine, fontStr) <= maxW) {
-                            current = testLine;
-                        } else {
-                            if (current) {
-                                result.push(current);
-                                current = "";
-                                if (result.length >= maxResultLines) {
-                                    result.push("...");
-                                    break;
-                                }
-                            }
-                            if (getExactTextWidth(unit, fontStr) <= maxW) {
-                                current = unit;
-                            } else {
-                                // Character-level fallback only when a single atomic unit exceeds maxW
-                                let sub = "";
-                                for (let c = 0; c < unit.length; c++) {
-                                    if (result.length >= maxResultLines) {
-                                        sub = "";
-                                        result.push("...");
-                                        break;
-                                    }
-                                    const ch = unit[c];
-                                    const nextSub = sub + ch;
-                                    if (sub && getExactTextWidth(nextSub, fontStr) > maxW) {
-                                        result.push(sub);
-                                        sub = ch;
-                                    } else {
-                                        sub = nextSub;
-                                    }
-                                }
-                                current = sub;
-                            }
-                        }
-                    }
-                    if (current) {
-                        result.push(current);
-                    }
-                    continue;
-                }
-
-                const tokens = line.split(" ");
-                let current = "";
-                for (let j = 0; j < tokens.length; j++) {
-                    if (result.length >= maxResultLines) {
-                        current = "";
-                        result.push("...");
-                        break;
-                    }
-                    const token = tokens[j];
-                    if (token === "" && j > 0) {
-                        const testSpace = current + " ";
-                        if (getExactTextWidth(testSpace, fontStr) <= maxW) {
-                            current = testSpace;
-                        } else {
-                            result.push(current);
-                            current = "";
-                        }
-                        continue;
-                    }
-                    const testLine = current ? (current + " " + token) : token;
-                    if (getExactTextWidth(testLine, fontStr) <= maxW) {
-                        current = testLine;
-                    } else {
-                        if (current) {
-                            result.push(current);
-                            current = "";
-                            if (result.length >= maxResultLines) {
-                                result.push("...");
-                                break;
-                            }
-                        }
-                        if (getExactTextWidth(token, fontStr) <= maxW) {
-                            current = token;
-                        } else {
-                            // Character-level fallback matching CSS overflow-wrap / word-break: break-word
-                            let sub = "";
-                            for (let c = 0; c < token.length; c++) {
-                                if (result.length >= maxResultLines) {
-                                    sub = "";
-                                    result.push("...");
-                                    break;
-                                }
-                                const ch = token[c];
-                                const nextSub = sub + ch;
-                                if (sub && getExactTextWidth(nextSub, fontStr) > maxW) {
-                                    result.push(sub);
-                                    sub = ch;
-                                } else {
-                                    sub = nextSub;
-                                }
-                            }
-                            current = sub;
-                        }
-                    }
-                }
-                if (current) {
-                    result.push(current);
-                }
-            }
-
-            return result.length > 0 ? result : [""];
+            return window.PyxisUICanvasKit.wrapTextToPixelWidth(text, maxPixelWidth, font, logicalBreak, maxLines);
         }
         window.wrapTextToPixelWidth = wrapTextToPixelWidth;
 
@@ -474,9 +294,7 @@
                     ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
                     ctx.strokeStyle = "#8b5cf6";
                     ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(btnX, btnY, btnW, btnH, 10);
-                    else ctx.rect(btnX, btnY, btnW, btnH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, btnY, btnW, btnH, 10);
                     ctx.fill();
                     ctx.stroke();
 
@@ -755,9 +573,7 @@
                 ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
                 ctx.strokeStyle = "#8b5cf6";
                 ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(modeBtnX, modeBtnY, modeBtnW, modeBtnH, 10);
-                else ctx.rect(modeBtnX, modeBtnY, modeBtnW, modeBtnH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, modeBtnX, modeBtnY, modeBtnW, modeBtnH, 10);
                 ctx.fill();
                 ctx.stroke();
 
@@ -773,30 +589,13 @@
                 const minusBtnX = 54;
                 const minusBtnW = 26;
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = "#10b981";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(plusBtnX, headerY, plusBtnW, btnH, 5);
-                else ctx.rect(plusBtnX, headerY, plusBtnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = "#a7f3d0";
-                ctx.fillText("+", plusBtnX + plusBtnW / 2, headerY + 13);
-
                 const canRemove = this.inputs && (this.inputs.length > 2);
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = canRemove ? "#ef4444" : "#4b5563";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(minusBtnX, headerY, minusBtnW, btnH, 5);
-                else ctx.rect(minusBtnX, headerY, minusBtnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = canRemove ? "#fca5a5" : "#64748b";
-                ctx.fillText("-", minusBtnX + minusBtnW / 2, headerY + 13);
+                window.PyxisUICanvasKit.drawExpandPair(ctx, {
+                    variant: "translucent",
+                    canRemove,
+                    plus: { x: plusBtnX, y: headerY, w: plusBtnW, h: btnH },
+                    minus: { x: minusBtnX, y: headerY, w: minusBtnW, h: btnH }
+                });
 
                 // 3. Contextual separator selector button in bottom-right (only in basic mode)
                 if (curMode.toLowerCase() === "basic") {
@@ -815,9 +614,7 @@
                     ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
                     ctx.strokeStyle = "#0284c7";
                     ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(sepBtnX, sepBtnY, sepBtnW, sepBtnH, 10);
-                    else ctx.rect(sepBtnX, sepBtnY, sepBtnW, sepBtnH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, sepBtnX, sepBtnY, sepBtnW, sepBtnH, 10);
                     ctx.fill();
                     ctx.stroke();
 
@@ -956,9 +753,7 @@ function setupDynamicInlineNode(node) {
                                         const w = this.widgets.find(w => w.property === "invert" || w.name === "Invertir" || w.name === "Invert");
                                         if (w) w.value = nextMode.full;
                                     }
-                                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                                    if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("invert-cycle");
-                                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                                    window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "invert-cycle" });
 
                                     if (!this._isTracing && window.PyxisApiClient && window.PyxisApiClient.hasMethod('trace_image_api')) {
                                         this._isTracing = true;
@@ -1019,9 +814,7 @@ function setupDynamicInlineNode(node) {
                                             this.size = [manualW > 0 ? Math.max(manualW, sz[0]) : sz[0], sz[1]];
                                         }
                                     }
-                                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                                    if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("mode-cycle-order");
-                                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                                    window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "mode-cycle-order" });
                                     return true;
                                 }
 
@@ -1058,9 +851,7 @@ function setupDynamicInlineNode(node) {
                                             this.size = [manualW > 0 ? Math.max(manualW, sz[0]) : sz[0], sz[1]];
                                         }
                                     }
-                                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                                    if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("mode-cycle-osc");
-                                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                                    window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "mode-cycle-osc" });
                                     return true;
                                 }
                             } else {
@@ -1095,9 +886,7 @@ function setupDynamicInlineNode(node) {
                                         if (typeof hidePyxisRetimeModeTooltip === "function") hidePyxisRetimeModeTooltip();
                                         updateNodeModeInputs(this);
                                         if (this.computeSize) this.size = this.computeSize();
-                                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("mode-cycle");
-                                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "mode-cycle" });
                                         return true;
                                     }
                                 }
@@ -1220,6 +1009,10 @@ function setupDynamicInlineNode(node) {
             const oldConfigure = node.onConfigure;
             node.onConfigure = function(info) {
                 if (oldConfigure) oldConfigure.call(this, info);
+                if (typeof this.syncMoveTextSlots === "function") {
+                    this.syncMoveTextSlots();
+                    return;
+                }
                 updateNodeModeInputs(this);
                 if (this.computeSize) {
                     const sz = this.computeSize();
@@ -1227,28 +1020,6 @@ function setupDynamicInlineNode(node) {
                     this.size = [manualW > 0 ? Math.max(manualW, sz[0]) : sz[0], sz[1]];
                 }
             };
-
-            if (node.type === "Functions/Move Tag" || node.title === "Move Tag") {
-                const refreshMoveTagUi = (target) => {
-                    updateNodeModeInputs(target);
-                    if (target.computeSize) {
-                        const sz = target.computeSize();
-                        const manualW = (target._manual_width !== undefined) ? target._manual_width : 0;
-                        target.size = [manualW > 0 ? Math.max(manualW, sz[0]) : sz[0], sz[1]];
-                    }
-                    if (target.setDirtyCanvas) target.setDirtyCanvas(true, true);
-                };
-                const oldConnChange = node.onConnectionsChange;
-                node.onConnectionsChange = function(type, slot, connected, link_info, input_info) {
-                    if (oldConnChange) oldConnChange.call(this, type, slot, connected, link_info, input_info);
-                    if (type === LiteGraph.INPUT) refreshMoveTagUi(this);
-                };
-                const oldPropChanged = node.onPropertyChanged;
-                node.onPropertyChanged = function(name, value) {
-                    if (oldPropChanged) oldPropChanged.call(this, name, value);
-                    if (name === "points" || name === "mode") refreshMoveTagUi(this);
-                };
-            }
 
             node.computeSize = function() {
                 const numOutputs = (this.outputs && this.outputs.length) ? this.outputs.length : 0;
@@ -1436,7 +1207,7 @@ function setupDynamicInlineNode(node) {
                     req_h = 152;
                 } else if (titleText.includes("Clip") || titleText === "Manipulator" || titleText === "Manipulador" || titleText === "Transform" || titleText === "Transformar" || titleText === "Stroke" || titleText === "Trazo" || titleText === "Ipol" || titleText === "Interpolator" || titleText === "Synced" || titleText === "Union & Divide" || titleText === "Unir y Dividir" || (this.type && (String(this.type).endsWith("/Manipulator") || String(this.type).endsWith("/Transform") || String(this.type).endsWith("/Stroke") || String(this.type).endsWith("/Ipol") || String(this.type).endsWith("/Synced") || String(this.type).endsWith("/Union & Divide")))) {
                     req_w = Math.max(req_w, 225);
-                } else if (titleText === "Move Tag" || titleText === "Mover Tags" || titleText === "Mover Tag" || titleText === "Move Text" || titleText === "Mover Texto" || (this.type && (String(this.type).endsWith("/Move Tag") || String(this.type) === "Move Tag" || String(this.type).endsWith("/Move Text") || String(this.type) === "Move Text"))) {
+                } else if (titleText === "Move by Tags" || titleText === "Mover por Tags" || titleText === "Move by Return" || titleText === "Mover por Return" || (this.type && (String(this.type).endsWith("/Move by Tags") || String(this.type).endsWith("/Move by Return")))) {
                     req_w = Math.max(req_w, 195);
                 } else if (titleText.includes("Time to Frame") || titleText.includes("Tiempo a Frame") || titleText.includes("Frame to Time") || titleText.includes("Frame a Tiempo") || (this.type && (String(this.type).includes("Time to Frame") || String(this.type).includes("Frame to Time")))) {
                     req_w = Math.max(req_w, Math.ceil((titleW + modeW + 54) * 1.10), 220);
@@ -1497,12 +1268,10 @@ function setupDynamicInlineNode(node) {
                             const terVal = String(modeInfo.tertiaryFull).toLowerCase();
                             const isInverted = terVal === "invertido" || terVal === "invert" || terVal === "true" || terVal === "1";
 
-                            ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                            ctx.strokeStyle = isInverted ? "#f59e0b" : "#8b5cf6";
+                            ctx.fillStyle = window.PyxisUITokens.COLORS.headerPillBg;
+                            ctx.strokeStyle = isInverted ? "#f59e0b" : window.PyxisUITokens.COLORS.controlBorder;
                             ctx.lineWidth = 1.2;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX3, btnY, w3, btnH, 10);
-                            else ctx.rect(btnX3, btnY, w3, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX3, btnY, w3, btnH, 10);
                             ctx.fill();
                             ctx.stroke();
 
@@ -1534,29 +1303,25 @@ function setupDynamicInlineNode(node) {
                             ctx.restore();
                         }
 
-                        ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                        ctx.strokeStyle = "#0284c7";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.headerPillBg;
+                        ctx.strokeStyle = window.PyxisUITokens.COLORS.accents.cyan.secondaryBorder;
                         ctx.lineWidth = 1.2;
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(btnX2, btnY, w2, btnH, 10);
-                        else ctx.rect(btnX2, btnY, w2, btnH);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX2, btnY, w2, btnH, 10);
                         ctx.fill();
                         ctx.stroke();
 
-                        ctx.fillStyle = "#38bdf8";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.accents.cyan.text;
                         ctx.textAlign = "center";
                         ctx.fillText(btnText2, btnX2 + w2 / 2, btnY + 14);
 
-                        ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                        ctx.strokeStyle = "#8b5cf6";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.headerPillBg;
+                        ctx.strokeStyle = window.PyxisUITokens.COLORS.controlBorder;
                         ctx.lineWidth = 1.2;
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(btnX1, btnY, w1, btnH, 10);
-                        else ctx.rect(btnX1, btnY, w1, btnH);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX1, btnY, w1, btnH, 10);
                         ctx.fill();
                         ctx.stroke();
 
-                        ctx.fillStyle = "#a7f3d0";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.controlText;
                         ctx.textAlign = isPickerPill1 ? "left" : "center";
                         ctx.fillText(btnText1, btnX1 + (isPickerPill1 ? 7 : w1 / 2), btnY + 14);
 
@@ -1586,16 +1351,14 @@ function setupDynamicInlineNode(node) {
                         const btnW = Math.max(55, textW + (isPickerPill ? 26 : 14));
                         const btnX = this.size[0] - btnW - 8;
 
-                        ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                        ctx.strokeStyle = "#8b5cf6";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.headerPillBg;
+                        ctx.strokeStyle = window.PyxisUITokens.COLORS.controlBorder;
                         ctx.lineWidth = 1.2;
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(btnX, btnY, btnW, btnH, 10);
-                        else ctx.rect(btnX, btnY, btnW, btnH);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, btnY, btnW, btnH, 10);
                         ctx.fill();
                         ctx.stroke();
 
-                        ctx.fillStyle = "#a7f3d0";
+                        ctx.fillStyle = window.PyxisUITokens.COLORS.controlText;
                         ctx.textAlign = "left";
                         ctx.fillText(btnText, btnX + (isPickerPill ? 7 : (btnW - textW) / 2), btnY + 14);
 
@@ -1646,132 +1409,9 @@ function setupDynamicInlineNode(node) {
                     }
                 }
 
-                let footerCounterText = "";
-                const titleText = String(this.title || this.type || "");
-                const isEn = window.PyxisI18n && window.PyxisI18n.currentLang === "en";
-                const singleShapeText = isEn ? "Single shape." : "Un solo shape.";
-
-                if (titleText.includes("Slicer")) {
-                    const loopMode = String((this.properties && (this.properties.loop_mode !== undefined ? this.properties.loop_mode : "Loops"))).toLowerCase();
-                    if (loopMode.includes("loop") || loopMode.includes("pieza")) {
-                        footerCounterText = "s_i, s_n";
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Piece";
-                    } else {
-                        footerCounterText = singleShapeText;
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Shape Out";
-                    }
-                } else if (titleText.includes("Multi") || (this.type && String(this.type).includes("Multi"))) {
-                    const loopMode = String((this.properties && (this.properties.loop_mode || this.properties.out_mode)) || "Shape").toLowerCase();
-                    if (loopMode.includes("loop") || loopMode.includes("pieza")) {
-                        footerCounterText = "m_i, m_n";
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Piece";
-                    } else {
-                        footerCounterText = singleShapeText;
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Shape Out";
-                    }
-                } else if (titleText === "Array" || titleText === "Arreglo") {
-                    const outMode = String((this.properties && (this.properties.out_mode || this.properties.loop_mode)) || "Loops").toLowerCase();
-                    if (outMode.includes("loop") || outMode.includes("pieza")) {
-                        footerCounterText = "a_i, a_n";
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Piece";
-                    } else {
-                        footerCounterText = singleShapeText;
-                        if (this.outputs && this.outputs[0]) this.outputs[0].name = "Shape Out";
-                    }
-                } else if (titleText === "Union & Divide" || titleText === "Unir y Dividir") {
-                    footerCounterText = "d_i, d_n";
-                } else if (titleText.includes("Text to Particle") || titleText.includes("From Text")) {
-                    footerCounterText = "tp_i, tp_n";
-                } else if (titleText.includes("IMG to pixels") || titleText.includes("IMG to Pixels") || titleText.includes("IMG to Particle")) {
-                    footerCounterText = "ip_i, ip_n";
-                } else if (titleText.includes("Particles")) {
-                    footerCounterText = "p_i, p_n";
-                } else if (titleText.includes("IMG to Shape") || titleText.includes("IMG to shape")) {
-                    footerCounterText = "ish_i, ish_n";
-                } else if (titleText.includes("Concentric Borders") || titleText.includes("Bordes")) {
-                    footerCounterText = "b_i, b_n";
-                } else if (titleText.includes("Clip Gradient")) {
-                    footerCounterText = "c_i, c_n";
-                } else if (titleText === "Builder" || titleText === "Constructor" || (this.type && String(this.type).endsWith("/Builder"))) {
-                    footerCounterText = "bu_i, bu_n";
-                } else if (titleText === "Animation" || titleText === "Animación" || titleText.includes("Animation") || (this.type && String(this.type).includes("Animation"))) {
-                    const varName = (this.properties && this.properties.var_name) ? String(this.properties.var_name).trim() : "an";
-                    footerCounterText = `${varName}_i, ${varName}_n`;
-                } else if (titleText.includes("MaxLoop") || titleText.includes("Max Loop")) {
-                    const varName = (this.properties && this.properties.var_name) ? String(this.properties.var_name).trim() : "j";
-                    footerCounterText = `${varName}, max${varName}`;
-                } else if (titleText.includes("Module") || titleText.includes("Módulo") || titleText.includes("Modulo")) {
-                    function resolveLoopPort(graph, inputPort, defaultVal, isTotal) {
-                        if (graph && inputPort && inputPort.link !== null && inputPort.link !== undefined) {
-                            const linkObj = graph.links[inputPort.link];
-                            if (linkObj) {
-                                const originNode = graph.getNodeById(linkObj.origin_id);
-                                if (originNode) {
-                                    const origTitle = String(originNode.title || originNode.type || "");
-                                    const slot = linkObj.origin_slot;
-
-                                    if (origTitle.includes("Main Loop") || origTitle.includes("MainLoop")) {
-                                        const iter = String((originNode.properties && originNode.properties.iterator) || "syl").toLowerCase();
-                                        if (slot === 1) return `${iter}.i`;
-                                        if (slot === 2) return `${iter}.n`;
-                                        return isTotal ? `${iter}.n` : `${iter}.i`;
-                                    }
-                                    if (origTitle.includes("MaxLoop") || origTitle.includes("Max Loop")) {
-                                        const vName = String((originNode.properties && originNode.properties.var_name) || "j").trim() || "j";
-                                        if (slot === 1) return vName;
-                                        if (slot === 2) return `max${vName}`;
-                                        return isTotal ? `max${vName}` : vName;
-                                    }
-                                    if (origTitle === "Array" || origTitle.endsWith("/Array") || origTitle === "Arreglo") {
-                                        if (slot === 5) return "a_i";
-                                        if (slot === 6) return "a_n";
-                                        return isTotal ? "a_n" : "a_i";
-                                    }
-                                    if (origTitle === "Slicer" || origTitle.endsWith("/Slicer")) {
-                                        return isTotal ? "s_n" : "s_i";
-                                    }
-                                    if (origTitle.includes("Text to Particle") || origTitle.includes("From Text")) {
-                                        return isTotal ? "tp_n" : "tp_i";
-                                    }
-                                    if (origTitle.includes("IMG to pixels") || origTitle.includes("IMG to Pixels") || origTitle.includes("IMG to Particle")) {
-                                        return isTotal ? "ip_n" : "ip_i";
-                                    }
-                                    if (origTitle.includes("Particles")) {
-                                        return isTotal ? "p_n" : "p_i";
-                                    }
-                                    if (origTitle.includes("IMG to Shape") || origTitle.includes("IMG to shape")) {
-                                        return isTotal ? "ish_n" : "ish_i";
-                                    }
-                                    if (origTitle.includes("Concentric Borders") || origTitle.includes("Bordes")) {
-                                        return isTotal ? "b_n" : "b_i";
-                                    }
-                                    if (origTitle.includes("Clip Gradient") || origTitle.includes("Clip")) {
-                                        return isTotal ? "c_n" : "c_i";
-                                    }
-                                    if (originNode.outputs && originNode.outputs[slot]) {
-                                        const outName = originNode.outputs[slot].name || "";
-                                        const mMatch = outName.match(/\(([^)]+)\)/);
-                                        return mMatch ? mMatch[1] : outName;
-                                    }
-                                }
-                            }
-                        }
-                        return defaultVal;
-                    }
-
-                    let rawIter = (this.properties && (this.properties.iter !== undefined ? this.properties.iter : this.properties.i)) || "i";
-                    let rawTotal = (this.properties && (this.properties.total !== undefined ? this.properties.total : this.properties.N)) || "N";
-
-                    if (this.widgets) {
-                        if (this.widgets[0] && this.widgets[0].value !== undefined && String(this.widgets[0].value).trim() !== "") rawIter = String(this.widgets[0].value).trim();
-                        if (this.widgets[1] && this.widgets[1].value !== undefined && String(this.widgets[1].value).trim() !== "") rawTotal = String(this.widgets[1].value).trim();
-                    }
-
-                    const iterLabel = resolveLoopPort(this.graph, (this.inputs && this.inputs[0]), rawIter, false);
-                    const totalLabel = resolveLoopPort(this.graph, (this.inputs && this.inputs[1]), rawTotal, true);
-
-                    footerCounterText = `${iterLabel}, ${totalLabel}`;
-                }
+                const footerCounterText = (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.resolveNodeFooter === "function")
+                    ? window.PyxisUINodeLifecycle.resolveNodeFooter(this)
+                    : "";
 
                 if (footerCounterText) {
 
@@ -1832,7 +1472,6 @@ function setupDynamicInlineNode(node) {
             inputEl.setAttribute("contenteditable", "plaintext-only");
             inputEl.setAttribute("role", "textbox");
             inputEl.setAttribute("aria-multiline", "true");
-            inputEl.spellcheck = false;
             const rawPlaceholder = widget.name || titleName || "Value";
             inputEl.dataset.placeholder = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot(rawPlaceholder) : rawPlaceholder;
 
@@ -1903,27 +1542,60 @@ function setupDynamicInlineNode(node) {
                 return out.replace(/\r/g, "");
             }
 
+            const LOGICAL_WBR_MAX_CHARS = 4000;
+            const LOGICAL_WBR_MAX_UNITS = 1000;
+
             function renderLogicalEditorContent(el, text) {
                 el.textContent = "";
                 if (!text) return;
-                const lines = text.split("\n");
-                for (let i = 0; i < lines.length; i++) {
-                    if (i > 0) {
-                        el.appendChild(document.createTextNode("\n"));
+                if (text.length > LOGICAL_WBR_MAX_CHARS) {
+                    el.appendChild(document.createTextNode(text));
+                    if (text.endsWith("\n")) {
+                        const br = document.createElement("br");
+                        br.dataset.sentinel = "1";
+                        el.appendChild(br);
                     }
+                    el.dataset.plainMode = "1";
+                    return;
+                }
+                const lines = text.split("\n");
+                let totalUnits = 0;
+                const parsedLines = new Array(lines.length);
+                for (let i = 0; i < lines.length; i++) {
                     const units = splitLogicalUnits(lines[i]);
+                    totalUnits += units.length;
+                    if (totalUnits > LOGICAL_WBR_MAX_UNITS) {
+                        el.appendChild(document.createTextNode(text));
+                        if (text.endsWith("\n")) {
+                            const br = document.createElement("br");
+                            br.dataset.sentinel = "1";
+                            el.appendChild(br);
+                        }
+                        el.dataset.plainMode = "1";
+                        return;
+                    }
+                    parsedLines[i] = units;
+                }
+                delete el.dataset.plainMode;
+                const frag = document.createDocumentFragment();
+                for (let i = 0; i < parsedLines.length; i++) {
+                    if (i > 0) {
+                        frag.appendChild(document.createTextNode("\n"));
+                    }
+                    const units = parsedLines[i];
                     for (let j = 0; j < units.length; j++) {
                         if (j > 0) {
-                            el.appendChild(document.createElement("wbr"));
+                            frag.appendChild(document.createElement("wbr"));
                         }
-                        el.appendChild(document.createTextNode(units[j]));
+                        frag.appendChild(document.createTextNode(units[j]));
                     }
                 }
                 if (text.endsWith("\n")) {
                     const br = document.createElement("br");
                     br.dataset.sentinel = "1";
-                    el.appendChild(br);
+                    frag.appendChild(br);
                 }
+                el.appendChild(frag);
             }
 
             function getCaretPlainOffsets(el) {
@@ -2062,13 +1734,16 @@ function setupDynamicInlineNode(node) {
             }, 30);
 
             function syncEditorUpdate(preserveCaret) {
-                const offsets = preserveCaret ? getCaretPlainOffsets(inputEl) : null;
                 const cleanVal = getEditorPlainText(inputEl);
-                if (preserveCaret) {
+                const shouldSkipWbr = cleanVal.length > LOGICAL_WBR_MAX_CHARS;
+                if (preserveCaret && !shouldSkipWbr) {
+                    const offsets = getCaretPlainOffsets(inputEl);
                     renderLogicalEditorContent(inputEl, cleanVal);
                     if (offsets) {
                         setCaretPlainOffsets(inputEl, offsets.start, offsets.end);
                     }
+                } else if (shouldSkipWbr) {
+                    inputEl.dataset.plainMode = "1";
                 }
                 if (node.properties && propKey) node.properties[propKey] = cleanVal;
                 if (widget) {
@@ -2362,26 +2037,24 @@ function setupDynamicInlineNode(node) {
                     widget._cached_wrapped_lines = wrappedLines;
                 }
 
+                const T = window.PyxisUITokens;
+                const CK = window.PyxisUICanvasKit;
                 ctx.save();
-                ctx.fillStyle = "#12161f";
-                ctx.strokeStyle = "#8b5cf6";
+                ctx.fillStyle = T.COLORS.controlBg;
+                ctx.strokeStyle = T.COLORS.controlBorder;
                 ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(margin, drawY, wWidth, wHeight, borderRadius);
-                else ctx.rect(margin, drawY, wWidth, wHeight);
+                CK.traceRoundedRect(ctx, margin, drawY, wWidth, wHeight, borderRadius);
                 ctx.fill();
                 if (!widget._is_inline_editing) {
                     ctx.stroke();
                 }
 
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(margin + 2, drawY + 2, wWidth - 4, wHeight - 4, Math.max(4, borderRadius - 2));
-                else ctx.rect(margin + 2, drawY + 2, wWidth - 4, wHeight - 4);
+                CK.traceRoundedRect(ctx, margin + 2, drawY + 2, wWidth - 4, wHeight - 4, Math.max(4, borderRadius - 2));
                 ctx.clip();
 
                 if (!widget._is_inline_editing) {
-                    ctx.fillStyle = curVal.length > 0 ? "#a7f3d0" : "#64748b";
-                    ctx.font = "bold 11px Consolas, monospace";
+                    ctx.fillStyle = curVal.length > 0 ? T.COLORS.controlText : T.COLORS.placeholder;
+                    ctx.font = T.FONTS.field;
                     ctx.textAlign = "left";
 
                     const totalLines = wrappedLines.length;
@@ -2435,16 +2108,12 @@ function setupDynamicInlineNode(node) {
                         };
 
                         ctx.save();
-                        ctx.fillStyle = isDragging ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.08)";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(barX, trackY, barW, trackH, barW / 2);
-                        else ctx.rect(barX, trackY, barW, trackH);
+                        ctx.fillStyle = isDragging ? T.COLORS.scrollbarTrackDrag : T.COLORS.scrollbarTrackIdle;
+                        CK.traceRoundedRect(ctx, barX, trackY, barW, trackH, barW / 2);
                         ctx.fill();
 
-                        ctx.fillStyle = isDragging ? "rgba(167, 139, 250, 0.95)" : "rgba(139, 92, 246, 0.78)";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(barX, thumbY, barW, thumbH, barW / 2);
-                        else ctx.rect(barX, thumbY, barW, thumbH);
+                        ctx.fillStyle = isDragging ? T.COLORS.scrollbarThumbDrag : T.COLORS.scrollbarThumbIdle;
+                        CK.traceRoundedRect(ctx, barX, thumbY, barW, thumbH, barW / 2);
                         ctx.fill();
                         ctx.restore();
                     } else {
@@ -2677,32 +2346,15 @@ function setupDynamicInlineNode(node) {
                 const minusBtnX = 54;
                 const minusBtnW = 26;
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = "#10b981";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(plusBtnX, headerY, plusBtnW, btnH, 5);
-                else ctx.rect(plusBtnX, headerY, plusBtnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = "#a7f3d0";
+                const canRemove = this.inputs && (this.inputs.length > 1);
                 ctx.font = "bold 12px monospace";
                 ctx.textAlign = "center";
-                ctx.fillText("+", plusBtnX + plusBtnW / 2, headerY + 13);
-
-                const canRemove = this.inputs && (this.inputs.length > 1);
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = canRemove ? "#ef4444" : "#4b5563";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(minusBtnX, headerY, minusBtnW, btnH, 5);
-                else ctx.rect(minusBtnX, headerY, minusBtnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = canRemove ? "#fca5a5" : "#64748b";
-                ctx.fillText("-", minusBtnX + minusBtnW / 2, headerY + 13);
+                window.PyxisUICanvasKit.drawExpandPair(ctx, {
+                    variant: "translucent",
+                    canRemove,
+                    plus: { x: plusBtnX, y: headerY, w: plusBtnW, h: btnH },
+                    minus: { x: minusBtnX, y: headerY, w: minusBtnW, h: btnH }
+                });
 
                 if (this.outputs && this.outputs[0]) {
                     this.outputs[0].pos = [nodeW - 10, 15];
@@ -2774,9 +2426,6 @@ function setupDynamicInlineNode(node) {
             inputEl.type = "text";
             inputEl.value = curVal;
             inputEl.placeholder = "j";
-            inputEl.autocomplete = "off";
-            inputEl.spellcheck = false;
-
             const modo = String(node.properties.mode || "loop").toLowerCase();
             node.properties.mode = modo;
             if (node.properties.modo !== undefined) delete node.properties.modo;
@@ -3003,15 +2652,15 @@ function setupDynamicInlineNode(node) {
             };
 
             const origCollapse = node.collapse;
-            node.collapse = function(force) {
-                if (origCollapse) origCollapse.call(this, force);
+            node.collapse = function(force, skip_redraw) {
+                if (origCollapse) origCollapse.call(this, force, skip_redraw);
                 if (this.flags && this.flags.collapsed) {
                     this._collapsed_width = 115;
                     this.size = [115, 0];
                 } else {
                     this.size = this.computeSize();
                 }
-                if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                if (!skip_redraw && this.setDirtyCanvas) this.setDirtyCanvas(true, true);
             };
 
             if (typeof LGraphCanvas !== "undefined" && LGraphCanvas.prototype && !LGraphCanvas.prototype._pyxis_once_shape_hooked) {
@@ -3087,9 +2736,7 @@ function setupDynamicInlineNode(node) {
                     ctx.fillStyle = plugGrad;
                     ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
                     ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, pillR);
-                    else ctx.rect(pillX, pillY, pillW, pillH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX, pillY, pillW, pillH, pillR);
                     ctx.fill();
                     ctx.stroke();
 
@@ -3097,25 +2744,36 @@ function setupDynamicInlineNode(node) {
                     sheenGrad.addColorStop(0, "rgba(255, 255, 255, 0.10)");
                     sheenGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
                     ctx.fillStyle = sheenGrad;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(pillX + 2, pillY + 1, pillW - 4, 10, [pillR, pillR, 0, 0]);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX + 2, pillY + 1, pillW - 4, 10, [pillR, pillR, 0, 0]);
                     ctx.fill();
 
-                    drawSocketRing(12, centerY);
-                    drawSocketRing(pillW - 12, centerY);
-                    if (this.inputs && this.inputs[0]) this.inputs[0].pos = [12, centerY];
-                    if (this.outputs && this.outputs[0]) this.outputs[0].pos = [pillW - 12, centerY];
+                    const centerX = pillW / 2;
+                    const socketOffsetX = 12;
+                    const socketOuterR = 8.5;
+                    const dotR = 3.5;
+
+                    drawSocketRing(socketOffsetX, centerY);
+                    drawSocketRing(pillW - socketOffsetX, centerY);
+                    if (this.inputs && this.inputs[0]) this.inputs[0].pos = [socketOffsetX, centerY];
+                    if (this.outputs && this.outputs[0]) this.outputs[0].pos = [pillW - socketOffsetX, centerY];
+
+                    ctx.font = "bold 11px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    const textW = ctx.measureText("ONCE").width;
+                    const textHalfW = textW / 2;
+                    const innerBoundLeft = socketOffsetX + socketOuterR;
+                    const textLeft = centerX - textHalfW;
+                    // Center each indicator dot between its socket ring outer edge and the label.
+                    const dotOffset = textHalfW + (textLeft - innerBoundLeft) / 2;
 
                     ctx.fillStyle = "#e2e8f0";
                     ctx.beginPath();
-                    ctx.arc(26, centerY, 4, 0, Math.PI * 2);
+                    ctx.arc(centerX - dotOffset, centerY, dotR, 0, Math.PI * 2);
                     ctx.fill();
 
-                    ctx.font = "bold 11px sans-serif";
                     ctx.fillStyle = "#ffffff";
-                    ctx.textAlign = "left";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText("ONCE", 38, centerY + 1.2);
+                    ctx.fillText("ONCE", centerX, centerY + 1.2);
 
                     ctx.save();
                     ctx.shadowOffsetX = 0;
@@ -3124,7 +2782,7 @@ function setupDynamicInlineNode(node) {
                     ctx.shadowBlur = 6;
                     ctx.fillStyle = theme.color;
                     ctx.beginPath();
-                    ctx.arc(pillW - 28, centerY, 3.5, 0, Math.PI * 2);
+                    ctx.arc(centerX + dotOffset, centerY, dotR, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.restore();
 
@@ -3137,9 +2795,7 @@ function setupDynamicInlineNode(node) {
                         ctx.shadowColor = theme.color;
                         ctx.shadowBlur = 6;
                         ctx.lineWidth = 1.5;
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
-                        else ctx.rect(pillX - 2, pillY - 2, pillW + 4, pillH + 4);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
                         ctx.stroke();
                         ctx.restore();
                     }
@@ -3161,9 +2817,7 @@ function setupDynamicInlineNode(node) {
                     ctx.fillStyle = (pt.cardBg && pt.cardBg !== "transparent") ? pt.cardBg : trayGrad;
                     ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
                     ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(box.trayX, box.trayY, box.trayW, box.trayH, [0, 0, 6, 6]);
-                    else ctx.rect(box.trayX, box.trayY, box.trayW, box.trayH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, box.trayX, box.trayY, box.trayW, box.trayH, [0, 0, 6, 6]);
                     ctx.fill();
                     ctx.stroke();
 
@@ -3184,17 +2838,13 @@ function setupDynamicInlineNode(node) {
                     ctx.fillStyle = "#12161f";
                     ctx.strokeStyle = this._editing_iter ? "#8b5cf6" : "rgba(255, 255, 255, 0.22)";
                     ctx.lineWidth = this._editing_iter ? 1.5 : 1;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 5);
-                    else ctx.rect(box.x, box.y, box.w, box.h);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, box.x, box.y, box.w, box.h, 5);
                     ctx.fill();
                     ctx.stroke();
 
                     if (!this._editing_iter) {
                         ctx.save();
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, 3);
-                        else ctx.rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, box.x + 2, box.y + 2, box.w - 4, box.h - 4, 3);
                         ctx.clip();
 
                         const iterVal = String(this.properties.iterator !== undefined ? this.properties.iterator : "j");
@@ -3228,9 +2878,7 @@ function setupDynamicInlineNode(node) {
                 ctx.fillStyle = plugGrad;
                 ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
                 ctx.lineWidth = 1;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, pillR);
-                else ctx.rect(pillX, pillY, pillW, pillH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX, pillY, pillW, pillH, pillR);
                 ctx.fill();
                 ctx.stroke();
 
@@ -3238,8 +2886,7 @@ function setupDynamicInlineNode(node) {
                 sheenGrad.addColorStop(0, "rgba(255, 255, 255, 0.10)");
                 sheenGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
                 ctx.fillStyle = sheenGrad;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(pillX + 2, pillY + 1, pillW - 4, 10, [pillR, pillR, 0, 0]);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX + 2, pillY + 1, pillW - 4, 10, [pillR, pillR, 0, 0]);
                 ctx.fill();
 
                 drawSocketRing(14, centerY);
@@ -3274,9 +2921,7 @@ function setupDynamicInlineNode(node) {
                 ctx.fillStyle = "#080c14";
                 ctx.strokeStyle = theme.color;
                 ctx.lineWidth = 1.4;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(modeBtnX, modeBtnY, modeBtnW, modeBtnH, 10);
-                else ctx.rect(modeBtnX, modeBtnY, modeBtnW, modeBtnH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, modeBtnX, modeBtnY, modeBtnW, modeBtnH, 10);
                 ctx.fill();
                 ctx.stroke();
                 ctx.restore();
@@ -3307,16 +2952,12 @@ function setupDynamicInlineNode(node) {
                     ctx.shadowColor = theme.color;
                     ctx.shadowBlur = 6;
                     ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
-                    else ctx.rect(pillX - 2, pillY - 2, pillW + 4, pillH + 4);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
                     ctx.stroke();
 
                     if (modo === "loop") {
                         const box = (typeof this.getBoxCoords === "function") ? this.getBoxCoords() : { trayX: 26, trayW: Math.max(120, nodeW - 52), trayBottom: 26 };
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(box.trayX - 2, 0, box.trayW + 4, box.trayBottom + 2, [0, 0, 8, 8]);
-                        else ctx.rect(box.trayX - 2, 0, box.trayW + 4, box.trayBottom + 2);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, box.trayX - 2, 0, box.trayW + 4, box.trayBottom + 2, [0, 0, 8, 8]);
                         ctx.stroke();
                     }
                     ctx.restore();
@@ -3478,9 +3119,6 @@ function setupDynamicInlineNode(node) {
             inputEl.type = "text";
             inputEl.value = curVal;
             inputEl.placeholder = "True";
-            inputEl.autocomplete = "off";
-            inputEl.spellcheck = false;
-
             const padHoriz = Math.max(2, Math.round(4 * scale));
 
             Object.assign(inputEl.style, {
@@ -3806,8 +3444,8 @@ function setupDynamicInlineNode(node) {
             };
 
             const origCollapse = node.collapse;
-            node.collapse = function(force) {
-                if (origCollapse) origCollapse.call(this, force);
+            node.collapse = function(force, skip_redraw) {
+                if (origCollapse) origCollapse.call(this, force, skip_redraw);
                 if (this.flags && this.flags.collapsed) {
                     this._custom_collapsed_width = 120;
                     this._collapsed_width = 120;
@@ -3816,7 +3454,7 @@ function setupDynamicInlineNode(node) {
                     this.size = this.computeSize();
                 }
                 this.updateSocketPositions();
-                if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                if (!skip_redraw && this.setDirtyCanvas) this.setDirtyCanvas(true, true);
             };
 
             const oldPropertyChanged = node.onPropertyChanged;
@@ -3930,9 +3568,7 @@ function setupDynamicInlineNode(node) {
                     ctx.fillStyle = plugGrad;
                     ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
                     ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(0, pillY, pillW, pillH, pillR);
-                    else ctx.rect(0, pillY, pillW, pillH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, 0, pillY, pillW, pillH, pillR);
                     ctx.fill();
                     ctx.stroke();
 
@@ -3970,9 +3606,7 @@ function setupDynamicInlineNode(node) {
                         ctx.shadowColor = themeColor;
                         ctx.shadowBlur = 6;
                         ctx.lineWidth = 1.5;
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(-2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
-                        else ctx.rect(-2, pillY - 2, pillW + 4, pillH + 4);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, -2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
                         ctx.stroke();
                         ctx.restore();
                     }
@@ -3993,9 +3627,7 @@ function setupDynamicInlineNode(node) {
                 ctx.fillStyle = bodyGrad;
                 ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
                 ctx.lineWidth = 1;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, pillR);
-                else ctx.rect(pillX, pillY, pillW, pillH);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX, pillY, pillW, pillH, pillR);
                 ctx.fill();
                 ctx.stroke();
 
@@ -4003,8 +3635,7 @@ function setupDynamicInlineNode(node) {
                 sheenGrad.addColorStop(0, "rgba(255, 255, 255, 0.10)");
                 sheenGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
                 ctx.fillStyle = sheenGrad;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(pillX + 2, pillY + 1, pillW - 4, 12, [pillR, pillR, 0, 0]);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX + 2, pillY + 1, pillW - 4, 12, [pillR, pillR, 0, 0]);
                 ctx.fill();
 
                 const badgeY = -5;
@@ -4038,18 +3669,14 @@ function setupDynamicInlineNode(node) {
                 ctx.fillStyle = "#12161f";
                 ctx.strokeStyle = this._editing_cond ? "#8b5cf6" : "rgba(255, 255, 255, 0.22)";
                 ctx.lineWidth = this._editing_cond ? 1.5 : 1;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 4);
-                else ctx.rect(box.x, box.y, box.w, box.h);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, box.x, box.y, box.w, box.h, 4);
                 ctx.fill();
                 ctx.stroke();
 
                 if (!this._editing_cond) {
                     const condVal = String((this.properties && this.properties.condition !== undefined) ? this.properties.condition : "True");
                     ctx.save();
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2, 3);
-                    else ctx.rect(box.x + 1, box.y + 1, box.w - 2, box.h - 2);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, box.x + 1, box.y + 1, box.w - 2, box.h - 2, 3);
                     ctx.clip();
 
                     ctx.font = "bold 11px Consolas, monospace";
@@ -4113,9 +3740,7 @@ function setupDynamicInlineNode(node) {
                     ctx.shadowColor = themeColor;
                     ctx.shadowBlur = 6;
                     ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
-                    else ctx.rect(pillX - 2, pillY - 2, pillW + 4, pillH + 4);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, pillX - 2, pillY - 2, pillW + 4, pillH + 4, pillR + 2);
                     ctx.stroke();
                     ctx.restore();
                 }

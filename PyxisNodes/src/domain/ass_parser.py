@@ -58,7 +58,15 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from domain.utils import parse_time
-from domain.models import PyxisLine, PyxisUnit, StyleRef
+from domain.models import PyxisLine, PyxisUnit, PyxisUnitList, StyleRef
+from domain.source_metadata import (
+    DEFAULT_FRAME_DUR_MS,
+    DEFAULT_RES_X,
+    DEFAULT_RES_Y,
+    DEFAULT_VIDEO_X_CORRECT_FACTOR,
+    DEFAULT_YCBCR_MATRIX,
+    SourceMetadata,
+)
 from infrastructure.font_engine import FontEngine
 from domain.karaskel_engine import KaraskelEngine, KaraskelMeta, KaraskelLine
 
@@ -131,7 +139,7 @@ class ASSParseResult(tuple):
     def __new__(cls, styles, dialogues, res_x, res_y, frame_dur, audio_file="", video_file="",
                 video_ar=0.0, video_pos=0, dummy_info=None, is_dummy_video=False, is_dummy_audio=False,
                 script_file="", scaled_border_and_shadow=True, ycbcr_matrix="None",
-                video_x_correct_factor=1.0):
+                video_x_correct_factor=1.0, kerning=False):
         obj = super().__new__(cls, (styles, dialogues, res_x, res_y, frame_dur))
         obj.styles = styles
         obj.dialogues = dialogues
@@ -147,12 +155,33 @@ class ASSParseResult(tuple):
         obj.is_dummy_audio = is_dummy_audio
         obj.script_file = script_file
         obj.scaled_border_and_shadow = bool(scaled_border_and_shadow)
-        obj.ycbcr_matrix = ycbcr_matrix or "None"
+        obj.kerning = bool(kerning)
+        obj.ycbcr_matrix = ycbcr_matrix or DEFAULT_YCBCR_MATRIX
         try:
-            obj.video_x_correct_factor = float(video_x_correct_factor) if video_x_correct_factor is not None else 1.0
+            obj.video_x_correct_factor = (
+                float(video_x_correct_factor)
+                if video_x_correct_factor is not None
+                else DEFAULT_VIDEO_X_CORRECT_FACTOR
+            )
         except Exception:
-            obj.video_x_correct_factor = 1.0
+            obj.video_x_correct_factor = DEFAULT_VIDEO_X_CORRECT_FACTOR
         return obj
+
+    def to_source_metadata(
+        self,
+        source_kind: str = "generation",
+        real_video_file: str = "",
+        real_audio_file: str = "",
+        media_meta: Optional[Dict[str, Any]] = None,
+    ) -> SourceMetadata:
+        """Build an immutable SourceMetadata snapshot from this ASSParseResult."""
+        return SourceMetadata.from_parsed_ass(
+            self,
+            source_kind=source_kind,
+            real_video_file=real_video_file,
+            real_audio_file=real_audio_file,
+            media_meta=media_meta,
+        )
 
 
 class ASSParser:
@@ -191,6 +220,7 @@ class ASSParser:
         video_file: str = ""
         script_file: str = ""
         scaled_border_and_shadow: Optional[bool] = None
+        kerning: bool = False
         ycbcr_matrix: str = "None"
         video_ar: float = 0.0
         video_ar_mode: Optional[int] = None
@@ -245,6 +275,9 @@ class ASSParser:
                             scaled_border_and_shadow = True
                         elif val in ('no', '0', 'false'):
                             scaled_border_and_shadow = False
+                    elif line.lower().startswith('kerning:'):
+                        val = line.split(':', 1)[1].strip().lower()
+                        kerning = val in ('yes', '1', 'true', '-1')
                     elif line.lower().startswith('ycbcr matrix:'):
                         try:
                             ycbcr_matrix = line.split(':', 1)[1].strip()
@@ -367,13 +400,13 @@ class ASSParser:
             if DUMMY_AUDIO_REGEX.match(audio_file) or "dummy" in audio_file.lower() or "silence" in audio_file.lower():
                 is_dummy_audio = True
 
-        final_res_x = raw_res_x if (raw_res_x is not None and raw_res_x > 0) else dummy_info.get("width", 1280)
-        final_res_y = raw_res_y if (raw_res_y is not None and raw_res_y > 0) else dummy_info.get("height", 720)
+        final_res_x = raw_res_x if (raw_res_x is not None and raw_res_x > 0) else dummy_info.get("width", DEFAULT_RES_X)
+        final_res_y = raw_res_y if (raw_res_y is not None and raw_res_y > 0) else dummy_info.get("height", DEFAULT_RES_Y)
 
         final_res_x = max(2, final_res_x - (final_res_x % 2))
         final_res_y = max(2, final_res_y - (final_res_y % 2))
 
-        final_frame_dur = frame_dur if (frame_dur is not None and frame_dur > 0) else 41.708
+        final_frame_dur = frame_dur if (frame_dur is not None and frame_dur > 0) else DEFAULT_FRAME_DUR_MS
 
         # Determine effective Display Aspect Ratio (DAR) and anamorphic correction factor
         dar = 0.0
@@ -396,13 +429,18 @@ class ASSParser:
         else:
             video_x_correct_factor = 1.0
 
+        for st_dict in styles.values():
+            if isinstance(st_dict, dict):
+                st_dict["Kerning"] = kerning
+
         return ASSParseResult(
             styles, dialogues, final_res_x, final_res_y, final_frame_dur,
             audio_file, video_file, video_ar, video_pos, dummy_info,
             is_dummy_video, is_dummy_audio, script_file,
             scaled_border_and_shadow=(scaled_border_and_shadow if scaled_border_and_shadow is not None else True),
             ycbcr_matrix=ycbcr_matrix,
-            video_x_correct_factor=video_x_correct_factor
+            video_x_correct_factor=video_x_correct_factor,
+            kerning=kerning,
         )
 
 
@@ -414,10 +452,18 @@ class KaraokeProcessor:
     and linked `PyxisLine` objects with child syllabic (`syls`), lexical (`words`),
     and character (`chars`) units.
     """
-    def __init__(self, res_x: int = 1280, res_y: int = 720, frame_dur: float = 41.708, video_x_correct_factor: float = 1.0) -> None:
+    def __init__(
+        self,
+        res_x: int = DEFAULT_RES_X,
+        res_y: int = DEFAULT_RES_Y,
+        frame_dur: float = DEFAULT_FRAME_DUR_MS,
+        video_x_correct_factor: float = DEFAULT_VIDEO_X_CORRECT_FACTOR,
+        kerning: bool = False,
+    ) -> None:
         self.res_x: int = res_x
         self.res_y: int = res_y
         self.frame_dur: float = frame_dur
+        self.kerning: bool = bool(kerning)
         try:
             self.video_x_correct_factor: float = float(video_x_correct_factor) if video_x_correct_factor is not None else 1.0
         except Exception:
@@ -472,7 +518,13 @@ class KaraokeProcessor:
         from domain.ass_kinetics import parse_tag_blocks
         line.raw_override_tags = parse_tag_blocks(line.raw_text)
 
-        meta = KaraskelMeta(res_x=self.res_x, res_y=self.res_y, video_x_correct_factor=self.video_x_correct_factor)
+        effective_kerning = bool(self.kerning or style.get("Kerning", style.get("kerning", False)))
+        meta = KaraskelMeta(
+            res_x=self.res_x,
+            res_y=self.res_y,
+            video_x_correct_factor=self.video_x_correct_factor,
+            kerning=effective_kerning,
+        )
         line.meta = meta
         style_name = style.get('Name') or style.get('name') or line.style_name or "Default"
         styles_map = {style_name: style}
@@ -577,6 +629,8 @@ class KaraokeProcessor:
 
                 txt_strip = k_syl.text_stripped or ""
                 syl_eff_style = syl.style_override if syl.style_override is not None else style
+                if effective_kerning and isinstance(syl_eff_style, dict) and not syl_eff_style.get("kerning"):
+                    syl_eff_style = dict(syl_eff_style, kerning=True)
                 char_metrics = FontEngine.get_char_layout_metrics(syl_eff_style, txt_strip)
                 syl_cw_sum = sum(m["advance"] for m in char_metrics) if char_metrics else 1.0
 
@@ -641,6 +695,8 @@ class KaraokeProcessor:
         else:
             txt_strip = k_line.text_stripped or ""
             line_eff_style = line.style_override if line.style_override is not None else style
+            if effective_kerning and isinstance(line_eff_style, dict) and not line_eff_style.get("kerning"):
+                line_eff_style = dict(line_eff_style, kerning=True)
             char_metrics = FontEngine.get_char_layout_metrics(line_eff_style, txt_strip)
             eff_sp = KaraskelEngine.get_effective_spacing(line_eff_style, meta)
             all_chars = []
@@ -951,3 +1007,20 @@ class KaraokeProcessor:
         for i, u in enumerate(line.chars):
             u.prev = line.chars[i - 1] if i > 0 else None
             u.next = line.chars[i + 1] if i + 1 < len(line.chars) else None
+
+        # Wrap child collections in PyxisUnitList and populate ordered unique word.syls.
+        line.syls = PyxisUnitList(line.syls)
+        line.words = PyxisUnitList(line.words)
+        line.chars = PyxisUnitList(line.chars)
+        for s in line.syls:
+            s.chars = PyxisUnitList(getattr(s, 'chars', []))
+        for w in line.words:
+            w.chars = PyxisUnitList(getattr(w, 'chars', []))
+            seen_syl_ids = set()
+            w_syls = []
+            for ch in w.chars:
+                syl_obj = getattr(ch, 'syl', None)
+                if isinstance(syl_obj, PyxisUnit) and id(syl_obj) not in seen_syl_ids:
+                    seen_syl_ids.add(id(syl_obj))
+                    w_syls.append(syl_obj)
+            w.syls = PyxisUnitList(w_syls)

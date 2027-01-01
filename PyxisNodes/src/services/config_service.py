@@ -14,6 +14,15 @@ _UI_ZOOM_DEFAULT = 1.0
 _UI_ZOOM_MIN = 0.5
 _UI_ZOOM_MAX = 2.5
 _UI_ZOOM_STEPS = (0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5)
+_VALID_CANVAS_DRAG_MODES = ("select", "pan")
+
+
+def _normalize_canvas_drag_mode(value: Any, default: str = "select") -> str:
+    """Normalize persisted canvas left-drag mode to 'select' or 'pan'."""
+    if value is None:
+        return default
+    raw = str(value).strip().lower()
+    return raw if raw in _VALID_CANVAS_DRAG_MODES else default
 
 
 def _normalize_ui_zoom(value: Any, default: float = _UI_ZOOM_DEFAULT) -> float:
@@ -131,6 +140,7 @@ class ConfigService:
         config: Dict[str, Any] = {
             "theme": "teal",
             "grid_mode": 1,
+            "canvas_drag_mode": "select",
             "undo_steps": 30,
             "bg_image_mode": "cover",
             "bg_image_opacity": 0.85,
@@ -138,6 +148,7 @@ class ConfigService:
             "bg_media_type": "none",
             "convert_video": True,
             "daemon_mode": True,
+            "reduced_canvas_animations": False,
             "language": "es",
             "ui_zoom": _UI_ZOOM_DEFAULT,
             "active_template_id": None,
@@ -164,6 +175,7 @@ class ConfigService:
                         config.update(loaded)
 
             config["ui_zoom"] = _normalize_ui_zoom(config.get("ui_zoom", _UI_ZOOM_DEFAULT))
+            config["canvas_drag_mode"] = _normalize_canvas_drag_mode(config.get("canvas_drag_mode", "select"))
             self._ui_zoom = config["ui_zoom"]
             bg_info = self._default_bg_info()
             config["has_bg_image"] = bg_info["has_bg"]
@@ -224,6 +236,11 @@ class ConfigService:
                 if "daemon_mode" in config_data
                 else bool(existing_config.get("daemon_mode", True))
             )
+            reduced_canvas_animations = (
+                bool(config_data["reduced_canvas_animations"])
+                if "reduced_canvas_animations" in config_data
+                else bool(existing_config.get("reduced_canvas_animations", False))
+            )
             saved_theme = config_data.get("theme", existing_config.get("theme", "teal"))
             if saved_theme in ("obsidian", "cyber", "slate", "nordic"):
                 saved_theme = "teal"
@@ -268,6 +285,12 @@ class ConfigService:
                 grid_mode = int(grid_mode)
             except (ValueError, TypeError):
                 grid_mode = 1
+
+            canvas_drag_mode = _normalize_canvas_drag_mode(
+                config_data["canvas_drag_mode"]
+                if "canvas_drag_mode" in config_data
+                else existing_config.get("canvas_drag_mode", "select")
+            )
 
             undo_steps = (
                 config_data["undo_steps"]
@@ -350,6 +373,7 @@ class ConfigService:
             clean_config: Dict[str, Any] = {
                 "theme": saved_theme,
                 "grid_mode": grid_mode,
+                "canvas_drag_mode": canvas_drag_mode,
                 "undo_steps": undo_steps,
                 "bg_image_mode": bg_image_mode,
                 "bg_image_opacity": bg_image_opacity,
@@ -359,6 +383,7 @@ class ConfigService:
                 "no_bg": no_bg,
                 "convert_video": convert_video,
                 "daemon_mode": is_daemon,
+                "reduced_canvas_animations": reduced_canvas_animations,
                 "language": language,
                 "ui_zoom": ui_zoom,
                 "window_state": window_state,

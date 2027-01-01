@@ -606,9 +606,12 @@ def _pyxis_ipol(t, a, b, curve="linear"):
     return af + (bf - af) * factor
 
 
-def _pyxis_time_to_frame(ms, fps=23.976):
+def _pyxis_time_to_frame(ms, fps=None):
     try:
-        return int(float(ms) / (1000.0 / float(fps)))
+        from domain.source_metadata import DEFAULT_FPS
+
+        eff_fps = float(fps) if fps is not None else DEFAULT_FPS
+        return int(float(ms) / (1000.0 / eff_fps))
     except Exception:
         return 0
 
@@ -1454,7 +1457,9 @@ def execute_python_script(context, script, inputs_map):
     if not script_str:
         return ""
 
-    frame_dur = float(context.get("frame_dur", 41.708333333333336)) if isinstance(context, dict) else 41.708333333333336
+    from domain.source_metadata import get_active_step_dur_ms, get_source_metadata
+
+    frame_dur = get_active_step_dur_ms(context)
     ratio = float(context.get("ratio", context.get("module", 1.0))) if isinstance(context, dict) else 1.0
 
     import re
@@ -1468,6 +1473,7 @@ def execute_python_script(context, script, inputs_map):
 
     eval_scope["frame_dur"] = frame_dur
     eval_scope["ratio"] = ratio
+    eval_scope["meta"] = get_source_metadata(context)
 
     active_unit = eval_scope.get("active_unit")
     if active_unit:
@@ -1736,7 +1742,9 @@ def execute_lua_script(context, script, inputs_map):
         return "[Err Lua: 'lupa' library not installed in Python]"
 
     try:
-        frame_dur = float(context.get("frame_dur", 41.708333333333336)) if isinstance(context, dict) else 41.708333333333336
+        from domain.source_metadata import get_active_step_dur_ms, get_source_metadata
+
+        frame_dur = get_active_step_dur_ms(context)
         ratio = float(context.get("ratio", context.get("module", 1.0))) if isinstance(context, dict) else 1.0
 
         import re
@@ -1762,6 +1770,7 @@ def execute_lua_script(context, script, inputs_map):
 
         g.frame_dur = frame_dur
         g.ratio = ratio
+        g.meta = lua.table_from(get_source_metadata(context).to_meta_dict())
 
         for i in range(1, 17):
             g[f"in{i}"] = ""

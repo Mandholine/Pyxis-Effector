@@ -132,7 +132,7 @@ system_node(
     "System", "Output", node_kind="output", color="#8B0000",
     inputs=["Loop / Domain", "Layer", "Start Time", "End Time", "Tags", "Return", "Queue ID", "Queue Order"],
     outputs=["Preview"],
-    properties={"apply_to": "Sel. Lines", "queue_id": "", "queue_order": "", "origin_align": 5},
+    properties={"apply_to": "Sel. Lines", "queue_id": "", "queue_order": "", "origin_align": 5, "enabled": True, "tree_folded": False},
     widgets=[
         {"type": "combo", "name": "Apply to:", "property": "apply_to", "values": ["Sel. Lines", "Selected Lines", "Style Lines", "All Lines"]}
     ]
@@ -142,7 +142,7 @@ system_node(
     "System", "Previewer", node_kind="preview", color="#2563EB",
     inputs=["Output"],
     outputs=[],
-    properties={"output_ids": "", "render_mode": "typesetting"},
+    properties={"output_ids": "", "render_mode": "typesetting", "disabled_outputs": []},
     widgets=[
         {"type": "text", "name": "Output IDs", "property": "output_ids"}
     ]
@@ -517,9 +517,9 @@ system_node(
     "Functions", "Particles", node_kind="data", color="#8B5CF6",
     inputs=["Path / Origin", "Particle", "Density", "RedrawDist", "Seed", "Scale", "Anchor", "Order"],
     outputs=["Shp Out", "\\pos Tag", "X Arr", "Y Arr", "Total"],
-    properties={"shape": "", "particle_shape": "", "density": "5.0", "redraw_dist": "0", "seed": "0", "scale": "1.0", "mode": "outline_v2", "anchor": "pieces", "order": "79", "close_path": False},
+    properties={"shape": "", "particle_shape": "", "density": "5.0", "redraw_dist": "0", "seed": "0", "scale": "1.0", "mode": "outline", "anchor": "pieces", "order": "79", "close_path": False, "outer_only": False},
     widgets=[
-        {"type": "combo", "name": "Mode:", "property": "mode", "values": ["outline_v2", "border", "inner_fill"]},
+        {"type": "combo", "name": "Mode:", "property": "mode", "values": ["outline", "inner_fill"]},
         {"type": "text", "name": "Particle:", "property": "particle_shape"},
         {"type": "text", "name": "Density:", "property": "density"},
         {"type": "text", "name": "RedrawDist:", "property": "redraw_dist"},
@@ -527,7 +527,8 @@ system_node(
         {"type": "text", "name": "Scale:", "property": "scale"},
         {"type": "combo", "name": "Anchor:", "property": "anchor", "values": ["pieces", "relative", "relative2", "parent_org", "pos", "absolute"]},
         {"type": "combo", "name": "Order:", "property": "order", "values": ["79", "97", "13", "31", "71", "17", "93", "39", "5", "-5", "cw", "ccw", "rand", "path", "path_inv"]},
-        {"type": "toggle", "name": "Close Path", "property": "close_path", "default": False}
+        {"type": "toggle", "name": "Close Path", "property": "close_path", "default": False},
+        {"type": "toggle", "name": "Ignore Holes", "property": "outer_only", "default": False}
     ]
 )
 
@@ -583,64 +584,94 @@ system_node(
 )
 
 system_node(
-    "Functions", "Move Text", node_kind="data", color="#8B5CF6",
-    inputs=["Text", "Initial Pos", "Move 1"],
-    outputs=["Text"],
+    "Functions", "Move by Return", node_kind="data", color="#8B5CF6",
+    inputs=["Text", "Path / List", "Start Time", "Step / Points", "\\t 1"],
+    outputs=["Data"],
     properties={
-        "mode": "linear",
+        "mode": "advanced",
+        "input_interpret": "trajectory",
+        "path_sample_mode": "step",
+        "order": "normal",
         "text": "",
-        "initial_pos": "0, 0",
-        "timings": ["0, fx.dur, 1.0"],
-        "xs": ["0"],
-        "ys": ["0"],
-        "shape": "",
-        "step_px": "7.5",
-        "anchor": "center",
+        "path_data": "",
+        "sample_value": "0",
+        "start_time": "0",
+        "t1_list": ["0"],
+        "t2_list": ["fx.dur"],
+        "accel_list": ["1.0"],
+        "extra_tags_list": [""],
         "dx": "10.0",
         "dy": "10.0",
         "dur": "50",
         "seed": "0",
         "t1": "0",
         "t2": "fx.dur",
-        "accel": "1.0"
+        "accel": "1.0",
+        "extra_tags": "",
+        "close_path": False
     },
     widgets=[]
 )
 
 system_node(
-    "Functions", "Move Tag", node_kind="data", color="#8B5CF6",
-    inputs=["Tags", "Shape (d)", "Step (px)", "Anchor", "Start Time (t1)", "End Time (t2)", "Acceleration"],
+    "Functions", "Move by Tags", node_kind="data", color="#8B5CF6",
+    inputs=["Tags", "Path / List", "Start Time", "Step / Points", "\\t 1"],
     outputs=["Data"],
     properties={
         "mode": "trajectory",
+        "input_interpret": "trajectory",
+        "path_sample_mode": "step",
+        "order": "normal",
         "tags": "",
-        "shape": "",
-        "points": "",
+        "path_data": "",
+        "sample_value": "0",
+        "start_time": "0",
+        "t1_list": ["0"],
+        "t2_list": ["fx.dur"],
+        "accel_list": ["1.0"],
+        "extra_tags_list": [""],
         "dx": "10.0",
         "dy": "10.0",
         "dur": "50",
         "seed": "0",
-        "step_px": "7.5",
-        "anchor": "center",
         "t1": "0",
         "t2": "fx.dur",
-        "accel": "1.0"
+        "accel": "1.0",
+        "extra_tags": "",
+        "close_path": False
     },
-    widgets=[
-        {"type": "combo", "name": "Mode:", "property": "mode", "values": ["trajectory", "waypoints", "jitter", "shadtrick"]},
-        {"type": "combo", "name": "Anchor:", "property": "anchor", "values": ["center", "origin", "first_point"]},
-        {"type": "text", "name": "Tags:", "property": "tags"},
-        {"type": "text", "name": "Shape (d):", "property": "shape"},
-        {"type": "text", "name": "Points:", "property": "points"},
-        {"type": "text", "name": "Amplitude X (dx):", "property": "dx"},
-        {"type": "text", "name": "Amplitude Y (dy):", "property": "dy"},
-        {"type": "text", "name": "Step Dur (ms):", "property": "dur"},
-        {"type": "text", "name": "Random Seed:", "property": "seed"},
-        {"type": "text", "name": "Step (px):", "property": "step_px"},
-        {"type": "text", "name": "Start Time (t1):", "property": "t1"},
-        {"type": "text", "name": "End Time (t2):", "property": "t2"},
-        {"type": "text", "name": "Acceleration:", "property": "accel"}
-    ]
+    widgets=[]
+)
+
+system_node(
+    "Functions", "Move by Shadtrick", node_kind="data", color="#8B5CF6",
+    inputs=["Tags", "Path / List", "Min Shad", "Start Time", "Step / Points", "\\t 1"],
+    outputs=["Data"],
+    properties={
+        "mode": "trajectory",
+        "input_interpret": "trajectory",
+        "path_sample_mode": "step",
+        "order": "normal",
+        "tags": "",
+        "path_data": "",
+        "min_shad": "0.01",
+        "sample_value": "0",
+        "start_time": "0",
+        "t1_list": ["0"],
+        "t2_list": ["fx.dur"],
+        "accel_list": ["1.0"],
+        "extra_tags_list": [""],
+        "dx": "10.0",
+        "dy": "10.0",
+        "dur": "50",
+        "seed": "0",
+        "t1": "0",
+        "t2": "fx.dur",
+        "accel": "1.0",
+        "extra_tags": "",
+        "close_path": False
+    },
+    widgets=[]
 )
 
 
@@ -779,11 +810,11 @@ system_node(
     outputs=["Shape"],
     properties={
         "mode": "inflate", "anchor": "center", "axis": "x", "t": "1.0",
-        "ratio": "1.0", "inflate_mode": "circle"
+        "ratio": "1.0", "inflate_mode": "circle", "interp_mode": "linear"
     },
     widgets=[
         {"type": "combo", "name": "Mode:", "property": "mode", "values": [
-            "inflate", "skew", "round_corners", "flexor", "distort", "distort2"
+            "inflate", "skew", "round_corners", "flexor", "distort", "distort2", "distort3"
         ]},
         {"type": "combo", "name": "Anchor:", "property": "anchor", "values": [
             "center", "origin", "relative", "absolute"
@@ -947,6 +978,42 @@ system_node(
     ]
 )
 
+system_node(
+    "Shape", "Reveal", node_kind="data", color="#0F766E",
+    inputs=["Shape / Text", "Progress (t)", "Angle", "Edge Style", "Order", "Anchor", "Output Type", "Action"],
+    outputs=["Output", "Mask Shape", "Edge Path"],
+    properties={
+        "mode": "wipe",
+        "shape": "",
+        "guide_path": "",
+        "iris_shape": "",
+        "progress": "1.0",
+        "angle": "0",
+        "edge_style": "clean",
+        "amplitude": "12",
+        "frequency": "0.08",
+        "subdivs": "0",
+        "slats": "6",
+        "stagger": "0.35",
+        "drops": "8",
+        "cols": "12",
+        "rows": "8",
+        "bias": "0.4",
+        "dot_shape": "circle",
+        "cells": "24",
+        "brush_width": "24",
+        "order": "normal",
+        "island_mode": "step",
+        "seed": "1",
+        "anchor": "center",
+        "out_mode": "clip",
+        "action": "draw",
+        "path_mode": "onepath",
+        "subpath_offset": "0"
+    },
+    widgets=[]
+)
+
 
 system_node(
     "Functions", "Tag Manipulator", node_kind="data", color="#1D4ED8",
@@ -1009,13 +1076,13 @@ system_node(
 
 system_node(
     "Functions", "Tag Oscillator", node_kind="data", color="#1D4ED8",
-    inputs=["Start Time", "End Time", "Step (ms)", "Trans (ms)", "Duty Cycle", "Tags", "Accel", "Dilate Step", "Dilate Trans", "Seq Offset", "Rhythm Pattern"],
+    inputs=["Start Time", "End Time", "Tags", "Custom Trans In Mid", "Step (ms)", "Trans (ms)", "Duty Cycle", "Accel", "Dilate Step", "Dilate Trans", "Seq Offset", "Rhythm Pattern"],
     outputs=["Tag Out", "Current Val", "Keyframes", "Values"],
     properties={
-        "start_time": "", "end_time": "", "step_ms": "200.0", "trans_ms": "50.0",
+        "start_time": "", "end_time": "", "step_ms": "200.0", "trans_ms": "",
         "duty_cycle": "", "tags": r"\frz30\fry20,\frz-20\fry-20", "accel": "1.0",
         "dilat_step_ms": "0.0", "dilat_trans_ms": "0.0", "offset_seq_ms": "0.0",
-        "rhythm_pattern": "", "mode": "wave", "order_mode": "sequential"
+        "custom_trans_in_mid": "", "rhythm_pattern": "", "mode": "wave", "order_mode": "sequential"
     },
     widgets=[]
 )

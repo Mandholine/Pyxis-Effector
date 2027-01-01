@@ -25,121 +25,23 @@
  */
 
         function isFilePathPropOrVal(propKey, val) {
-            if (!val || typeof val !== "string") return false;
-            const p = String(propKey || "").toLowerCase();
-            if (p === "text" || p === "texto" || p === "valor" || p === "value" || p === "formato" || p === "format" || p === "key" || p === "default" || p === "tag" || p === "variables" || p === "code" || p.startsWith("in")) {
-                return false;
-            }
-            if (p === "image_path" || p === "audio_path" || p === "file_path" || p === "path" || p.includes("ruta")) {
-                return true;
-            }
-            const str = val.trim();
-            if (/^[a-zA-Z]:[\\\/]/.test(str) || /^\\\\[^\\\/]+[\\\/][^\\\/]+/.test(str) || str.startsWith("./") || str.startsWith("../")) {
-                return true;
-            }
-            if ((str.includes("/") || str.includes("\\")) && /\.(png|jpg|jpeg|gif|webp|bmp|wav|mp3|ogg|flac|aac|ass|srt|txt|py|lua|json)$/i.test(str)) {
-                return true;
-            }
-            return false;
+            return window.PyxisUICanvasKit.isFilePathPropOrVal(propKey, val);
         }
 
         function isCompactTextPropOrVal(propKey, val) {
-            const p = String(propKey || "").toLowerCase();
-            if (p === "formato" || p === "format" || p.includes("format")) return false;
-            // Value unit nodes (String, Number) and ASSDraw drawings should display wrapped paragraphs rather than compact ellipses
-            if (typeof containsAssdrawDrawing === "function" && containsAssdrawDrawing(val)) {
-                return false;
-            }
-            if (p === "shape" || p === "forma" || p === "frames" || p === "drawing" || p === "code" || p === "code_val" || p === "shp" || p === "shp_val" || p.includes("drawing") || p.includes("dibujo") || (p.includes("shape") && !p.includes("format"))) {
-                return true;
-            }
-            if (!val || typeof val !== "string") return false;
-            const str = val.trim();
-            if (/^m\s+[-?\d]/i.test(str) || /^m\s*[-?\d]/i.test(str) || str.startsWith("m ") || str.startsWith("m-") || (str.includes(" b ") && str.startsWith("m"))) {
-                return true;
-            }
-            return false;
+            return window.PyxisUICanvasKit.isCompactTextPropOrVal(propKey, val);
         }
 
-        let __pyxis_measure_canvas_ctx = null;
-        const __pyxis_text_width_cache = new Map();
-        const __PYXIS_TEXT_WIDTH_CACHE_MAX = 1200;
-
         function getExactTextWidth(text, font) {
-            if (!text) return 0;
-            const strVal = String(text);
-            let f = font || "bold 11px Consolas, monospace";
-            if (f === "bold 11px monospace") f = "bold 11px Consolas, monospace";
-            const cacheKey = strVal + "|" + f;
-            const cached = __pyxis_text_width_cache.get(cacheKey);
-            if (cached !== undefined) return cached;
-
-            let measured = 0;
-            try {
-                if (!__pyxis_measure_canvas_ctx) {
-                    const canvas = document.createElement("canvas");
-                    __pyxis_measure_canvas_ctx = canvas.getContext("2d");
-                }
-                if (__pyxis_measure_canvas_ctx) {
-                    __pyxis_measure_canvas_ctx.font = f;
-                    measured = __pyxis_measure_canvas_ctx.measureText(strVal).width;
-                } else {
-                    measured = strVal.length * 7.2;
-                }
-            } catch(e) {
-                measured = strVal.length * 7.2;
-            }
-
-            if (__pyxis_text_width_cache.size >= __PYXIS_TEXT_WIDTH_CACHE_MAX) {
-                const firstKey = __pyxis_text_width_cache.keys().next().value;
-                __pyxis_text_width_cache.delete(firstKey);
-            }
-            __pyxis_text_width_cache.set(cacheKey, measured);
-            return measured;
+            return window.PyxisUICanvasKit.getExactTextWidth(text, font);
         }
 
         function formatPathForDisplay(val, maxPxWidth, font) {
-            if (!val) return "";
-            const fontStr = font || "bold 11px monospace";
-            const availableWidth = maxPxWidth || 100;
-            if (getExactTextWidth(val, fontStr) <= availableWidth) return val;
-
-            const parts = String(val).replace(/\\/g, "/").split("/");
-            const filename = parts[parts.length - 1] || val;
-            const shortText = ".../" + filename;
-            if (getExactTextWidth(shortText, fontStr) <= availableWidth) {
-                return shortText;
-            }
-            let sub = filename;
-            while (sub.length > 4 && getExactTextWidth("..." + sub, fontStr) > availableWidth) {
-                sub = sub.substring(1);
-            }
-            return "..." + sub;
+            return window.PyxisUICanvasKit.formatPathForDisplay(val, maxPxWidth, font);
         }
 
         function getNodeRightReserve(node) {
-            if (!node) return 20;
-            const isSalidaNode = !!(node.title === "Output" || (node.type && String(node.type).includes("Output")));
-            if (isSalidaNode) {
-                return 95;
-            }
-            const isPreviewNode = !!((node.type && (String(node.type).toLowerCase().includes("preview") || String(node.type).toLowerCase().includes("previsualizador"))) || (node.title && String(node.title).toLowerCase().includes("previsualizador")));
-            if (isPreviewNode) {
-                return 182;
-            }
-            let max_out_w = 0;
-            const outputs = node.outputs || [];
-            outputs.forEach(out => {
-                if (out && (out.name || out.label)) {
-                    let outText = out.label != null ? out.label : out.name;
-                    if (outText && window.PyxisI18n && outText !== " ") {
-                        outText = window.PyxisI18n.translateSlot(outText);
-                    }
-                    const ow = getExactTextWidth(outText, "11px Arial, sans-serif");
-                    if (ow > max_out_w) max_out_w = ow;
-                }
-            });
-            return max_out_w > 0 ? Math.ceil(max_out_w + 38) : 20;
+            return window.PyxisUICanvasKit.getNodeRightReserve(node);
         }
 
         function getInlineBoxWidth(node, widget, titleName, propertyName, width) {
@@ -251,8 +153,6 @@
             inputEl.type = "text";
             inputEl.id = "pyxis-inline-text-editor";
             inputEl.name = "pyxis-inline-text-editor";
-            inputEl.spellcheck = false;
-            inputEl.autocomplete = "off";
             inputEl.autocorrect = "off";
             inputEl.autocapitalize = "off";
             inputEl.value = curVal;
@@ -303,7 +203,10 @@
 
                 if (typeof node.computeSize === "function") {
                     const minSz = node.computeSize();
-                    if (minSz && Array.isArray(minSz)) {
+                    const isVec2 = (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                        ? window.PyxisUICanvasKit.isVec2
+                        : (v => Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2));
+                    if (isVec2(minSz)) {
                         const isPreview = !!((node.type && (String(node.type).toLowerCase().includes("preview") || String(node.type).toLowerCase().includes("previsualizador"))) || (node.title && String(node.title).toLowerCase().includes("previsualizador")));
                         const isAnimNode = Boolean(
                             (node.type && (node.type === "Animation" || node.type === "Functions/Animation")) ||
@@ -335,16 +238,16 @@
                                     p.applyTransform();
                                 }
                             }
-                        } else if (isAnimNode || (node._customSize && Array.isArray(node._customSize))) {
+                        } else if (isAnimNode || isVec2(node._customSize)) {
                             const curW = Math.max(
-                                (node._customSize && node._customSize[0] > 0) ? node._customSize[0] : 0,
+                                (isVec2(node._customSize) && node._customSize[0] > 0) ? node._customSize[0] : 0,
                                 (node._manual_width !== undefined) ? node._manual_width : 0,
-                                (node.size && node.size[0] > 0) ? node.size[0] : 0
+                                (isVec2(node.size) && node.size[0] > 0) ? node.size[0] : 0
                             );
                             const curH = Math.max(
-                                (node._customSize && node._customSize[1] > 0) ? node._customSize[1] : 0,
+                                (isVec2(node._customSize) && node._customSize[1] > 0) ? node._customSize[1] : 0,
                                 (node._manual_height !== undefined) ? node._manual_height : 0,
-                                (node.size && node.size[1] > 0) ? node.size[1] : 0
+                                (isVec2(node.size) && node.size[1] > 0) ? node.size[1] : 0
                             );
                             const finalW = Math.max(curW, minSz[0]);
                             const finalH = Math.max(curH, minSz[1]);
@@ -352,8 +255,11 @@
                             node._customSize = [finalW, finalH];
                             if (node._manual_width !== undefined) node._manual_width = finalW;
                             if (node._manual_height !== undefined) node._manual_height = finalH;
-                        } else if (!node._manual_width && !node._manual_height) {
-                            node.size = [minSz[0], minSz[1]];
+                        } else {
+                            // Never shrink or reset a user-resized node while editing inline text; only grow if needed.
+                            const curW = (isVec2(node.size) && node.size[0] > 0) ? node.size[0] : 0;
+                            const curH = (isVec2(node.size) && node.size[1] > 0) ? node.size[1] : 0;
+                            node.size = [Math.max(curW, minSz[0]), Math.max(curH, minSz[1])];
                         }
                     }
                 }
@@ -394,7 +300,10 @@
                 widget.value = cleanVal;
                 if (typeof node.computeSize === "function") {
                     const minSz = node.computeSize();
-                    if (minSz && Array.isArray(minSz)) {
+                    const isVec2 = (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                        ? window.PyxisUICanvasKit.isVec2
+                        : (v => Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2));
+                    if (isVec2(minSz)) {
                         const isPreview = !!((node.type && (String(node.type).toLowerCase().includes("preview") || String(node.type).toLowerCase().includes("previsualizador"))) || (node.title && String(node.title).toLowerCase().includes("previsualizador")));
                         const isAnimNode = Boolean(
                             (node.type && (node.type === "Animation" || node.type === "Functions/Animation")) ||
@@ -426,16 +335,16 @@
                                     p.applyTransform();
                                 }
                             }
-                        } else if (isAnimNode || (node._customSize && Array.isArray(node._customSize))) {
+                        } else if (isAnimNode || isVec2(node._customSize)) {
                             const curW = Math.max(
-                                (node._customSize && node._customSize[0] > 0) ? node._customSize[0] : 0,
+                                (isVec2(node._customSize) && node._customSize[0] > 0) ? node._customSize[0] : 0,
                                 (node._manual_width !== undefined) ? node._manual_width : 0,
-                                (node.size && node.size[0] > 0) ? node.size[0] : 0
+                                (isVec2(node.size) && node.size[0] > 0) ? node.size[0] : 0
                             );
                             const curH = Math.max(
-                                (node._customSize && node._customSize[1] > 0) ? node._customSize[1] : 0,
+                                (isVec2(node._customSize) && node._customSize[1] > 0) ? node._customSize[1] : 0,
                                 (node._manual_height !== undefined) ? node._manual_height : 0,
-                                (node.size && node.size[1] > 0) ? node.size[1] : 0
+                                (isVec2(node.size) && node.size[1] > 0) ? node.size[1] : 0
                             );
                             const finalW = Math.max(curW, minSz[0]);
                             const finalH = Math.max(curH, minSz[1]);
@@ -443,8 +352,11 @@
                             node._customSize = [finalW, finalH];
                             if (node._manual_width !== undefined) node._manual_width = finalW;
                             if (node._manual_height !== undefined) node._manual_height = finalH;
-                        } else if (!node._manual_width && !node._manual_height) {
-                            node.size = [minSz[0], minSz[1]];
+                        } else {
+                            // Never shrink or reset a user-resized node when committing inline text; only grow if needed.
+                            const curW = (isVec2(node.size) && node.size[0] > 0) ? node.size[0] : 0;
+                            const curH = (isVec2(node.size) && node.size[1] > 0) ? node.size[1] : 0;
+                            node.size = [Math.max(curW, minSz[0]), Math.max(curH, minSz[1])];
                         }
                     }
                 }
@@ -558,17 +470,13 @@
                 ctx.fillStyle = "#12161f";
                 ctx.strokeStyle = "#8b5cf6";
                 ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(margin, drawY, wWidth, wHeight, borderRadius);
-                else ctx.rect(margin, drawY, wWidth, wHeight);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, margin, drawY, wWidth, wHeight, borderRadius);
                 ctx.fill();
                 if (!widget._is_inline_editing) {
                     ctx.stroke();
                 }
 
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(margin + 2, drawY + 2, wWidth - 4, wHeight - 4, Math.max(4, borderRadius - 2));
-                else ctx.rect(margin + 2, drawY + 2, wWidth - 4, wHeight - 4);
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, margin + 2, drawY + 2, wWidth - 4, wHeight - 4, Math.max(4, borderRadius - 2));
                 ctx.clip();
 
                 if (!widget._is_inline_editing) {
@@ -646,6 +554,24 @@
         ];
 
         const DYNAMIC_NODE_MODES = {
+            "Shape/Reveal": {
+                propKey: "mode",
+                modes: [
+                    { full: "wipe", short: "Wipe" },
+                    { full: "split_center", short: "Split" },
+                    { full: "blinds", short: "Blinds" },
+                    { full: "radial", short: "Radial" },
+                    { full: "clock", short: "Clock" },
+                    { full: "shaped_iris", short: "Iris" },
+                    { full: "ink_drops", short: "Ink" },
+                    { full: "noise_dissolve", short: "Noise" },
+                    { full: "halftone", short: "Halftone" },
+                    { full: "blocks", short: "Blocks" },
+                    { full: "voronoi", short: "Voronoi" },
+                    { full: "brush_path", short: "Brush" },
+                    { full: "islands", short: "Islands" }
+                ]
+            },
             "Builder": {
                 propKey: "mode",
                 modes: [
@@ -767,7 +693,8 @@
                     { full: "Round Corners", short: "Round" },
                     { full: "Flexor", short: "Flexor" },
                     { full: "Distort", short: "Distort" },
-                    { full: "Distort2", short: "Distort2" }
+                    { full: "Distort2", short: "Distort2" },
+                    { full: "Distort3", short: "Distort3" }
                 ]
             },
             "Animation": {
@@ -875,8 +802,7 @@
                 { full: "Trajectory", short: "Trajectory" }
             ],
             "Particles": [
-                { full: "Outline v2 (bord_to_pixels_v2)", short: "Outline v2" },
-                { full: "Border (Outline)", short: "Border" },
+                { full: "Outline", short: "Outline" },
                 { full: "Inner Fill", short: "Fill" }
             ],
             "Text on Path": {
@@ -1208,31 +1134,44 @@
                     { full: "shape", short: "Shape" }
                 ]
             },
-            "Move Tag": {
+            "Move by Tags": {
                 propKey: "mode",
                 modes: [
-                    { full: "trajectory", short: "Trajectory" },
-                    { full: "waypoints", short: "Waypoints" },
-                    { full: "jitter", short: "Jitter" },
-                    { full: "shadtrick", short: "Shadtrick" }
-                ]
-            },
-            "Move Text": {
-                propKey: "mode",
-                modes: [
-                    { full: "linear", short: "LINEAR" },
-                    { full: "shadtrick", short: "SHADTRICK" },
+                    { full: "advanced", short: "ADVANCED" },
                     { full: "trajectory", short: "TRAJECTORY" },
                     { full: "jitter", short: "JITTER" }
                 ]
             },
-            "Functions/Move Tag": {
+            "Move by Return": {
                 propKey: "mode",
                 modes: [
-                    { full: "trajectory", short: "Trajectory" },
-                    { full: "waypoints", short: "Waypoints" },
-                    { full: "jitter", short: "Jitter" },
-                    { full: "shadtrick", short: "Shadtrick" }
+                    { full: "advanced", short: "ADVANCED" },
+                    { full: "trajectory", short: "TRAJECTORY" },
+                    { full: "jitter", short: "JITTER" }
+                ]
+            },
+            "Move by Shadtrick": {
+                propKey: "mode",
+                modes: [
+                    { full: "advanced", short: "ADVANCED" },
+                    { full: "trajectory", short: "TRAJECTORY" },
+                    { full: "jitter", short: "JITTER" }
+                ]
+            },
+            "Functions/Move by Tags": {
+                propKey: "mode",
+                modes: [
+                    { full: "advanced", short: "ADVANCED" },
+                    { full: "trajectory", short: "TRAJECTORY" },
+                    { full: "jitter", short: "JITTER" }
+                ]
+            },
+            "Functions/Move by Shadtrick": {
+                propKey: "mode",
+                modes: [
+                    { full: "advanced", short: "ADVANCED" },
+                    { full: "trajectory", short: "TRAJECTORY" },
+                    { full: "jitter", short: "JITTER" }
                 ]
             },
             "Modulator": {
@@ -1329,1039 +1268,9 @@
         };
 
 
-        const _PREVIEW_IMG_CACHE = {};
-        function loadPreviewImage(nodeObj, pPath) {
-            if (!pPath || !nodeObj) return;
-            if (_PREVIEW_IMG_CACHE[pPath]) {
-                nodeObj._imgObj = _PREVIEW_IMG_CACHE[pPath];
-                nodeObj._imgLoadedPath = pPath;
-                if (nodeObj.setDirtyCanvas) nodeObj.setDirtyCanvas(true, true);
-                return;
-            }
-            const imgObj = new Image();
-            imgObj.onload = () => {
-                _PREVIEW_IMG_CACHE[pPath] = imgObj;
-                nodeObj._imgObj = imgObj;
-                nodeObj._imgLoadedPath = pPath;
-                if (nodeObj.setDirtyCanvas) nodeObj.setDirtyCanvas(true, true);
-            };
-            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod('get_image_file_data_url')) {
-                window.PyxisApiClient.assets.getImageFileDataUrl(pPath).then(dataUri => {
-                    if (dataUri) imgObj.src = dataUri;
-                    else imgObj.src = (pPath.startsWith("http") || pPath.startsWith("file:")) ? pPath : ("file:///" + pPath.replace(/\\/g, "/"));
-                }).catch(() => {
-                    imgObj.src = (pPath.startsWith("http") || pPath.startsWith("file:")) ? pPath : ("file:///" + pPath.replace(/\\/g, "/"));
-                });
-            } else {
-                imgObj.src = (pPath.startsWith("http") || pPath.startsWith("file:")) ? pPath : ("file:///" + pPath.replace(/\\/g, "/"));
-            }
-        }
-
         function getSafeLocalPos(node, raw_pos, e) {
-            if (e && typeof e.canvasX === "number" && typeof e.canvasY === "number" && node && node.pos) {
-                return [e.canvasX - node.pos[0], e.canvasY - node.pos[1]];
-            }
-            if (!raw_pos) return [0, 0];
-            return [raw_pos[0], raw_pos[1]];
+            return window.PyxisUICanvasKit.getSafeLocalPos(node, raw_pos, e);
         }
-
-        function getImgNodePreviewLayout(node) {
-            const nodeW = node.size ? node.size[0] : 380;
-            const nodeH = node.size ? node.size[1] : 230;
-
-            let max_in_text_w = 0;
-            if (node.properties) {
-                for (const k in node.properties) {
-                    if (k === "mode" || k === "modo" || k === "anchor" || k === "invert" || k === "view_mode" || k === "bin_mode" || k === "invert_img" || k === "order" || k === "alpha_tag" || k === "var_name" || k.startsWith("_")) continue;
-                    let val = String(node.properties[k] || "");
-                    if (k === "image_path") val = "...image.png";
-                    else if (k === "frames") {
-                        if (val.length === 0) {
-                            val = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Shape list") : "Shape list";
-                        }
-                        if (val.length > 10) val = val.substring(0, 8) + "...";
-                    }
-                    if (val.length > 0) {
-                        const tw = Math.min(85, getExactTextWidth(val, "bold 11px monospace"));
-                        if (tw > max_in_text_w) max_in_text_w = tw;
-                    }
-                }
-            }
-
-            let max_out_w = 0;
-            (node.outputs || []).forEach(out => {
-                if (out.name) {
-                    const ow = getExactTextWidth(out.name, "10px sans-serif");
-                    if (ow > max_out_w) max_out_w = ow;
-                }
-            });
-
-            const left_box_w = Math.max(70, max_in_text_w + 16);
-            const left_col_end = 22 + left_box_w;
-            const right_col_w = max_out_w > 0 ? (max_out_w + 38) : 20;
-            const right_col_start = nodeW - right_col_w;
-
-            const hasTopBar = Boolean(node._totalFrames && node._totalFrames > 1);
-            // Strict vertical bounds: protect title bar (y <= 0) and footer iterator label (y >= nodeH - 22)
-            const minCardY = hasTopBar ? 30 : 12;
-            const maxCardBottom = nodeH - 52;
-
-            const availW = Math.max(150, right_col_start - left_col_end - 24);
-            const availH = Math.max(80, maxCardBottom - minCardY);
-            const cardSize = Math.floor(Math.min(availW, availH));
-            const cardW = cardSize;
-            const cardH = cardSize;
-
-            const cardX = Math.floor(left_col_end + (right_col_start - left_col_end - cardW) / 2);
-            const cardY = Math.max(minCardY, Math.floor(minCardY + (maxCardBottom - minCardY - cardH) / 2));
-
-            const barY = cardY + cardH + 8;
-            const barH = 20;
-            const btnH = 20;
-            const barTotalW = 150;
-            const barStartX = Math.floor(cardX + (cardW - barTotalW) / 2);
-            const btnW = 118;
-            const btnX = barStartX;
-            const refreshW = 28;
-            const refreshX = barStartX + 122;
-
-            const topBarH = 18;
-            const topBarY = cardY - 22;
-            const stepBtnW = 18;
-            const trackX = cardX + stepBtnW + 4;
-            const trackW = cardW - 2 * stepBtnW - 8;
-
-            return {
-                nodeW, nodeH,
-                cardX, cardY, cardW, cardH,
-                cardCenterX: cardX + cardW / 2,
-                cardCenterY: cardY + cardH / 2,
-                barY, barH, btnH,
-                btnX, btnW,
-                refreshX, refreshW,
-                hasTopBar, topBarY, topBarH, stepBtnW, trackX, trackW
-            };
-        }
-
-        function hitTestImgPreview(layout, lx, ly) {
-            if (!layout) return null;
-            const pad = 5;
-
-            if (layout.hasTopBar) {
-                if (ly >= layout.topBarY - 3 && ly <= layout.topBarY + layout.topBarH + 3) {
-                    if (lx >= layout.cardX - 3 && lx <= layout.cardX + layout.stepBtnW + 2) {
-                        return "prev_frame";
-                    }
-                    if (lx >= layout.cardX + layout.cardW - layout.stepBtnW - 2 && lx <= layout.cardX + layout.cardW + 3) {
-                        return "next_frame";
-                    }
-                    if (lx >= layout.trackX - 2 && lx <= layout.trackX + layout.trackW + 2) {
-                        return "scrub_track";
-                    }
-                }
-            }
-
-            if (ly >= layout.barY - pad && ly <= layout.barY + layout.btnH + pad) {
-                if (lx >= layout.btnX - pad && lx <= layout.btnX + layout.btnW + 2) {
-                    return "view_btn";
-                }
-                if (lx >= layout.refreshX - 2 && lx <= layout.refreshX + layout.refreshW + pad) {
-                    return "refresh_btn";
-                }
-            }
-
-            if (lx >= layout.cardX && lx <= layout.cardX + layout.cardW && ly >= layout.cardY && ly <= layout.cardY + layout.cardH) {
-                return "card";
-            }
-
-            return null;
-        }
-
-        function updateImgPreviewCursor(node, canvas, target) {
-            const cObj = canvas || LGraphCanvas.active_canvas || window.canvas || window.graphcanvas;
-            const cElem = cObj ? (cObj.canvas || cObj) : null;
-            if (!cElem || !cElem.style) return;
-
-            if (node && node._isCardPanning) {
-                cElem.style.cursor = "grabbing";
-                return;
-            }
-
-            const isAnimNode = Boolean(node && (node.type === "Functions/Animation" || node.title === "Animation"));
-            if (
-                target === "view_btn" ||
-                target === "view_overlay" ||
-                target === "view_image" ||
-                target === "view_vector" ||
-                target === "view_particles" ||
-                target === "play_btn" ||
-                target === "open_btn" ||
-                target === "refresh_btn" ||
-                target === "reset_zoom_btn" ||
-                target === "prev_frame" ||
-                target === "next_frame" ||
-                target === "scrub_track" ||
-                (target === "card" && !isAnimNode)
-            ) {
-                cElem.style.cursor = "pointer";
-            } else {
-                if (cElem.style.cursor === "pointer" || cElem.style.cursor === "grabbing") {
-                    cElem.style.cursor = "default";
-                }
-            }
-        }
-
-        function ensureImgPreviewTooltipOverlay() {
-            const cObj = (window.LGraphCanvas && window.LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
-            if (!cObj || cObj._pyxisImgTooltipOverlayHooked) return;
-            cObj._pyxisImgTooltipOverlayHooked = true;
-            const prevCanvasDrawFg = cObj.onDrawForeground;
-            cObj.onDrawForeground = function(ctx, visibleRect) {
-                if (prevCanvasDrawFg) prevCanvasDrawFg.call(this, ctx, visibleRect);
-                const g = this.graph;
-                if (!g || !Array.isArray(g._nodes)) return;
-                for (let i = 0; i < g._nodes.length; i++) {
-                    const n = g._nodes[i];
-                    if (!n || !n._activeImgTip || (n.flags && n.flags.collapsed)) continue;
-                    const tip = n._activeImgTip;
-                    ctx.save();
-                    ctx.font = "600 9.5px sans-serif";
-                    const tw = ctx.measureText(tip.text).width;
-                    const pillW = Math.ceil(tw + 14);
-                    const pillH = 18;
-                    const minX = n.pos[0] + 6;
-                    const maxX = n.pos[0] + tip.nodeW - pillW - 6;
-                    const pillX = Math.max(minX, Math.min(maxX, Math.round(n.pos[0] + tip.ax - pillW / 2)));
-                    const pillY = Math.round(n.pos[1] + tip.ay - pillH / 2);
-                    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-                    ctx.shadowBlur = 8;
-                    ctx.shadowOffsetY = 2;
-                    ctx.fillStyle = "rgba(9, 13, 22, 0.97)";
-                    ctx.strokeStyle = "rgba(139, 92, 246, 0.65)";
-                    ctx.lineWidth = 1.0;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, 5);
-                    else ctx.rect(pillX, pillY, pillW, pillH);
-                    ctx.fill();
-                    ctx.shadowColor = "transparent";
-                    ctx.stroke();
-                    ctx.fillStyle = "#f1f5f9";
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText(tip.text, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
-                    ctx.restore();
-                }
-            };
-        }
-
-        function clearImgPreviewTooltipDelay(node) {
-            if (!node) return;
-            if (node._hoverTipTimer) {
-                clearTimeout(node._hoverTipTimer);
-                node._hoverTipTimer = null;
-            }
-            node._tooltipReadyTarget = null;
-            node._activeImgTip = null;
-        }
-
-        function scheduleImgPreviewTooltip(node, target, delayMs = 1000) {
-            clearImgPreviewTooltipDelay(node);
-            if (!node || !target || target === "card" || target === "scrub_track") return;
-            node._hoverTipTimer = setTimeout(() => {
-                node._hoverTipTimer = null;
-                if (node._hoverTarget === target) {
-                    node._tooltipReadyTarget = target;
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
-                }
-            }, delayMs);
-        }
-
-        function bindImgPreviewReleaseCleanup(node) {
-            if (!node || node._boundReleaseCleanup) return;
-            const onRelease = () => {
-                node._boundReleaseCleanup = false;
-                window.removeEventListener("pointerup", onRelease, true);
-                window.removeEventListener("mouseup", onRelease, true);
-                window.removeEventListener("blur", onRelease);
-                if (node._pressedTarget) {
-                    node._pressedTarget = null;
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
-                }
-            };
-            node._boundReleaseCleanup = true;
-            window.addEventListener("pointerup", onRelease, true);
-            window.addEventListener("mouseup", onRelease, true);
-            window.addEventListener("blur", onRelease);
-        }
-
-        function getUnifiedPreviewCardLayout(node, options) {
-            const opts = options || {};
-            const barMode = opts.mode || "segmented";
-            const thirdSegId = opts.thirdSegId || "view_vector";
-            const base = getImgNodePreviewLayout(node);
-            const hasTopBar = Boolean(node._totalFrames && node._totalFrames > 1);
-            const topBarH = 24;
-            const barH = 26;
-            const minCardY = hasTopBar ? (topBarH + 12) : 12;
-            const maxCardBottom = base.nodeH - (barH + 28);
-
-            const availW = Math.max(176, base.cardW);
-            const availH = Math.max(80, maxCardBottom - minCardY);
-            const cardSize = Math.floor(Math.min(availW, availH));
-            const cardW = cardSize;
-            const cardH = cardSize;
-            const cardX = Math.floor(base.cardCenterX - cardW / 2);
-            const cardY = Math.max(minCardY, Math.floor(minCardY + (maxCardBottom - minCardY - cardH) / 2));
-
-            const barY = cardY + cardH + 8;
-            const barTotalW = Math.max(178, Math.min(260, cardW));
-            const barStartX = Math.floor(base.cardCenterX - barTotalW / 2);
-            const actionBtnW = 26;
-            const actionGap = 4;
-            const dividerGap = 8;
-            const refreshW = actionBtnW;
-            const refreshX = barStartX + barTotalW - refreshW;
-
-            let openX = 0, openW = 0, dividerX = 0, segGroupX = barStartX, segGroupW = 0, segW = 0;
-            let playX = barStartX, playW = 0;
-            if (barMode === "segmented") {
-                openW = actionBtnW;
-                openX = refreshX - actionGap - openW;
-                dividerX = openX - Math.floor(dividerGap / 2);
-                segGroupX = barStartX;
-                segGroupW = Math.max(96, openX - dividerGap - segGroupX);
-                segW = segGroupW / 3;
-            } else {
-                dividerX = refreshX - Math.floor(dividerGap / 2);
-                playX = barStartX;
-                playW = Math.max(96, refreshX - dividerGap - playX);
-            }
-
-            const stepBtnW = 24;
-            const topBarY = cardY - topBarH - 6;
-            const trackX = cardX + stepBtnW + 5;
-            const trackW = Math.max(40, cardW - 2 * stepBtnW - 10);
-
-            const cardZoom = (typeof node._cardZoom === "number" && !isNaN(node._cardZoom) && node._cardZoom > 0) ? node._cardZoom : 1.0;
-            const cardPanX = (typeof node._cardPanX === "number" && !isNaN(node._cardPanX)) ? node._cardPanX : 0;
-            const cardPanY = (typeof node._cardPanY === "number" && !isNaN(node._cardPanY)) ? node._cardPanY : 0;
-            const hasZoomReset = (cardZoom > 1.01 || Math.abs(cardPanX) > 1 || Math.abs(cardPanY) > 1);
-            const resetZoomSize = 24;
-            const resetZoomX = cardX + cardW - resetZoomSize - 6;
-            const resetZoomY = cardY + 6;
-
-            return {
-                barMode, thirdSegId,
-                nodeW: base.nodeW,
-                nodeH: base.nodeH,
-                cardX, cardY, cardW, cardH,
-                cardCenterX: cardX + cardW / 2,
-                cardCenterY: cardY + cardH / 2,
-                barY, barH, btnH: barH,
-                barStartX, barTotalW,
-                segGroupX, segGroupW, segW,
-                playX, playW,
-                dividerX,
-                openX, openW,
-                refreshX, refreshW,
-                btnX: barMode === "segmented" ? segGroupX : playX,
-                btnW: barMode === "segmented" ? segGroupW : playW,
-                hasTopBar, topBarY, topBarH, stepBtnW, trackX, trackW,
-                hasZoomReset, resetZoomX, resetZoomY, resetZoomSize
-            };
-        }
-
-        function hitTestUnifiedPreviewCard(layout, lx, ly) {
-            if (!layout) return null;
-            const pad = 4;
-
-            if (layout.hasTopBar) {
-                if (ly >= layout.topBarY - pad && ly <= layout.topBarY + layout.topBarH + pad) {
-                    if (lx >= layout.cardX - pad && lx <= layout.cardX + layout.stepBtnW + 2) {
-                        return "prev_frame";
-                    }
-                    if (lx >= layout.cardX + layout.cardW - layout.stepBtnW - 2 && lx <= layout.cardX + layout.cardW + pad) {
-                        return "next_frame";
-                    }
-                    if (lx >= layout.trackX - 2 && lx <= layout.trackX + layout.trackW + 2) {
-                        return "scrub_track";
-                    }
-                }
-            }
-
-            if (ly >= layout.barY - pad && ly <= layout.barY + layout.barH + pad) {
-                if (layout.barMode === "segmented") {
-                    if (lx >= layout.segGroupX - 2 && lx < layout.segGroupX + layout.segGroupW + 2) {
-                        const relX = lx - layout.segGroupX;
-                        if (relX < layout.segW) return "view_overlay";
-                        if (relX < layout.segW * 2) return "view_image";
-                        return layout.thirdSegId;
-                    }
-                    if (lx >= layout.openX - 2 && lx <= layout.openX + layout.openW + 2) {
-                        return "open_btn";
-                    }
-                } else {
-                    if (lx >= layout.playX - 2 && lx <= layout.playX + layout.playW + 2) {
-                        return "play_btn";
-                    }
-                }
-                if (lx >= layout.refreshX - 2 && lx <= layout.refreshX + layout.refreshW + pad) {
-                    return "refresh_btn";
-                }
-            }
-
-            if (layout.hasZoomReset) {
-                if (
-                    lx >= layout.resetZoomX - 2 &&
-                    lx <= layout.resetZoomX + layout.resetZoomSize + 2 &&
-                    ly >= layout.resetZoomY - 2 &&
-                    ly <= layout.resetZoomY + layout.resetZoomSize + 2
-                ) {
-                    return "reset_zoom_btn";
-                }
-            }
-
-            if (lx >= layout.cardX && lx <= layout.cardX + layout.cardW && ly >= layout.cardY && ly <= layout.cardY + layout.cardH) {
-                return "card";
-            }
-
-            return null;
-        }
-
-        function _drawPreviewRoundedRect(ctx, x, y, w, h, r) {
-            ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
-            else ctx.rect(x, y, w, h);
-        }
-
-        function drawUnifiedPreviewTopScrubber(ctx, node, layout) {
-            if (!layout || !layout.hasTopBar) return;
-            ctx.save();
-            const { cardX, cardW, topBarY, topBarH, stepBtnW, trackX, trackW } = layout;
-            const curF = node._currentFrame || 1;
-            const totF = node._totalFrames || 1;
-
-            const drawStepBtn = (x, isNext, isHover, isPressed) => {
-                const yOff = isPressed ? 1 : 0;
-                ctx.fillStyle = isPressed
-                    ? "rgba(109, 40, 217, 0.85)"
-                    : (isHover ? "rgba(139, 92, 246, 0.28)" : "rgba(15, 20, 32, 0.94)");
-                ctx.strokeStyle = totF > 1
-                    ? (isPressed ? "#ddd6fe" : (isHover ? "#c4b5fd" : "rgba(148, 163, 184, 0.32)"))
-                    : "rgba(71, 85, 105, 0.45)";
-                ctx.lineWidth = isHover ? 1.3 : 1.0;
-                _drawPreviewRoundedRect(ctx, x, topBarY + yOff, stepBtnW, topBarH, 6);
-                ctx.fill();
-                ctx.stroke();
-
-                const cx = x + stepBtnW / 2;
-                const cy = topBarY + topBarH / 2 + yOff;
-                ctx.strokeStyle = totF > 1 ? (isHover || isPressed ? "#ffffff" : "#cbd5e1") : "#475569";
-                ctx.lineWidth = 1.75;
-                ctx.lineCap = "round";
-                ctx.lineJoin = "round";
-                ctx.beginPath();
-                if (isNext) {
-                    ctx.moveTo(cx - 2.5, cy - 4);
-                    ctx.lineTo(cx + 2.5, cy);
-                    ctx.lineTo(cx - 2.5, cy + 4);
-                } else {
-                    ctx.moveTo(cx + 2.5, cy - 4);
-                    ctx.lineTo(cx - 2.5, cy);
-                    ctx.lineTo(cx + 2.5, cy + 4);
-                }
-                ctx.stroke();
-            };
-
-            drawStepBtn(cardX, false, node._hoverTarget === "prev_frame", node._pressedTarget === "prev_frame");
-            drawStepBtn(cardX + cardW - stepBtnW, true, node._hoverTarget === "next_frame", node._pressedTarget === "next_frame");
-
-            const isTrackHover = node._hoverTarget === "scrub_track";
-            const isTrackPressed = node._pressedTarget === "scrub_track";
-            ctx.fillStyle = "rgba(15, 20, 32, 0.94)";
-            ctx.strokeStyle = (isTrackHover || isTrackPressed) ? "#c4b5fd" : "rgba(148, 163, 184, 0.3)";
-            ctx.lineWidth = (isTrackHover || isTrackPressed) ? 1.3 : 1.0;
-            _drawPreviewRoundedRect(ctx, trackX, topBarY, trackW, topBarH, 6);
-            ctx.fill();
-            ctx.stroke();
-
-            const fillRatio = (curF - 1) / Math.max(1, totF - 1);
-            const innerPad = 3;
-            const innerW = Math.max(4, trackW - innerPad * 2);
-            const fillW = Math.max(6, fillRatio * innerW);
-            ctx.fillStyle = (isTrackHover || isTrackPressed) ? "rgba(139, 92, 246, 0.45)" : "rgba(139, 92, 246, 0.3)";
-            _drawPreviewRoundedRect(ctx, trackX + innerPad, topBarY + innerPad, fillW, topBarH - innerPad * 2, 4);
-            ctx.fill();
-
-            const knobX = trackX + innerPad + fillRatio * Math.max(0, innerW - 6) + 3;
-            const knobR = (isTrackHover || isTrackPressed) ? 4.5 : 3.5;
-            ctx.fillStyle = (isTrackHover || isTrackPressed) ? "#6ee7b7" : "#34d399";
-            ctx.beginPath();
-            ctx.arc(knobX, topBarY + topBarH / 2, knobR, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.font = "bold 10px monospace";
-            ctx.fillStyle = "#f1f5f9";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            const frameLabel = trackW >= 95 ? ("Frame " + curF + " / " + totF) : (curF + "/" + totF);
-            ctx.fillText(frameLabel, trackX + trackW / 2, topBarY + topBarH / 2 + 0.5);
-            ctx.restore();
-        }
-
-        function drawUnifiedPreviewBottomBar(ctx, node, layout, config) {
-            const cfg = config || {};
-            const isTracing = Boolean(node._isTracing);
-            const { barY, barH, dividerX, refreshX, refreshW } = layout;
-
-            ctx.save();
-            if (layout.barMode === "segmented") {
-                const { segGroupX, segGroupW, segW, openX, openW } = layout;
-                const activeMode = cfg.activeMode || "Overlay";
-                const segments = cfg.segments || [];
-
-                ctx.fillStyle = "rgba(15, 20, 32, 0.94)";
-                ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
-                ctx.lineWidth = 1.0;
-                _drawPreviewRoundedRect(ctx, segGroupX, barY, segGroupW, barH, 6);
-                ctx.fill();
-                ctx.stroke();
-
-                const isCompactSeg = segW < 42;
-                ctx.font = isCompactSeg ? "bold 9px sans-serif" : "600 9.5px sans-serif";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-
-                segments.forEach((seg, idx) => {
-                    const sx = segGroupX + idx * segW;
-                    const isActive = activeMode === seg.mode;
-                    const isHover = node._hoverTarget === seg.id;
-                    const isPressed = node._pressedTarget === seg.id;
-                    const yOff = isPressed ? 1 : 0;
-
-                    if (isActive || isHover || isPressed) {
-                        const inset = 2;
-                        ctx.fillStyle = isActive
-                            ? (isPressed ? "#6d28d9" : "#7c3aed")
-                            : (isPressed ? "rgba(139, 92, 246, 0.38)" : "rgba(139, 92, 246, 0.2)");
-                        _drawPreviewRoundedRect(ctx, sx + inset, barY + inset + yOff, segW - inset * 2, barH - inset * 2, 4);
-                        ctx.fill();
-                        if (isActive) {
-                            ctx.strokeStyle = "rgba(221, 214, 254, 0.45)";
-                            ctx.lineWidth = 1.0;
-                            ctx.stroke();
-                        }
-                    }
-
-                    if (idx > 0 && !isActive && activeMode !== segments[idx - 1].mode) {
-                        ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-                        ctx.lineWidth = 1.0;
-                        ctx.beginPath();
-                        ctx.moveTo(sx, barY + 5);
-                        ctx.lineTo(sx, barY + barH - 5);
-                        ctx.stroke();
-                    }
-
-                    ctx.fillStyle = isActive ? "#ffffff" : (isHover ? "#f1f5f9" : "#94a3b8");
-                    ctx.fillText(isCompactSeg ? seg.shortLabel : seg.label, sx + segW / 2, barY + barH / 2 + 0.5 + yOff);
-                });
-
-                ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-                ctx.lineWidth = 1.0;
-                ctx.beginPath();
-                ctx.moveTo(dividerX, barY + 4);
-                ctx.lineTo(dividerX, barY + barH - 4);
-                ctx.stroke();
-
-                const isOpenHover = node._hoverTarget === "open_btn";
-                const isOpenPressed = node._pressedTarget === "open_btn";
-                const openYOff = isOpenPressed ? 1 : 0;
-                ctx.fillStyle = isOpenPressed
-                    ? "rgba(16, 185, 129, 0.35)"
-                    : (isOpenHover ? "rgba(52, 211, 153, 0.2)" : "rgba(15, 20, 32, 0.94)");
-                ctx.strokeStyle = isOpenPressed
-                    ? "#6ee7b7"
-                    : (isOpenHover ? "#34d399" : "rgba(148, 163, 184, 0.3)");
-                ctx.lineWidth = isOpenHover ? 1.3 : 1.0;
-                _drawPreviewRoundedRect(ctx, openX, barY + openYOff, openW, barH, 6);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.save();
-                ctx.translate(openX + openW / 2, barY + barH / 2 + openYOff);
-                ctx.strokeStyle = (isOpenHover || isOpenPressed) ? "#ffffff" : "#cbd5e1";
-                ctx.lineWidth = 1.4;
-                ctx.lineJoin = "round";
-                ctx.lineCap = "round";
-                ctx.beginPath();
-                ctx.moveTo(-5.5, -3.5);
-                ctx.lineTo(-1.5, -3.5);
-                ctx.lineTo(0, -1.8);
-                ctx.lineTo(5.5, -1.8);
-                ctx.lineTo(5.5, 4.2);
-                ctx.lineTo(-5.5, 4.2);
-                ctx.closePath();
-                ctx.stroke();
-                ctx.restore();
-            } else {
-                const { playX, playW } = layout;
-                const isPlaying = Boolean(cfg.isPlaying);
-                const isPlayHover = node._hoverTarget === "play_btn";
-                const isPlayPressed = node._pressedTarget === "play_btn";
-                const playYOff = isPlayPressed ? 1 : 0;
-
-                ctx.fillStyle = isPlayPressed
-                    ? (isPlaying ? "rgba(5, 150, 105, 0.85)" : "rgba(109, 40, 217, 0.85)")
-                    : (isPlaying
-                        ? (isPlayHover ? "rgba(16, 185, 129, 0.34)" : "rgba(16, 185, 129, 0.22)")
-                        : (isPlayHover ? "rgba(139, 92, 246, 0.28)" : "rgba(15, 20, 32, 0.94)"));
-                ctx.strokeStyle = isPlaying
-                    ? (isPlayHover ? "#6ee7b7" : "#34d399")
-                    : (isPlayPressed ? "#ddd6fe" : (isPlayHover ? "#c4b5fd" : "rgba(148, 163, 184, 0.32)"));
-                ctx.lineWidth = (isPlayHover || isPlaying) ? 1.3 : 1.0;
-                _drawPreviewRoundedRect(ctx, playX, barY + playYOff, playW, barH, 6);
-                ctx.fill();
-                ctx.stroke();
-
-                const labelText = cfg.playLabel || (isPlaying ? "Pause" : "Play");
-                ctx.font = "600 10px sans-serif";
-                const labelW = ctx.measureText(labelText).width;
-                const iconW = 9;
-                const gap = 6;
-                const contentStartX = playX + (playW - (iconW + gap + labelW)) / 2;
-                const cy = barY + barH / 2 + playYOff;
-                const fgColor = isPlaying ? "#6ee7b7" : ((isPlayHover || isPlayPressed) ? "#ffffff" : "#e2e8f0");
-
-                ctx.fillStyle = fgColor;
-                if (isPlaying) {
-                    _drawPreviewRoundedRect(ctx, contentStartX + 1, cy - 4.5, 2.5, 9, 1);
-                    ctx.fill();
-                    _drawPreviewRoundedRect(ctx, contentStartX + 5.5, cy - 4.5, 2.5, 9, 1);
-                    ctx.fill();
-                } else {
-                    ctx.beginPath();
-                    ctx.moveTo(contentStartX + 1.5, cy - 4.8);
-                    ctx.lineTo(contentStartX + 8.5, cy);
-                    ctx.lineTo(contentStartX + 1.5, cy + 4.8);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-
-                ctx.textAlign = "left";
-                ctx.textBaseline = "middle";
-                ctx.fillText(labelText, contentStartX + iconW + gap, cy + 0.5);
-
-                ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-                ctx.lineWidth = 1.0;
-                ctx.beginPath();
-                ctx.moveTo(dividerX, barY + 4);
-                ctx.lineTo(dividerX, barY + barH - 4);
-                ctx.stroke();
-            }
-
-            const isRefHover = node._hoverTarget === "refresh_btn";
-            const isRefPressed = node._pressedTarget === "refresh_btn";
-            const refYOffset = isRefPressed ? 1 : 0;
-
-            ctx.fillStyle = isRefPressed
-                ? "rgba(109, 40, 217, 0.8)"
-                : (isTracing ? "rgba(245, 158, 11, 0.18)" : (isRefHover ? "rgba(52, 211, 153, 0.2)" : "rgba(15, 20, 32, 0.94)"));
-            ctx.strokeStyle = isTracing
-                ? "#fbbf24"
-                : (isRefPressed ? "#ddd6fe" : (isRefHover ? "#34d399" : "rgba(148, 163, 184, 0.3)"));
-            ctx.lineWidth = (isRefHover || isTracing) ? 1.3 : 1.0;
-            _drawPreviewRoundedRect(ctx, refreshX, barY + refYOffset, refreshW, barH, 6);
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.save();
-            ctx.translate(refreshX + refreshW / 2, barY + barH / 2 + refYOffset);
-            if (isTracing) {
-                const spinAngle = (Date.now() / 120) % (Math.PI * 2);
-                ctx.rotate(spinAngle);
-            }
-            ctx.strokeStyle = isTracing ? "#fbbf24" : ((isRefHover || isRefPressed) ? "#ffffff" : "#a7f3d0");
-            ctx.fillStyle = isTracing ? "#fbbf24" : ((isRefHover || isRefPressed) ? "#ffffff" : "#a7f3d0");
-            ctx.lineWidth = 1.6;
-            ctx.lineCap = "round";
-
-            const endAngle = 1.65 * Math.PI;
-            ctx.beginPath();
-            ctx.arc(0, 0, 4.6, 0.25 * Math.PI, endAngle, false);
-            ctx.stroke();
-
-            const endX = 4.6 * Math.cos(endAngle);
-            const endY = 4.6 * Math.sin(endAngle);
-            ctx.beginPath();
-            ctx.moveTo(endX + 3.2, endY - 2.6);
-            ctx.lineTo(endX - 1.6, endY - 3.6);
-            ctx.lineTo(endX - 0.6, endY + 1.2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-            ctx.restore();
-        }
-
-        function drawUnifiedPreviewResetZoomBtn(ctx, node, layout) {
-            if (!layout || !layout.hasZoomReset) return;
-            const { resetZoomX, resetZoomY, resetZoomSize } = layout;
-            const isRzHover = node._hoverTarget === "reset_zoom_btn";
-            const isRzPressed = node._pressedTarget === "reset_zoom_btn";
-            const rzYOff = isRzPressed ? 1 : 0;
-            ctx.save();
-            ctx.fillStyle = isRzPressed
-                ? "rgba(109, 40, 217, 0.9)"
-                : (isRzHover ? "rgba(139, 92, 246, 0.85)" : "rgba(15, 20, 32, 0.86)");
-            ctx.strokeStyle = isRzHover ? "#ddd6fe" : "rgba(148, 163, 184, 0.4)";
-            ctx.lineWidth = 1.1;
-            _drawPreviewRoundedRect(ctx, resetZoomX, resetZoomY + rzYOff, resetZoomSize, resetZoomSize, 6);
-            ctx.fill();
-            ctx.stroke();
-
-            const rcx = resetZoomX + resetZoomSize / 2;
-            const rcy = resetZoomY + resetZoomSize / 2 + rzYOff;
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 1.4;
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            ctx.moveTo(rcx - 4.5, rcy - 2);
-            ctx.lineTo(rcx - 4.5, rcy - 4.5);
-            ctx.lineTo(rcx - 2, rcy - 4.5);
-            ctx.moveTo(rcx + 2, rcy - 4.5);
-            ctx.lineTo(rcx + 4.5, rcy - 4.5);
-            ctx.lineTo(rcx + 4.5, rcy - 2);
-            ctx.moveTo(rcx + 4.5, rcy + 2);
-            ctx.lineTo(rcx + 4.5, rcy + 4.5);
-            ctx.lineTo(rcx + 2, rcy + 4.5);
-            ctx.moveTo(rcx - 2, rcy + 4.5);
-            ctx.lineTo(rcx - 4.5, rcy + 4.5);
-            ctx.lineTo(rcx - 4.5, rcy + 2);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        function updateImgPreviewHoverTooltip(node, layout, tipMap) {
-            const activeTip = (node._hoverTarget && node._tooltipReadyTarget === node._hoverTarget && tipMap)
-                ? tipMap[node._hoverTarget]
-                : null;
-            node._activeImgTip = (activeTip && activeTip.text)
-                ? { text: activeTip.text, ax: activeTip.ax, ay: activeTip.ay, nodeW: layout.nodeW }
-                : null;
-        }
-
-        function resetImgPreviewTransform(node, animated = true) {
-            if (!node) return;
-            if (node._cardResetAnimId) {
-                cancelAnimationFrame(node._cardResetAnimId);
-                node._cardResetAnimId = null;
-            }
-            const startZoom = (typeof node._cardZoom === "number" && !isNaN(node._cardZoom)) ? node._cardZoom : 1.0;
-            const startPanX = (typeof node._cardPanX === "number" && !isNaN(node._cardPanX)) ? node._cardPanX : 0;
-            const startPanY = (typeof node._cardPanY === "number" && !isNaN(node._cardPanY)) ? node._cardPanY : 0;
-
-            if (!animated || (Math.abs(startZoom - 1.0) < 0.001 && Math.abs(startPanX) < 0.5 && Math.abs(startPanY) < 0.5)) {
-                node._cardZoom = 1.0;
-                node._cardPanX = 0;
-                node._cardPanY = 0;
-                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                return;
-            }
-
-            const duration = 220;
-            const startTime = performance.now();
-            const step = (now) => {
-                const t = Math.min(1, (now - startTime) / duration);
-                const ease = 1 - Math.pow(1 - t, 3);
-                node._cardZoom = startZoom + (1.0 - startZoom) * ease;
-                node._cardPanX = startPanX * (1 - ease);
-                node._cardPanY = startPanY * (1 - ease);
-                if (t < 1) {
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
-                    node._cardResetAnimId = requestAnimationFrame(step);
-                } else {
-                    node._cardResetAnimId = null;
-                    node._cardZoom = 1.0;
-                    node._cardPanX = 0;
-                    node._cardPanY = 0;
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                }
-            };
-            node._cardResetAnimId = requestAnimationFrame(step);
-        }
-
-        (function initImgPreviewCardZoomPan() {
-            function isImgPreviewNode(node) {
-                if (!node || (node.flags && node.flags.collapsed)) return false;
-                const t = String(node.type || "");
-                const title = String(node.title || "");
-                return (
-                    t === "Shape/IMG to Shape" || t === "IMG to Shape" || title === "IMG to Shape" ||
-                    t === "Functions/IMG to pixels" || t === "IMG to pixels" || title === "IMG to pixels" ||
-                    t === "Functions/Animation" || t === "Animation" || title === "Animation"
-                );
-            }
-
-            function getHoveredScrollableNodeWidget(e) {
-                const cObj = (window.LGraphCanvas && window.LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
-                if (!cObj || !cObj.canvas || !cObj.graph) return null;
-                if (e && e.target && e.target !== cObj.canvas) return null;
-
-                const rect = cObj.canvas.getBoundingClientRect();
-                const scale = (cObj.ds && cObj.ds.scale) ? cObj.ds.scale : 1.0;
-                const offset = (cObj.ds && cObj.ds.offset) ? cObj.ds.offset : [0, 0];
-                const graphX = (e.clientX - rect.left) / scale - offset[0];
-                const graphY = (e.clientY - rect.top) / scale - offset[1];
-
-                const node = cObj.graph.getNodeOnPos(graphX, graphY, cObj.visible_nodes, 5);
-                if (!node || !node.pos || !node.widgets) return null;
-
-                const lx = graphX - node.pos[0];
-                const ly = graphY - node.pos[1];
-
-                for (let i = 0; i < node.widgets.length; i++) {
-                    const w = node.widgets[i];
-                    if (w && w._scrollbar_info && w._max_scroll_lines > 0) {
-                        const sb = w._scrollbar_info;
-                        const boxX = sb.boxX !== undefined ? sb.boxX : 12;
-                        const boxY = sb.boxY !== undefined ? sb.boxY : w.y;
-                        const boxW = sb.boxW !== undefined ? sb.boxW : (node.size[0] - 24);
-                        const boxH = sb.boxH !== undefined ? sb.boxH : 36;
-                        if (lx >= boxX && lx <= boxX + boxW && ly >= boxY && ly <= boxY + boxH) {
-                            return { node, widget: w, cObj };
-                        }
-                    }
-                }
-                return null;
-            }
-
-            function getHoveredImgPreviewCardFromEvent(e) {
-                const cObj = (window.LGraphCanvas && window.LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
-                if (!cObj || !cObj.canvas || !cObj.graph) return null;
-                if (e && e.target && e.target !== cObj.canvas) return null;
-
-                const rect = cObj.canvas.getBoundingClientRect();
-                const scale = (cObj.ds && cObj.ds.scale) ? cObj.ds.scale : 1.0;
-                const offset = (cObj.ds && cObj.ds.offset) ? cObj.ds.offset : [0, 0];
-                const graphX = (e.clientX - rect.left) / scale - offset[0];
-                const graphY = (e.clientY - rect.top) / scale - offset[1];
-
-                const node = cObj.graph.getNodeOnPos(graphX, graphY, cObj.visible_nodes, 5);
-                if (!isImgPreviewNode(node) || !node.pos) return null;
-
-                const lx = graphX - node.pos[0];
-                const ly = graphY - node.pos[1];
-                const layout = getImgNodePreviewLayout(node);
-                const target = hitTestImgPreview(layout, lx, ly);
-                if (target !== "card") return null;
-
-                return { node, layout, lx, ly, scale, cObj };
-            }
-
-            window.addEventListener("wheel", function(e) {
-                const scrollHit = getHoveredScrollableNodeWidget(e);
-                if (scrollHit) {
-                    let delta = 0;
-                    if (e.deltaY != null && e.deltaY !== 0) delta = e.deltaY;
-                    else if (e.wheelDeltaY != null && e.wheelDeltaY !== 0) delta = -e.wheelDeltaY;
-                    else if (e.wheelDelta != null && e.wheelDelta !== 0) delta = -e.wheelDelta;
-                    else if (e.detail != null && e.detail !== 0) delta = e.detail * 60;
-                    if (delta !== 0) {
-                        const step = delta > 0 ? 1 : -1;
-                        const cur = scrollHit.widget._scroll_line || 0;
-                        const next = Math.max(0, Math.min(cur + step, scrollHit.widget._max_scroll_lines));
-                        if (next !== cur) {
-                            scrollHit.widget._scroll_line = next;
-                            if (scrollHit.node.setDirtyCanvas) scrollHit.node.setDirtyCanvas(true, true);
-                            if (scrollHit.cObj && scrollHit.cObj.draw) scrollHit.cObj.draw(true, true);
-                        }
-                    }
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (typeof e.stopImmediatePropagation === "function") {
-                        e.stopImmediatePropagation();
-                    }
-                    return;
-                }
-
-                const hit = getHoveredImgPreviewCardFromEvent(e);
-                if (!hit) return;
-
-                if (typeof window.closeAllActiveNodeEditors === "function") {
-                    window.closeAllActiveNodeEditors(true);
-                }
-
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof e.stopImmediatePropagation === "function") {
-                    e.stopImmediatePropagation();
-                }
-
-                const { node, layout, lx, ly } = hit;
-                if (node._cardResetAnimId) {
-                    cancelAnimationFrame(node._cardResetAnimId);
-                    node._cardResetAnimId = null;
-                }
-
-                let delta = 0;
-                if (e.deltaY != null && e.deltaY !== 0) delta = -e.deltaY;
-                else if (e.wheelDeltaY != null && e.wheelDeltaY !== 0) delta = e.wheelDeltaY;
-                else if (e.wheelDelta != null && e.wheelDelta !== 0) delta = e.wheelDelta;
-                else if (e.detail != null && e.detail !== 0) delta = e.detail * -60;
-                if (delta === 0) return;
-
-                const zoomFactor = delta > 0 ? 1.15 : (1 / 1.15);
-                const curZoom = (typeof node._cardZoom === "number" && !isNaN(node._cardZoom) && node._cardZoom > 0) ? node._cardZoom : 1.0;
-                const curPanX = (typeof node._cardPanX === "number" && !isNaN(node._cardPanX)) ? node._cardPanX : 0;
-                const curPanY = (typeof node._cardPanY === "number" && !isNaN(node._cardPanY)) ? node._cardPanY : 0;
-
-                const newZoom = Math.min(Math.max(curZoom * zoomFactor, 1.0), 15.0);
-                if (newZoom <= 1.02 && delta < 0) {
-                    resetImgPreviewTransform(node, true);
-                    return;
-                }
-
-                const dx = lx - layout.cardCenterX;
-                const dy = ly - layout.cardCenterY;
-                const ratio = newZoom / curZoom;
-
-                node._cardPanX = dx - (dx - curPanX) * ratio;
-                node._cardPanY = dy - (dy - curPanY) * ratio;
-                node._cardZoom = newZoom;
-
-                if (node.setDirtyCanvas) node.setDirtyCanvas(true, false);
-                if (hit.cObj && typeof hit.cObj.draw === "function") hit.cObj.draw(true, false);
-            }, { capture: true, passive: false });
-
-            let activePanSession = null;
-
-            function onMiddleDown(e) {
-                const isMiddle = (e.button === 1 || e.which === 2);
-                if (!isMiddle) return;
-                if (activePanSession) return;
-
-                const hit = getHoveredImgPreviewCardFromEvent(e);
-                if (!hit) return;
-
-                if (typeof window.closeAllActiveNodeEditors === "function") {
-                    window.closeAllActiveNodeEditors(true);
-                }
-
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof e.stopImmediatePropagation === "function") {
-                    e.stopImmediatePropagation();
-                }
-
-                const { node, cObj } = hit;
-                if (node._cardResetAnimId) {
-                    cancelAnimationFrame(node._cardResetAnimId);
-                    node._cardResetAnimId = null;
-                }
-
-                if (typeof node._cardZoom !== "number" || isNaN(node._cardZoom) || node._cardZoom <= 0) {
-                    node._cardZoom = 1.0;
-                }
-                if (typeof node._cardPanX !== "number" || isNaN(node._cardPanX)) node._cardPanX = 0;
-                if (typeof node._cardPanY !== "number" || isNaN(node._cardPanY)) node._cardPanY = 0;
-
-                node._isCardPanning = true;
-                updateImgPreviewCursor(node, cObj, "card");
-
-                activePanSession = {
-                    node: node,
-                    cObj: cObj,
-                    lastX: e.clientX,
-                    lastY: e.clientY
-                };
-
-                const onWindowMove = (eMove) => {
-                    if (!activePanSession) return;
-                    eMove.preventDefault();
-                    eMove.stopPropagation();
-                    if (typeof eMove.stopImmediatePropagation === "function") {
-                        eMove.stopImmediatePropagation();
-                    }
-
-                    const curScale = (activePanSession.cObj && activePanSession.cObj.ds && activePanSession.cObj.ds.scale)
-                        ? activePanSession.cObj.ds.scale
-                        : 1.0;
-                    const dx = (eMove.clientX - activePanSession.lastX) / curScale;
-                    const dy = (eMove.clientY - activePanSession.lastY) / curScale;
-                    activePanSession.lastX = eMove.clientX;
-                    activePanSession.lastY = eMove.clientY;
-
-                    activePanSession.node._cardPanX = (activePanSession.node._cardPanX || 0) + dx;
-                    activePanSession.node._cardPanY = (activePanSession.node._cardPanY || 0) + dy;
-
-                    if (activePanSession.node.setDirtyCanvas) activePanSession.node.setDirtyCanvas(true, false);
-                    if (activePanSession.cObj && typeof activePanSession.cObj.draw === "function") {
-                        activePanSession.cObj.draw(true, false);
-                    }
-                };
-
-                const onWindowUp = (eUp) => {
-                    if (!activePanSession) return;
-                    const targetNode = activePanSession.node;
-                    const targetCanvas = activePanSession.cObj;
-                    activePanSession = null;
-                    targetNode._isCardPanning = false;
-                    updateImgPreviewCursor(targetNode, targetCanvas, targetNode._hoverTarget || null);
-                    if (targetNode.setDirtyCanvas) targetNode.setDirtyCanvas(true, false);
-
-                    window.removeEventListener("pointermove", onWindowMove, true);
-                    window.removeEventListener("mousemove", onWindowMove, true);
-                    window.removeEventListener("pointerup", onWindowUp, true);
-                    window.removeEventListener("mouseup", onWindowUp, true);
-                    window.removeEventListener("pointercancel", onWindowUp, true);
-                    window.removeEventListener("blur", onWindowUp);
-                };
-
-                window.addEventListener("pointermove", onWindowMove, true);
-                window.addEventListener("mousemove", onWindowMove, true);
-                window.addEventListener("pointerup", onWindowUp, true);
-                window.addEventListener("mouseup", onWindowUp, true);
-                window.addEventListener("pointercancel", onWindowUp, true);
-                window.addEventListener("blur", onWindowUp);
-            }
-
-            window.addEventListener("pointerdown", onMiddleDown, { capture: true, passive: false });
-            window.addEventListener("mousedown", onMiddleDown, { capture: true, passive: false });
-
-            window.addEventListener("auxclick", function(e) {
-                if (e.button === 1 || e.which === 2) {
-                    const hit = getHoveredImgPreviewCardFromEvent(e);
-                    if (hit) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                    }
-                }
-            }, true);
-
-            window.addEventListener("keydown", function(e) {
-                if (e.key !== "r" && e.key !== "R") return;
-                if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-                const activeEl = document.activeElement;
-                if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.isContentEditable || (activeEl.classList && activeEl.classList.contains("ace_text-input")))) {
-                    return;
-                }
-
-                const cObj = (window.LGraphCanvas && window.LGraphCanvas.active_canvas) || window.canvas || window.graphcanvas;
-                if (!cObj || !cObj.graph || !Array.isArray(cObj.graph._nodes)) return;
-
-                for (let i = cObj.graph._nodes.length - 1; i >= 0; i--) {
-                    const n = cObj.graph._nodes[i];
-                    if (isImgPreviewNode(n) && n.mouseOver && n._hoverTarget === "card") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        resetImgPreviewTransform(n, true);
-                        break;
-                    }
-                }
-            });
-        })();
-
 
         function getTitleModeInfo(node) {
             if (!node) return null;
@@ -2376,8 +1285,9 @@
                 if (key === "Bezier Curve") return title.includes("Bezier") || title.includes("Curva") || typeStr.includes("Bezier");
                 if (key === "Time to Frame") return title === "Time to Frame" || title === "Tiempo a Frame" || typeStr === "Time/Time to Frame" || typeStr === "Time to Frame";
                 if (key === "Frame to Time") return title === "Frame to Time" || title === "Frame a Tiempo" || typeStr === "Time/Frame to Time" || typeStr === "Frame to Time";
-                if (key === "Move Tag") return title === "Move Tag" || title === "Mover Tags" || typeStr.endsWith("/Move Tag") || typeStr === "Move Tag";
-                if (key === "Move Text") return title === "Move Text" || title === "Mover Texto" || typeStr.endsWith("/Move Text") || typeStr === "Move Text";
+                if (key === "Move by Tags") return title === "Move by Tags" || title === "Mover por Tags" || typeStr.endsWith("/Move by Tags") || typeStr === "Move by Tags";
+                if (key === "Move by Return") return title === "Move by Return" || title === "Mover por Return" || typeStr.endsWith("/Move by Return") || typeStr === "Move by Return";
+                if (key === "Move by Shadtrick") return title === "Move by Shadtrick" || title === "Mover por Shadtrick" || typeStr.endsWith("/Move by Shadtrick") || typeStr === "Move by Shadtrick";
                 return title === key || typeStr === key || typeStr.endsWith("/" + key);
             }
 
@@ -3642,6 +2552,7 @@
                     { name: "Shape / Text", default: "", property: "shape" },
                     { name: "Target Shape", default: "", property: "target_shape" },
                     { name: "Factor (t)", default: "1.0", property: "t" },
+                    { name: "Interp Mode", default: "linear", property: "interp_mode", type: "button" },
                     { name: "Energy", default: "0.35", property: "energy" },
                     { name: "Step (px)", default: "0", property: "step_px" },
                     { name: "Anchor", default: "center", property: "anchor", type: "button" }
@@ -3651,6 +2562,18 @@
                     { name: "Mid Shape", default: "", property: "mid_shape" },
                     { name: "Target Shape", default: "", property: "target_shape" },
                     { name: "Factor (t)", default: "1.0", property: "t" },
+                    { name: "Interp Mode", default: "linear", property: "interp_mode", type: "button" },
+                    { name: "Energy", default: "0.35", property: "energy" },
+                    { name: "Step (px)", default: "0", property: "step_px" },
+                    { name: "Anchor", default: "center", property: "anchor", type: "button" }
+                ],
+                "Distort3": [
+                    { name: "Shape / Text", default: "", property: "shape" },
+                    { name: "Target Shape", default: "", property: "target_shape" },
+                    { name: "Factor (t)", default: "1.0", property: "t" },
+                    { name: "Cut Engine", default: "voronoi_seeded", property: "cut_mode", type: "button" },
+                    { name: "Split Side", default: "auto", property: "split_side", type: "button" },
+                    { name: "Interp Mode", default: "linear", property: "interp_mode", type: "button" },
                     { name: "Energy", default: "0.35", property: "energy" },
                     { name: "Step (px)", default: "0", property: "step_px" },
                     { name: "Anchor", default: "center", property: "anchor", type: "button" }
@@ -3959,90 +2882,113 @@
                 "DEFAULT": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "wave": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "steps": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "noise": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Wave": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Pulses": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
                     { name: "Duty Cycle", default: "0.5", property: "duty_cycle" },
-                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "pulses": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
                     { name: "Duty Cycle", default: "0.5", property: "duty_cycle" },
-                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Flashes": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "flashes": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Rhythmic": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "rhythmic": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Custom": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
-                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Accel", default: "1.0", property: "accel" },
                     { name: "Dilate Step", default: "0.0", property: "dilat_step_ms" },
                     { name: "Dilate Trans", default: "0.0", property: "dilat_trans_ms" },
@@ -4052,10 +2998,11 @@
                 "custom": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
-                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Accel", default: "1.0", property: "accel" },
                     { name: "Dilate Step", default: "0.0", property: "dilat_step_ms" },
                     { name: "Dilate Trans", default: "0.0", property: "dilat_trans_ms" },
@@ -4067,90 +3014,113 @@
                 "DEFAULT": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "wave": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "steps": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "noise": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Wave": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Pulses": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
                     { name: "Duty Cycle", default: "0.5", property: "duty_cycle" },
-                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "pulses": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
                     { name: "Duty Cycle", default: "0.5", property: "duty_cycle" },
-                    { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Flashes": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "flashes": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
+                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
                     { name: "Step (ms)", default: "100.0", property: "step_ms" },
-                    { name: "Tags", default: "\\1c&HFF0000&,\\1c&H00FF00&,\\1c&H0000FF&", property: "tags" }
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Rhythmic": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "rhythmic": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
-                    { name: "Accel", default: "1.0", property: "accel" }
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Rhythm Pattern", default: "100,50,200,50", property: "rhythm_pattern" },
+                    { name: "Accel", default: "1.0", property: "accel" },
+                    { name: "Seq Offset", default: "0.0", property: "offset_seq_ms" }
                 ],
                 "Custom": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
-                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Accel", default: "1.0", property: "accel" },
                     { name: "Dilate Step", default: "0.0", property: "dilat_step_ms" },
                     { name: "Dilate Trans", default: "0.0", property: "dilat_trans_ms" },
@@ -4160,10 +3130,11 @@
                 "custom": [
                     { name: "Start Time", default: "", property: "start_time" },
                     { name: "End Time", default: "", property: "end_time" },
-                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
-                    { name: "Trans (ms)", default: "50.0", property: "trans_ms" },
-                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Tags", default: "\\frz30\\fry20,\\frz-20\\fry-20", property: "tags" },
+                    { name: "Custom Trans In Mid", default: "", property: "custom_trans_in_mid" },
+                    { name: "Step (ms)", default: "200.0", property: "step_ms" },
+                    { name: "Trans (ms)", default: "", property: "trans_ms" },
+                    { name: "Duty Cycle", default: "", property: "duty_cycle" },
                     { name: "Accel", default: "1.0", property: "accel" },
                     { name: "Dilate Step", default: "0.0", property: "dilat_step_ms" },
                     { name: "Dilate Trans", default: "0.0", property: "dilat_trans_ms" },
@@ -4172,7 +3143,7 @@
                 ]
             },
             "Particles": {
-                "Outline v2 (bord_to_pixels_v2)": [
+                "Outline": [
                     { name: "Path / Origin", default: "", property: "shape" },
                     { name: "Particle", default: "", property: "particle_shape" },
                     { name: "Density", default: "5.0", property: "density" },
@@ -4181,29 +3152,8 @@
                     { name: "Scale", default: "1.0", property: "scale" },
                     { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
                     { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
-                ],
-                "Outline v2": [
-                    { name: "Path / Origin", default: "", property: "shape" },
-                    { name: "Particle", default: "", property: "particle_shape" },
-                    { name: "Density", default: "5.0", property: "density" },
-                    { name: "RedrawDist", default: "0", property: "redraw_dist" },
-                    { name: "Seed", default: "0", property: "seed" },
-                    { name: "Scale", default: "1.0", property: "scale" },
-                    { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
-                    { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
-                ],
-                "Border (Outline)": [
-                    { name: "Path / Origin", default: "", property: "shape" },
-                    { name: "Particle", default: "", property: "particle_shape" },
-                    { name: "Density", default: "5.0", property: "density" },
-                    { name: "RedrawDist", default: "0", property: "redraw_dist" },
-                    { name: "Seed", default: "0", property: "seed" },
-                    { name: "Scale", default: "1.0", property: "scale" },
-                    { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
-                    { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
+                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true },
+                    { name: "Ignore Holes", default: false, property: "outer_only", type: "button", no_socket: true }
                 ],
                 "Inner Fill": [
                     { name: "Path / Origin", default: "", property: "shape" },
@@ -4218,7 +3168,7 @@
                 ]
             },
             "Functions/Particles": {
-                "Outline v2 (bord_to_pixels_v2)": [
+                "Outline": [
                     { name: "Path / Origin", default: "", property: "shape" },
                     { name: "Particle", default: "", property: "particle_shape" },
                     { name: "Density", default: "5.0", property: "density" },
@@ -4227,29 +3177,8 @@
                     { name: "Scale", default: "1.0", property: "scale" },
                     { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
                     { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
-                ],
-                "Outline v2": [
-                    { name: "Path / Origin", default: "", property: "shape" },
-                    { name: "Particle", default: "", property: "particle_shape" },
-                    { name: "Density", default: "5.0", property: "density" },
-                    { name: "RedrawDist", default: "0", property: "redraw_dist" },
-                    { name: "Seed", default: "0", property: "seed" },
-                    { name: "Scale", default: "1.0", property: "scale" },
-                    { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
-                    { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
-                ],
-                "Border (Outline)": [
-                    { name: "Path / Origin", default: "", property: "shape" },
-                    { name: "Particle", default: "", property: "particle_shape" },
-                    { name: "Density", default: "5.0", property: "density" },
-                    { name: "RedrawDist", default: "0", property: "redraw_dist" },
-                    { name: "Seed", default: "0", property: "seed" },
-                    { name: "Scale", default: "1.0", property: "scale" },
-                    { name: "Anchor", default: "pieces", property: "anchor", type: "button" },
-                    { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH },
-                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true }
+                    { name: "Close Path", default: false, property: "close_path", type: "button", no_socket: true },
+                    { name: "Ignore Holes", default: false, property: "outer_only", type: "button", no_socket: true }
                 ],
                 "Inner Fill": [
                     { name: "Path / Origin", default: "", property: "shape" },
@@ -4673,176 +3602,6 @@
                     { name: "Order", default: "79", property: "order", type: "button", order_modes: ORDER_MODES_2D_PATH }
                 ]
             },
-            "Move Tag": {
-                "trajectory": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Shape (d)", default: "", property: "shape" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "waypoints": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "shadtrick": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "jitter": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
-                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
-                    { name: "Step Dur (ms)", default: "50", property: "dur" },
-                    { name: "Random Seed", default: "0", property: "seed" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Trajectory": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Shape (d)", default: "", property: "shape" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Waypoints": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Shadtrick": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Jitter": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
-                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
-                    { name: "Step Dur (ms)", default: "50", property: "dur" },
-                    { name: "Random Seed", default: "0", property: "seed" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ]
-            },
-            "Functions/Move Tag": {
-                "trajectory": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Shape (d)", default: "", property: "shape" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "waypoints": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "shadtrick": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "jitter": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
-                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
-                    { name: "Step Dur (ms)", default: "50", property: "dur" },
-                    { name: "Random Seed", default: "0", property: "seed" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Trajectory": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Shape (d)", default: "", property: "shape" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Waypoints": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Shadtrick": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Points (x1,y1,x2,y2...)", default: "", property: "points" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "Jitter": [
-                    { name: "Tags", default: "", property: "tags" },
-                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
-                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
-                    { name: "Step Dur (ms)", default: "50", property: "dur" },
-                    { name: "Random Seed", default: "0", property: "seed" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ]
-            },
-            "Move Text": {
-                "trajectory": [
-                    { name: "Text", default: "", property: "text" },
-                    { name: "Shape (d)", default: "", property: "shape" },
-                    { name: "Step (px)", default: "7.5", property: "step_px" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ],
-                "jitter": [
-                    { name: "Text", default: "", property: "text" },
-                    { name: "Amplitude X (dx)", default: "10.0", property: "dx" },
-                    { name: "Amplitude Y (dy)", default: "10.0", property: "dy" },
-                    { name: "Step Dur (ms)", default: "50", property: "dur" },
-                    { name: "Random Seed", default: "0", property: "seed" },
-                    { name: "Anchor", default: "center", property: "anchor", type: "button" },
-                    { name: "Start Time (t1)", default: "0", property: "t1" },
-                    { name: "End Time (t2)", default: "fx.dur", property: "t2" },
-                    { name: "Acceleration", default: "1.0", property: "accel" }
-                ]
-            },
             "Clipper": {
                 "difference": [
                     { name: "Shape A (Subject)", default: "", property: "shape_a" },
@@ -5231,41 +3990,17 @@
             return null;
         }
 
-        function isAssDrawText(raw) {
-            const cleaned = String(raw || "").replace(/\{[^}]*\}/g, "").trim();
-            return /^(?:m\s+-?\d)|(?:\b[mlbc]\s+-?\d)/i.test(cleaned);
-        }
-
-        function isMoveTagShadtrickAssDraw(node) {
-            if (!node) return false;
-            const inputs = node.inputs || [];
-            const ptsInput = inputs.find(inp => inp && (inp.property === "points" || String(inp.name || "").toLowerCase().includes("points")));
-            if (ptsInput && ptsInput.link != null && node.graph && node.graph.links) {
-                const link = node.graph.links[ptsInput.link];
-                const originNode = link ? node.graph.getNodeById(link.origin_id) : null;
-                if (originNode) {
-                    const oType = String(originNode.type || "");
-                    const oOut = (originNode.outputs && originNode.outputs[link.origin_slot]) ? String(originNode.outputs[link.origin_slot].name || "") : "";
-                    if (oType.startsWith("Shape/") || oType === "Functions/Text to Shape" || oType === "Functions/Particles") {
-                        return true;
-                    }
-                    if (oType === "Functions/Bezier Curve" && oOut.toLowerCase().includes("spline")) {
-                        return true;
-                    }
-                    if (oType === "Audio/Waveform" && oOut.toLowerCase() === "shape") {
-                        return true;
-                    }
-                    if (oType === "Basics/String" && originNode.properties) {
-                        return isAssDrawText(originNode.properties.value);
-                    }
-                    return false;
-                }
-            }
-            return isAssDrawText(node.properties ? node.properties.points : "");
-        }
-
         function updateNodeModeInputs(node) {
             if (!node) return;
+
+            // Strict single-owner guard: custom nodes manage their own slots, widgets, and size
+            if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.isCustomSlotOwner === "function") {
+                if (window.PyxisUINodeLifecycle.isCustomSlotOwner(node)) {
+                    window.PyxisUINodeLifecycle.reconcileNode(node);
+                    return;
+                }
+            }
+
             const modeInfo = getTitleModeInfo(node);
             const title = String(node.title || node.type || "");
             const nodeKey = modeInfo ? modeInfo.key : (node.type || title);
@@ -5309,12 +4044,7 @@
                     const curOutNames = (node.outputs || []).map(o => o.name).join("|");
                     const reqOutNames = reqOut.map(o => o.name).join("|");
                     if (curOutNames !== reqOutNames) {
-                        const oldLinks = (node.outputs || []).map(o => o.links);
-                        node.outputs = reqOut.map((o, idx) => ({
-                            name: o.name,
-                            type: o.type,
-                            links: oldLinks[idx] || null
-                        }));
+                        window.PyxisUINodeLifecycle.reconcileSlotsByProperty(node, null, reqOut);
                     }
                 } else if (nodeKey === "Array") {
                     const secMode = node.properties ? (node.properties["mode"] || "Grid") : "Grid";
@@ -5338,15 +4068,81 @@
                     }
                 } else {
                     specList = getSpecFromSpecsTable(nodeKey, curMode);
-                    if ((nodeKey === "Move Tag" || nodeKey === "Functions/Move Tag") && String(curMode).toLowerCase() === "shadtrick" && Array.isArray(specList) && isMoveTagShadtrickAssDraw(node)) {
-                        const withStep = [];
-                        for (const item of specList) {
-                            withStep.push(item);
-                            if (item && item.property === "points") {
-                                withStep.push({ name: "Step (px)", default: "7.5", property: "step_px" });
-                            }
+                }
+
+                if ((nodeKey === "Transform" || nodeKey === "Shape/Transform") && String(curMode).toLowerCase() === "distort3" && Array.isArray(specList)) {
+                    const DISTORT3_ROW_SIZE_SPECS = {
+                        "voronoi_seeded": [],
+                        "path_segments": [
+                            { name: "Segments", default: "", property: "cut_size_x" },
+                            { name: "Gap (px)", default: "", property: "cut_size_y" }
+                        ],
+                        "grid": [
+                            { name: "Cols", default: "", property: "cut_size_x" },
+                            { name: "Rows", default: "", property: "cut_size_y" }
+                        ],
+                        "hex": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "tri": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "diamond": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "rings": [{ name: "Ring Width", default: "", property: "cut_size_x" }],
+                        "rays": [{ name: "Step Angle", default: "", property: "cut_size_x" }],
+                        "voronoi": [{ name: "Cell Size", default: "", property: "cut_size_x" }],
+                        "delaunay": [{ name: "Cell Size", default: "", property: "cut_size_x" }],
+                        "cubes": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "octagon": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "kagome": [{ name: "Radius", default: "", property: "cut_size_x" }],
+                        "jigsaw": [{ name: "Piece Size", default: "", property: "cut_size_x" }],
+                        "truchet": [{ name: "Cell Size", default: "", property: "cut_size_x" }],
+                        "brick": [
+                            { name: "Width", default: "", property: "cut_size_x" },
+                            { name: "Height", default: "", property: "cut_size_y" }
+                        ],
+                        "herringbone": [
+                            { name: "Length", default: "", property: "cut_size_x" },
+                            { name: "Thickness", default: "", property: "cut_size_y" }
+                        ],
+                        "web": [
+                            { name: "Rings", default: "", property: "cut_size_x" },
+                            { name: "Rays", default: "", property: "cut_size_y" }
+                        ],
+                        "quad": [
+                            { name: "Min Size", default: "", property: "cut_size_x" },
+                            { name: "Stop Prob", default: "", property: "cut_size_y" }
+                        ],
+                        "mondrian": [
+                            { name: "Min Size", default: "", property: "cut_size_x" },
+                            { name: "Stop Prob", default: "", property: "cut_size_y" }
+                        ],
+                        "bezier": [
+                            { name: "Grid Size", default: "", property: "cut_size_x" },
+                            { name: "Amplitude", default: "", property: "cut_size_y" }
+                        ],
+                        "scallop": [
+                            { name: "Radius", default: "", property: "cut_size_x" },
+                            { name: "Angle", default: "", property: "cut_size_y" }
+                        ],
+                        "ashlar": [
+                            { name: "Min Width", default: "", property: "cut_size_x" },
+                            { name: "Row Height", default: "", property: "cut_size_y" }
+                        ],
+                        "circuit": [
+                            { name: "Cell Size", default: "", property: "cut_size_x" },
+                            { name: "Trace Width", default: "", property: "cut_size_y" }
+                        ],
+                        "modular": [
+                            { name: "Cell Size", default: "", property: "cut_size_x" },
+                            { name: "Shape Size", default: "", property: "cut_size_y" },
+                            { name: "Cut Shape", default: "", property: "cut_pattern_shape" }
+                        ]
+                    };
+                    const curCutMode = String((node.properties && node.properties.cut_mode) || "voronoi_seeded").toLowerCase();
+                    const extraRows = DISTORT3_ROW_SIZE_SPECS[curCutMode] || [];
+                    if (extraRows.length > 0) {
+                        const cutIdx = specList.findIndex(s => s && s.property === "cut_mode");
+                        if (cutIdx !== -1) {
+                            const updated = specList.slice(0, cutIdx + 1).concat(extraRows, specList.slice(cutIdx + 1));
+                            specList = updated;
                         }
-                        specList = withStep;
                     }
                 }
 
@@ -5420,53 +4216,17 @@
                         }
                     }
                 }
-                if (nodeKey === "Move Tag" || title.includes("Move Tag")) {
-                    if (node.outputs && node.outputs.length > 0) {
-                        node.outputs[0].name = "Data";
-                        node.outputs[0].label = "Data";
-                    }
-                }
-                if (nodeKey === "Move Text" || title.includes("Move Text") || title.includes("Mover Texto")) {
-                    if (node.outputs && node.outputs.length > 0) {
-                        node.outputs[0].name = "Text";
-                        node.outputs[0].label = "Text";
-                    }
-                    const mtMode = String((node.properties && node.properties.mode) || "linear").toLowerCase().trim();
-                    if (mtMode === "shadtrick" && node.properties && node.properties.initial_pos === "0, 0") {
-                        node.properties.initial_pos = "0.001, 0.001";
-                    } else if (mtMode === "linear" && node.properties && node.properties.initial_pos === "0.001, 0.001") {
-                        node.properties.initial_pos = "0, 0";
-                    }
-                    if (mtMode === "linear" || mtMode === "shadtrick") {
-                        if (typeof node.syncMoveTextSlots === "function") {
-                            node.syncMoveTextSlots();
-                        }
-                        return;
-                    }
-                }
                 if (nodeKey === "Tag Manipulator" || nodeKey === "Functions/Tag Manipulator" || nodeKey === "Tags/Tag Manipulator" || title.includes("Tag Manipulator") || title.includes("Manipulador de Tags")) {
                     if (curMode === "Extractor") {
-                        if (!node.outputs || node.outputs.length !== 3) {
-                            const oldLinks = (node.outputs || []).map(o => o.links);
-                            node.outputs = [
-                                { name: "String", type: "data", label: "String", links: oldLinks[0] || null },
-                                { name: "Value", type: "data", label: "Value", links: oldLinks[1] || null },
-                                { name: "Raw String", type: "data", label: "Raw String", links: oldLinks[2] || null }
-                            ];
-                        } else {
-                            node.outputs[0].name = "String"; node.outputs[0].label = "String"; node.outputs[0].type = "data";
-                            node.outputs[1].name = "Value"; node.outputs[1].label = "Value"; node.outputs[1].type = "data";
-                            node.outputs[2].name = "Raw String"; node.outputs[2].label = "Raw String"; node.outputs[2].type = "data";
-                        }
+                        window.PyxisUINodeLifecycle.reconcileSlotsByProperty(node, null, [
+                            { name: "String", type: "data", label: "String" },
+                            { name: "Value", type: "data", label: "Value" },
+                            { name: "Raw String", type: "data", label: "Raw String" }
+                        ]);
                     } else {
-                        if (!node.outputs || node.outputs.length !== 1) {
-                            const oldLinks = (node.outputs || []).map(o => o.links);
-                            node.outputs = [
-                                { name: "Tags Out", type: "data", label: "Tags Out", links: oldLinks[0] || null }
-                            ];
-                        } else {
-                            node.outputs[0].name = "Tags Out"; node.outputs[0].label = "Tags Out"; node.outputs[0].type = "data";
-                        }
+                        window.PyxisUINodeLifecycle.reconcileSlotsByProperty(node, null, [
+                            { name: "Tags Out", type: "data", label: "Tags Out" }
+                        ]);
                     }
                 }
                 if (nodeKey === "Retime" || nodeKey === "Time/Retime" || title.includes("Retime")) {
@@ -5476,21 +4236,7 @@
                         { name: "End Time", type: "data", label: "End Time" },
                         { name: "Duration", type: "data", label: "Duration" }
                     ];
-                    if (!node.outputs || node.outputs.length !== reqRetimeOutputs.length) {
-                        const oldLinks = (node.outputs || []).map(o => o.links);
-                        node.outputs = reqRetimeOutputs.map((ro, idx) => ({
-                            name: ro.name,
-                            type: ro.type,
-                            label: ro.label,
-                            links: oldLinks[idx] || null
-                        }));
-                    } else {
-                        reqRetimeOutputs.forEach((ro, idx) => {
-                            node.outputs[idx].name = ro.name;
-                            node.outputs[idx].label = ro.label;
-                            node.outputs[idx].type = ro.type;
-                        });
-                    }
+                    window.PyxisUINodeLifecycle.reconcileSlotsByProperty(node, null, reqRetimeOutputs);
                 }
                 if (nodeKey === "Animation" || nodeKey === "Functions/Animation" || title.includes("Animation")) {
                     const isAlpha = (curMode === "alpha" || (node.properties && String(node.properties.mode).toLowerCase() === "alpha"));
@@ -5504,21 +4250,7 @@
                         { name: "Frame", type: "data", label: "Frame" },
                         { name: "Frames List", type: "data", label: "Frames List" }
                     ];
-                    if (!node.outputs || node.outputs.length !== reqAnimationOutputs.length) {
-                        const oldLinks = (node.outputs || []).map(o => o.links);
-                        node.outputs = reqAnimationOutputs.map((ro, idx) => ({
-                            name: ro.name,
-                            type: ro.type,
-                            label: ro.label,
-                            links: oldLinks[idx] || null
-                        }));
-                    } else {
-                        reqAnimationOutputs.forEach((ro, idx) => {
-                            node.outputs[idx].name = ro.name;
-                            node.outputs[idx].label = ro.label;
-                            node.outputs[idx].type = ro.type;
-                        });
-                    }
+                    window.PyxisUINodeLifecycle.reconcileSlotsByProperty(node, null, reqAnimationOutputs);
                 }
             }
 
@@ -5704,9 +4436,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -5758,9 +4488,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -5802,9 +4530,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -5866,9 +4592,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -5898,7 +4622,7 @@
                             if (t.includes("IMG to pixels") || (targetNode.type && String(targetNode.type).includes("IMG to pixels"))) {
                                 return { list: ANCHOR_PROFILES.cardinal, def: "center" };
                             }
-                            if (t.includes("Move Tag") || t.includes("Move Text") || (targetNode.type && (String(targetNode.type).includes("Move Tag") || String(targetNode.type).includes("Move Text")))) {
+                            if (t.includes("Move by Tags") || t.includes("Move by Return") || t.includes("Move by Shadtrick") || (targetNode.type && (String(targetNode.type).includes("Move by Tags") || String(targetNode.type).includes("Move by Return") || String(targetNode.type).includes("Move by Shadtrick")))) {
                                 return { list: ANCHOR_PROFILES.trajectory, def: "center" };
                             }
                             const isMulti = t.includes("Multi") || (targetNode.type && String(targetNode.type).includes("Multi"));
@@ -5947,9 +4671,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -5998,9 +4720,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6049,9 +4769,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6147,9 +4865,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6207,9 +4923,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6261,9 +4975,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6316,9 +5028,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6368,9 +5078,7 @@
                             ctx.fillStyle = isChecked ? "#1e3a8a" : "#12161f";
                             ctx.strokeStyle = isChecked ? "#38bdf8" : "#475569";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6418,9 +5126,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6474,9 +5180,7 @@
                             ctx.fillStyle = isChecked ? "#0f766e" : "#12161f";
                             ctx.strokeStyle = isChecked ? "#2dd4bf" : "#475569";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY + 1, boxSize, boxSize, 4);
-                            else ctx.rect(btnX, drawY + 1, boxSize, boxSize);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY + 1, boxSize, boxSize, 4);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6547,9 +5251,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#14b8a6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6599,9 +5301,7 @@
                             ctx.fillStyle = isChecked ? "#0f766e" : "#12161f";
                             ctx.strokeStyle = isChecked ? "#2dd4bf" : "#475569";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY + 1, boxSize, boxSize, 4);
-                            else ctx.rect(btnX, drawY + 1, boxSize, boxSize);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY + 1, boxSize, boxSize, 4);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6623,6 +5323,209 @@
                             if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
                             if (canvas && canvas.draw) canvas.draw(true, true);
                             if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("close_path-change");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        };
+                    } else if (portName === "Ignore Holes" || propKey === "outer_only") {
+                        w.draw = function(ctx, n, width, y, height) {
+                            const drawY = (w.last_y !== undefined) ? w.last_y : y;
+                            const curVal = (n.properties && n.properties.outer_only !== undefined) ? n.properties.outer_only : (w.value || false);
+                            const isChecked = (curVal === true || curVal === "true" || curVal === "1" || curVal === 1);
+
+                            ctx.save();
+                            ctx.font = "bold 11px monospace";
+                            ctx.fillStyle = "#94a3b8";
+                            ctx.textAlign = "left";
+                            const ignoreLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Ignore Holes:") : "Ignore Holes:";
+                            ctx.fillText(ignoreLabel, 22, drawY + 13);
+
+                            const labelW = ctx.measureText(ignoreLabel).width;
+                            const btnX = Math.round(22 + labelW + 8);
+                            const boxSize = 16;
+                            const btnW = 32;
+                            w._btnX = btnX; w._btnW = btnW;
+
+                            ctx.fillStyle = isChecked ? "#0f766e" : "#12161f";
+                            ctx.strokeStyle = isChecked ? "#2dd4bf" : "#475569";
+                            ctx.lineWidth = 1.5;
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY + 1, boxSize, boxSize, 4);
+                            ctx.fill();
+                            ctx.stroke();
+
+                            if (isChecked) {
+                                ctx.fillStyle = "#ffffff";
+                                ctx.textAlign = "center";
+                                ctx.font = "bold 11px sans-serif";
+                                ctx.fillText("✓", btnX + boxSize / 2, drawY + 13);
+                            }
+                            ctx.restore();
+                        };
+                        w.onClick = function(canvas) {
+                            const curVal = (node.properties && node.properties.outer_only !== undefined) ? node.properties.outer_only : false;
+                            const isChecked = (curVal === true || curVal === "true" || curVal === "1" || curVal === 1);
+                            const nextVal = !isChecked;
+                            if (!node.properties) node.properties = {};
+                            node.properties.outer_only = nextVal;
+                            w.value = nextVal;
+                            if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                            if (canvas && canvas.draw) canvas.draw(true, true);
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("outer_only-change");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        };
+                    } else if (portName === "Cut Engine" || propKey === "cut_mode") {
+                        const CUT_SHORT_LABELS = {
+                            "voronoi_seeded": "Voronoi*",
+                            "path_segments": "Path Seg",
+                            "grid": "Grid",
+                            "hex": "Hex",
+                            "tri": "Tri",
+                            "diamond": "Diamond",
+                            "rings": "Rings",
+                            "voronoi": "Voronoi",
+                            "delaunay": "Delaunay",
+                            "brick": "Brick",
+                            "jigsaw": "Jigsaw",
+                            "circuit": "Circuit",
+                            "kagome": "Kagome",
+                            "cubes": "Cubes",
+                            "herringbone": "Chevron",
+                            "mondrian": "Mondrian",
+                            "truchet": "Truchet",
+                            "scallop": "Scallop",
+                            "ashlar": "Ashlar",
+                            "bezier": "Bezier",
+                            "octagon": "Octagon",
+                            "rays": "Rays",
+                            "web": "Web",
+                            "quad": "Quad",
+                            "modular": "Modular"
+                        };
+                        w.draw = function(ctx, n, width, y, height) {
+                            const drawY = (w.last_y !== undefined) ? w.last_y : y;
+                            const curCut = String((n.properties && n.properties.cut_mode) ? n.properties.cut_mode : (w.value || "voronoi_seeded")).toLowerCase();
+                            const shortText = CUT_SHORT_LABELS[curCut] || curCut;
+
+                            ctx.save();
+                            ctx.font = "bold 11px monospace";
+                            ctx.fillStyle = "#94a3b8";
+                            ctx.textAlign = "left";
+                            const cLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Cut:") : "Cut:";
+                            ctx.fillText(cLabel, 22, drawY + 13);
+
+                            const labelW = ctx.measureText(cLabel).width;
+                            const btnX = Math.round(22 + labelW + 8);
+                            const btnW = Math.max(72, Math.ceil(ctx.measureText(shortText).width + 16));
+                            const btnH = 18;
+                            w._btnX = btnX; w._btnW = btnW;
+
+                            ctx.fillStyle = "#12161f";
+                            ctx.strokeStyle = "#8b5cf6";
+                            ctx.lineWidth = 1.5;
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
+                            ctx.fill();
+                            ctx.stroke();
+
+                            ctx.fillStyle = "#a7f3d0";
+                            ctx.textAlign = "center";
+                            ctx.fillText(shortText, btnX + btnW / 2, drawY + 13);
+                            ctx.restore();
+                        };
+                        w.onClick = function(canvas) {
+                            if (typeof window.openMeshGridPicker === "function") {
+                                window.openMeshGridPicker(node, w, null, { propKey: "cut_mode", includeSeeded: true });
+                            }
+                        };
+                    } else if (portName === "Split Side" || propKey === "split_side") {
+                        const SPLIT_SIDES = ["auto", "target", "source"];
+                        w.draw = function(ctx, n, width, y, height) {
+                            const drawY = (w.last_y !== undefined) ? w.last_y : y;
+                            const curS = String((n.properties && n.properties.split_side) ? n.properties.split_side : (w.value || "auto")).toLowerCase();
+                            const key = SPLIT_SIDES.includes(curS) ? curS : "auto";
+                            const disp = window.t ? window.t("nodes.distort3.side." + key) : key;
+
+                            ctx.save();
+                            ctx.font = "bold 11px monospace";
+                            ctx.fillStyle = "#94a3b8";
+                            ctx.textAlign = "left";
+                            const sLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Side:") : "Side:";
+                            ctx.fillText(sLabel, 22, drawY + 13);
+
+                            const labelW = ctx.measureText(sLabel).width;
+                            const btnX = Math.round(22 + labelW + 8);
+                            const btnW = Math.max(68, Math.ceil(ctx.measureText(disp).width + 16));
+                            const btnH = 18;
+                            w._btnX = btnX; w._btnW = btnW;
+
+                            ctx.fillStyle = "#12161f";
+                            ctx.strokeStyle = "#8b5cf6";
+                            ctx.lineWidth = 1.5;
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
+                            ctx.fill();
+                            ctx.stroke();
+
+                            ctx.fillStyle = "#a7f3d0";
+                            ctx.textAlign = "center";
+                            ctx.fillText(disp, btnX + btnW / 2, drawY + 13);
+                            ctx.restore();
+                        };
+                        w.onClick = function(canvas) {
+                            const curS = String((node.properties && node.properties.split_side) ? node.properties.split_side : "auto").toLowerCase();
+                            const curIdx = SPLIT_SIDES.indexOf(curS);
+                            const nextVal = SPLIT_SIDES[(curIdx === -1) ? 0 : ((curIdx + 1) % SPLIT_SIDES.length)];
+                            node.properties.split_side = nextVal;
+                            w.value = nextVal;
+                            if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                            if (canvas && canvas.draw) canvas.draw(true, true);
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("split_side-change");
+                            if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        };
+                    } else if (portName === "Interp Mode" || propKey === "interp_mode") {
+                        const INTERP_MODES = ["linear", "rigid_blend", "intrinsic", "arap", "sdf"];
+                        w.draw = function(ctx, n, width, y, height) {
+                            const drawY = (w.last_y !== undefined) ? w.last_y : y;
+                            const curI = String((n.properties && n.properties.interp_mode) ? n.properties.interp_mode : (w.value || "linear")).toLowerCase();
+                            const key = INTERP_MODES.includes(curI) ? curI : "linear";
+                            const disp = window.t ? window.t("nodes.transform.interp." + key) : key;
+
+                            ctx.save();
+                            ctx.font = "bold 11px monospace";
+                            ctx.fillStyle = "#94a3b8";
+                            ctx.textAlign = "left";
+                            const iLabel = (window.PyxisI18n && window.PyxisI18n.translateSlot) ? window.PyxisI18n.translateSlot("Interp:") : "Interp:";
+                            ctx.fillText(iLabel, 22, drawY + 13);
+
+                            const labelW = ctx.measureText(iLabel).width;
+                            const btnX = Math.round(22 + labelW + 8);
+                            const btnW = Math.max(72, Math.ceil(ctx.measureText(disp).width + 16));
+                            const btnH = 18;
+                            w._btnX = btnX; w._btnW = btnW;
+
+                            ctx.fillStyle = "#12161f";
+                            ctx.strokeStyle = "#8b5cf6";
+                            ctx.lineWidth = 1.5;
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
+                            ctx.fill();
+                            ctx.stroke();
+
+                            ctx.fillStyle = "#a7f3d0";
+                            ctx.textAlign = "center";
+                            ctx.fillText(disp, btnX + btnW / 2, drawY + 13);
+                            ctx.restore();
+                        };
+                        w.onClick = function(canvas) {
+                            const curI = String((node.properties && node.properties.interp_mode) ? node.properties.interp_mode : "linear").toLowerCase();
+                            const curIdx = INTERP_MODES.indexOf(curI);
+                            const nextVal = INTERP_MODES[(curIdx === -1) ? 0 : ((curIdx + 1) % INTERP_MODES.length)];
+                            node.properties.interp_mode = nextVal;
+                            w.value = nextVal;
+                            if (typeof node.computeSize === "function") {
+                                const sz = node.computeSize();
+                                if (window.PyxisUICanvasKit && window.PyxisUICanvasKit.isVec2(sz)) {
+                                    node.setSize([Math.max(node.size[0], sz[0]), sz[1]]);
+                                }
+                            }
+                            if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                            if (canvas && canvas.draw) canvas.draw(true, true);
+                            if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("interp_mode-change");
                             if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                         };
                     } else if (portName === "Corner Mode" || propKey === "corner_mode") {
@@ -6652,9 +5555,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6702,9 +5603,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#0d9488";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6754,9 +5653,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#0d9488";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6805,9 +5702,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6869,9 +5764,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6929,9 +5822,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -6979,9 +5870,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7027,9 +5916,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7076,9 +5963,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7125,9 +6010,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7179,9 +6062,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7222,9 +6103,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7267,9 +6146,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7314,9 +6191,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7360,9 +6235,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7407,9 +6280,7 @@
                             ctx.fillStyle = "#12161f";
                             ctx.strokeStyle = "#8b5cf6";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7458,9 +6329,7 @@
                             ctx.fillStyle = isTrue ? "#12161f" : "#181a20";
                             ctx.strokeStyle = isTrue ? "#10b981" : "#64748b";
                             ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                            else ctx.rect(btnX, drawY, btnW, btnH);
+                            window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                             ctx.fill();
                             ctx.stroke();
 
@@ -7515,9 +6384,7 @@
                         // "+" Button (styled identically to Concatenate)
                         ctx.fillStyle = "#12161f";
                         ctx.strokeStyle = "#10b981";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(plusBtnX, drawY, plusBtnW, btnH, borderRadius);
-                        else ctx.rect(plusBtnX, drawY, plusBtnW, btnH);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, plusBtnX, drawY, plusBtnW, btnH, borderRadius);
                         ctx.fill();
                         ctx.stroke();
 
@@ -7532,9 +6399,7 @@
 
                         ctx.fillStyle = "#12161f";
                         ctx.strokeStyle = canRemove ? "#ef4444" : "#475569";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(minusBtnX, drawY, minusBtnW, btnH, borderRadius);
-                        else ctx.rect(minusBtnX, drawY, minusBtnW, btnH);
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, minusBtnX, drawY, minusBtnW, btnH, borderRadius);
                         ctx.fill();
                         ctx.stroke();
 
@@ -7671,1364 +6536,4 @@
         ];
         window.CONCATENATE_SEPARATORS = CONCATENATE_SEPARATORS;
 
-
-        function createNodeConstructor(category, node_name, definition, is_system) {
-            const node_kind = definition.node_kind || "data";
-            return function() {
-                this.title = definition.name || node_name;
-                this.type = category ? (category + "/" + (definition.name || node_name)) : (definition.name || node_name);
-                addProperties(this, definition);
-                this.resizable = true;
-
-                const nodeCat = typeof window.getNodeCategory === "function" ? window.getNodeCategory(this) : category;
-                const themeCategories = (window.PyxisThemeManager && window.PyxisThemeManager.THEMES && typeof window.PyxisThemeManager.getCurrentTheme === "function" && window.PyxisThemeManager.THEMES[window.PyxisThemeManager.getCurrentTheme()])
-                    ? window.PyxisThemeManager.THEMES[window.PyxisThemeManager.getCurrentTheme()].categories
-                    : {};
-                const themeCatEntry = (window.CATEGORY_COLORS && window.CATEGORY_COLORS[nodeCat]) || (themeCategories && themeCategories[nodeCat]);
-                const themeCatColor = typeof themeCatEntry === "object" && themeCatEntry !== null ? themeCatEntry.color : themeCatEntry;
-                this.color = themeCatColor || definition.color || "#4b5563";
-                this.boxcolor = (window.PYXIS_THEME && window.PYXIS_THEME.textMuted) || "#94a3b8";
-                if (window.PYXIS_THEME && window.PYXIS_THEME.nodeBgGradient && window.PYXIS_THEME.nodeBgGradient.start) {
-                    this.bgcolor = window.PYXIS_THEME.nodeBgGradient.start;
-                }
-
-                this.computeSize = function() {
-                    let title_text = this.title || node_name || "";
-                    let title_len = title_text.length;
-                    
-                    let num_in = this.inputs ? this.inputs.length : 0;
-                    let num_out = this.outputs ? this.outputs.length : 0;
-                    let max_slots = Math.max(num_in, num_out);
-                    let num_wid = this.widgets ? this.widgets.length : 0;
-
-                    let max_slot_label_len = 0;
-                    let max_in_label_len = 0;
-                    if (this.inputs) {
-                        for (let i = 0; i < this.inputs.length; i++) {
-                            if (this.inputs[i].name) {
-                                max_slot_label_len = Math.max(max_slot_label_len, this.inputs[i].name.length);
-                                max_in_label_len = Math.max(max_in_label_len, this.inputs[i].name.length);
-                            }
-                        }
-                    }
-                    let max_out_label_len = 0;
-                    if (this.outputs) {
-                        for (let i = 0; i < this.outputs.length; i++) {
-                            if (this.outputs[i].name) {
-                                max_slot_label_len = Math.max(max_slot_label_len, this.outputs[i].name.length);
-                                max_out_label_len = Math.max(max_out_label_len, this.outputs[i].name.length);
-                            }
-                        }
-                    }
-
-                    let combined_slot_w = (max_in_label_len > 0 && max_out_label_len > 0) ? (max_in_label_len * 7 + max_out_label_len * 7 + 45) : (max_slot_label_len * 7 + 34);
-                    let req_w = Math.max(105, title_len * 7.5 + 28, combined_slot_w);
-                    if (num_wid > 0) {
-                        if (node_name === "Concatenate") {
-                            req_w = Math.max(145, title_len * 8.5 + 48, max_slot_label_len * 7.5 + 50);
-                        } else if (node_name === "Output") {
-                            req_w = Math.max(200, title_len * 8.5 + 48, max_slot_label_len * 7.5 + 50);
-                        } else if (node_name === "Dynamic Format" || node_name === "Number" || node_name === "Text" || node_name === "Get Var") {
-                            req_w = Math.max(130, title_len * 7.5 + 34, max_slot_label_len * 7 + 36);
-                        } else if (node_name === "Define Vars") {
-                            req_w = Math.max(220, title_len * 7.5 + 34);
-                        } else {
-                            req_w = Math.max(req_w, 150);
-                        }
-                    }
-                    if (this.title === "Main Loop" || node_name === "Main Loop" || this.title === "Bucle Primario") req_w = 255;
-                    if (num_wid === 0 && max_slots <= 1) {
-                        req_w = Math.max(105, title_len * 7.2 + 24, max_slot_label_len * 7 + 28);
-                    }
-
-                    if (node_name === "Lead In" || node_name === "Lead Out" || node_name === "Middle 1" || node_name === "Middle 2" || node_name === "Loop 1" || node_name === "Loop 2") req_w = Math.max(req_w, 140);
-                    else if (node_name === "Benchmark Math") req_w = Math.max(req_w, 225);
-                    else if (node_name === "Slicer" || node_name === "Multi" || title_text === "Slicer" || title_text === "Multi") req_w = Math.max(req_w, 235);
-                    else if (node_name.includes("Bordes") || title_text.includes("Bordes") || node_name.includes("Concentric") || title_text.includes("Concentric")) req_w = 235;
-                    else if (node_name === "Modulator" || title_text === "Modulator" || title_text === "Modulador" || (this.type && this.type.includes("Audio"))) req_w = Math.max(req_w, 225);
-                    else if (node_name.includes("MultiRandom") || node_name.includes("MultiTag")) req_w = Math.max(req_w, 210);
-                    else if (node_name.includes("module") || title_text.includes("module")) req_w = Math.max(req_w, 145);
-                    else if (node_name === "SquareWave" || node_name === "SineWave" || node_name === "SawtoothWave") req_w = Math.max(req_w, 150);
-                    else if (node_name.startsWith("Flor Sakura") || node_name.startsWith("Sakura Flower")) req_w = Math.max(req_w, 145);
-                    else if (node_name === "Seno" || node_name === "Coseno" || node_name === "Tangente" || node_name === "Sin" || node_name === "Cos" || node_name === "Tan") req_w = Math.max(req_w, 145);
-                    else if (node_name === "RadToDeg" || node_name === "DegToRad" || node_name === "Radians" || node_name === "Degrees") req_w = Math.max(req_w, 135);
-                    else if (node_name === "EaseIn" || node_name === "EaseOut" || node_name === "EaseInOut") req_w = Math.max(req_w, 155);
-                    else if (node_name === "Parse ASS Time") req_w = Math.max(req_w, 205);
-                    else if (node_name === "Format ASS Time") req_w = Math.max(req_w, 200);
-                    else if (node_name === "Offset") req_w = Math.max(req_w, 200);
-                    else if (node_name === "Duration" || node_name === "Duración" || node_name.includes("Duration") || node_name.includes("Duración") || node_name.includes("Duracion")) req_w = Math.max(req_w, 235);
-                    else if (node_name === "Move Tag" || node_name === "Mover Tags" || node_name === "Mover Tag" || node_name.includes("Move Tag") || node_name.includes("Mover Tag") || node_name === "Move Text" || node_name === "Mover Texto" || node_name.includes("Move Text") || node_name.includes("Mover Texto")) req_w = Math.max(req_w, 195);
-                    else if (node_name === "Round Corners" || node_name === "Esquinas Redondeadas") req_w = Math.max(req_w, 185);
-                    else if (node_name === "Heart Border" || node_name === "Corazón Borde") req_w = Math.max(req_w, 135);
-                    else if (node_name.startsWith("Musical Note") || node_name.startsWith("Nota Musical")) req_w = Math.max(req_w, 140);
-                    else if (node_name === "Lowercase" || node_name === "Minúsculas" || node_name === "Uppercase" || node_name === "Mayúsculas") req_w = Math.max(req_w, 120);
-
-                    let multiline_extra_h = 0;
-                    if (this.properties) {
-                        for (const propKey in this.properties) {
-                            if (propKey === "colors" || propKey === "formats" || propKey === "mode" || propKey === "k_mode" || propKey === "corner_mode" || propKey === "cap_mode" || propKey === "tag_type" || propKey === "alpha_tag" || propKey === "fill_rule" || propKey === "anchor" || propKey === "operation" || propKey === "axis") continue;
-                            const propVal = this.properties[propKey];
-                            if (propVal !== undefined && propVal !== null) {
-                                const text = String(propVal);
-                                if (text.length > 0) {
-                                    const isAss = typeof containsAssdrawDrawing === "function" && containsAssdrawDrawing(text);
-                                    let max_line_tw = 0;
-                                    if (isAss) {
-                                        max_line_tw = 150;
-                                    } else {
-                                        const lines = text.split('\n');
-                                        lines.forEach(l => {
-                                            const tw = getExactTextWidth(l, "bold 11px Consolas, monospace");
-                                            if (tw > max_line_tw) max_line_tw = tw;
-                                        });
-                                    }
-                                    if (max_line_tw > 0) {
-                                        const right_space = getNodeRightReserve(this);
-                                        const boxW = Math.max(65, Math.ceil(max_line_tw + 28));
-                                        req_w = Math.max(req_w, 22 + boxW + right_space);
-                                    }
-                                    if (propKey === "variables" && !isAss) {
-                                        const lines = text.split('\n');
-                                        if (lines.length > 1) {
-                                            multiline_extra_h = (lines.length - 1) * 22;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (this.widgets) {
-                        for (let i = 0; i < this.widgets.length; i++) {
-                            const w = this.widgets[i];
-                            if (!w) continue;
-                            const isBtn = (w.type === "button" || w._isButton || (w.spec && w.spec.type === "button") || typeof w.onClick === "function");
-                            if (isBtn) continue;
-                            if (w && w.value !== undefined && w.value !== null) {
-                                const wText = String(w.value);
-                                if (wText.length > 0) {
-                                    const isAss = typeof containsAssdrawDrawing === "function" && containsAssdrawDrawing(wText);
-                                    let max_line_tw = 0;
-                                    if (isAss) {
-                                        max_line_tw = 150;
-                                    } else {
-                                        const lines = wText.split('\n');
-                                        lines.forEach(l => {
-                                            const tw = getExactTextWidth(l, "bold 11px Consolas, monospace");
-                                            if (tw > max_line_tw) max_line_tw = tw;
-                                        });
-                                    }
-                                    if (max_line_tw > 0) {
-                                        const right_space = getNodeRightReserve(this);
-                                        const boxW = Math.max(65, Math.ceil(max_line_tw + 28));
-                                        req_w = Math.max(req_w, 22 + boxW + right_space);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    let slots_h = max_slots * 19;
-                    let widgets_h = num_wid > 0 ? (num_wid * 22 + 2) : 0;
-                    let req_h = 26 + slots_h + widgets_h + multiline_extra_h + (num_wid > 1 ? 12 : 6);
-                    if (node_name === "Ipol" || node_name === "Interpolador" || node_name.endsWith("/Ipol")) req_h += 8;
-                    if (category === "Time" || node_name === "Lead In" || node_name === "Lead Out" || node_name === "Middle 1" || node_name === "Middle 2" || node_name === "Loop 1" || node_name === "Loop 2" || node_name === "Offset" || node_name === "Parse ASS Time" || node_name === "Format ASS Time" || node_name === "Duration" || node_name === "Duración" || node_name === "Time to Frame" || node_name === "Frame to Time" || node_name === "Tiempo a Frame" || node_name === "Frame a Tiempo" || node_name === "Text" || node_name === "Texto" || node_name === "String" || node_name === "Number" || node_name === "Número") req_h += 12;
-                    if (node_name === "Benchmark Math") req_h = Math.max(req_h, 65);
-
-                    if (this.widgets_up) {
-                        req_h = 26 + 22 + 6 + slots_h + 28 + 4;
-                    }
-
-                    if (num_wid === 0) {
-                        req_h = 26 + slots_h + 4;
-                    }
-
-                    if (node_name === "Color Picker") {
-                        const num_colors = (this.properties && this.properties.colors && Array.isArray(this.properties.colors)) ? this.properties.colors.length : 1;
-                        req_w = Math.max(req_w, 210);
-                        req_h = 30 + num_colors * 22 + 28;
-                        return [req_w, req_h];
-                    }
-
-                    req_h += 12; // Extra surgical space for help '?' icon and resize handle
-
-                    return [req_w, req_h];
-                };
-
-                this.updateMultilineSize = function() {
-                    const sz = this.computeSize();
-                    this.size = [Math.max(this.size ? this.size[0] : 250, sz[0]), sz[1]];
-                };
-
-                let initial_size = this.computeSize ? this.computeSize() : [200, 100];
-                this.size = [initial_size[0], initial_size[1]];
-                this.title_color = "#FFFFFF";
-
-                this.onConfigure = function(info) {
-                    let calc_size = this.computeSize ? this.computeSize() : [200, 100];
-                    this.size = [
-                        Math.max(calc_size[0], Number(this.size ? (this.size[0] || this.size["0"] || calc_size[0]) : calc_size[0])),
-                        Math.max(calc_size[1], Number(this.size ? (this.size[1] || this.size["1"] || calc_size[1]) : calc_size[1]))
-                    ];
-                    if (this.widgets) {
-                        for (let i = 0; i < this.widgets.length; ++i) {
-                            let w = this.widgets[i];
-                            if (w.property && this.properties[w.property] !== undefined) {
-                                w.value = this.properties[w.property];
-                            }
-                        }
-                    }
-                    if (info.inputs) {
-                        let current_inputs = this.inputs ? this.inputs.length : 0;
-                        for (let i = current_inputs; i < info.inputs.length; ++i) {
-                            this.addInput(info.inputs[i].name, info.inputs[i].type);
-                        }
-                    }
-                };
-
-                (definition.inputs || []).forEach((input_name, input_index) => {
-                    let input_type = "data";
-                    if (is_system) {
-                        if (node_kind === "output" && input_index === 0) input_type = "loop";
-                        else if (node_kind === "max_loop" && input_index === 0) input_type = "loop";
-                        else if (node_kind === "set_vars" && input_index === 0) input_type = "loop";
-                        else if (node_kind === "code_script" && input_index === 0) input_type = "loop";
-                        else if (input_name === "Loop In" || input_name === "Loop / Domain" || input_name === "In (loop)" || input_name === "Loop") input_type = "loop";
-                    }
-                    this.addInput(input_name, input_type);
-                });
-
-                (definition.outputs || []).forEach((output_name, output_index) => {
-                    let output_type = "data";
-                    if (is_system && output_index === 0) {
-                        if (node_kind === "main_loop") output_type = "loop";
-                        else if (node_kind === "max_loop") output_type = "loop";
-                        else if (node_kind === "set_vars") output_type = "loop";
-                        else if (node_kind === "code_script") output_type = "loop";
-                        else if (output_name === "Loop Out" || output_name === "Loop") output_type = "loop";
-                    }
-                    this.addOutput(output_name, output_type);
-                });
-
-                if (!is_system) {
-                    this.addOutput("Data", "data");
-                }
-
-                if (node_name === "Color Picker") {
-                    setupColorPickerNode(this);
-                } else if (definition.node_kind === "tag_master") {
-                    (definition.widgets || []).forEach(widget => {
-                        const property = widget.property;
-                        const initialValue = this.properties[property] !== undefined ? this.properties[property] : (widget.default || "");
-                        const callback = value => { this.properties[property] = value; };
-                        let created_widget = null;
-                        if (widget.type === "combo") {
-                            created_widget = this.addWidget("combo", widget.name, initialValue, callback, { values: widget.values || [] });
-                        } else {
-                            created_widget = this.addWidget("text", widget.name, initialValue, callback);
-                        }
-                        if (created_widget) created_widget.property = property;
-                    });
-                    setupTagMasterNode(this);
-                } else if (node_name === "Memory" || node_name === "Variables/Memory") {
-                    (definition.widgets || []).forEach(widget => {
-                        const property = widget.property;
-                        const initialValue = this.properties[property] !== undefined ? this.properties[property] : (widget.default || "");
-                        const callback = value => { this.properties[property] = value; };
-                        let created_widget = null;
-                        if (widget.type === "combo") {
-                            created_widget = this.addWidget("combo", widget.name, initialValue, callback, { values: widget.values || [] });
-                        } else {
-                            created_widget = this.addWidget("text", widget.name, initialValue, callback);
-                        }
-                        if (created_widget) created_widget.property = property;
-                    });
-                    setupMemoryNode(this);
-                } else if (node_name === "Conditioner" || node_name === "Functions/Conditioner") {
-                    (definition.widgets || []).forEach(widget => {
-                        const property = widget.property;
-                        const initialValue = this.properties[property] !== undefined ? this.properties[property] : (widget.default || "");
-                        const callback = value => { this.properties[property] = value; };
-                        let created_widget = this.addWidget("text", widget.name, initialValue, callback);
-                        if (created_widget) created_widget.property = property;
-                    });
-                    setupConditionerNode(this);
-                } else if (node_name === "Define Vars" || node_name === "Variables/Define Vars") {
-                    (definition.widgets || []).forEach(widget => {
-                        const property = widget.property;
-                        const initialValue = this.properties[property] !== undefined ? this.properties[property] : (widget.default || "");
-                        const callback = value => { this.properties[property] = value; };
-                        let created_widget = this.addWidget("text", widget.name, initialValue, callback);
-                        if (created_widget) created_widget.property = property;
-                    });
-                    setupDefineVarsNode(this);
-                } else if (node_name === "Main Loop" || node_name === "Loops/Main Loop") {
-                    setupMainLoopNode(this);
-                } else if (node_name === "MaxLoop" || node_name === "Loops/MaxLoop") {
-                    setupMaxLoopNode(this);
-                } else if (node_name === "Output" || node_name === "System/Output") {
-                    setupOutputNode(this);
-                } else if (node_name === "Previewer" || node_name === "System/Previewer") {
-                    setupPreviewerNode(this);
-                } else if (node_name === "Polar to Cartesian" || node_name === "Functions/Polar to Cartesian") {
-                    setupPolarToCartesianNode(this);
-                } else if (node_name === "Script Code" || node_name === "System/Script Code") {
-                    setupScriptCodeNode(this);
-                } else if (node_name === "Concatenate") {
-                    setupConcatenateNode(this);
-                } else if (node_name === "Builder" || node_name.includes("Builder")) {
-                    setupBuilderNode(this);
-                } else if (node_name === "Glitter" || node_name.includes("Glitter")) {
-                    setupGlitterNode(this);
-                } else if (node_name === "Move Text" || node_name === "Functions/Move Text") {
-                    setupMoveTextNode(this);
-                } else if (node_name === "Once" || node_name.includes("Once")) {
-                    setupOnceNode(this);
-                } else if (node_name === "Only" || node_name.includes("Only")) {
-                    setupOnlyNode(this);
-                } else if (node_name === "Waveform" || node_name === "Audio/Waveform") {
-                    setupAudioWaveformNode(this);
-                } else if (node_name === "Library" || node_name === "Shape/Library") {
-                    setupShapesLibNode(this);
-                } else if (node_name === "Text to Shape" || node_name.includes("Text to Shape") || node_name === "Texto a Forma" || node_name.includes("Texto a Forma")) {
-                    setupTextToShapeNode(this);
-                } else if (node_name === "IMG to Shape" || node_name.includes("IMG to Shape")) {
-                    setupImgToShapeNode(this);
-                } else if (node_name === "IMG to pixels" || node_name.includes("IMG to pixels")) {
-                    setupImgToPixelsNode(this);
-                } else if (node_name === "Animation" || node_name === "Functions/Animation") {
-                    setupAnimationNode(this);
-                } else if (node_name === "Colorset") {
-                    setupColorsetNode(this);
-                } else if (node_name === "MultiRandom" || node_name.includes("MultiRandom")) {
-                    setupRandomMasterNode(this);
-                } else if (category === "Audio" || category === "Shape" || category === "Functions" || (category === "Math" && node_name !== "MultiRandom") || node_name === "Math" || node_name === "Text" || node_name === "Text on Path" || node_name === "Bezier Curve" || node_name === "Particles" || node_name === "Concentric Borders" || node_name === "Clip Gradient" || node_name === "Tag Oscillator" || node_name === "Tag Manipulator" || node_name === "Retime" || node_name === "Color Gradient" || node_name === "MultiTag" || node_name === "Move Tag" || node_name.includes("Move Tag") || node_name === "Sys Var" || node_name === "Module" || node_name === "Time to Frame" || node_name === "Frame to Time" || node_name === "Tiempo a Frame" || node_name === "Frame a Tiempo" || node_name === "Synced" || node_name === "Interpolator" || node_name === "Benchmark Math") {
-                    setupDynamicInlineNode(this);
-                } else if (node_name === "Offset" || node_name.includes("Offset")) {
-                    setupOffsetNode(this);
-                } else if (node_name === "Parse ASS Time" || node_name.includes("Parse ASS Time")) {
-                    setupParseASSTimeNode(this);
-                } else if (node_name === "Format ASS Time" || node_name.includes("Format ASS Time")) {
-                    setupFormatASSTimeNode(this);
-                } else if (node_name === "Dynamic Format" || node_name.includes("Dynamic Format") || node_name.includes("Dynamic Format")) {
-                    setupDynamicFormatNode(this);
-                } else if (node_name === "Get Var" || node_name.includes("Get Var")) {
-                    setupGetVarNode(this);
-                } else if (node_name === "Duration" || node_name === "Duración" || node_name.includes("Duration") || node_name.includes("Duración") || node_name.includes("Duracion")) {
-                    setupDurationNode(this);
-                } else if (node_name === "String" || node_name === "Number" || node_name === "Número" || node_name === "Texto") {
-                    setupValueUnitNode(this);
-                } else if (category === "Time" || node_name === "Lead In" || node_name === "Lead Out" || node_name === "Middle 1" || node_name === "Middle 2" || node_name === "Loop 1" || node_name === "Loop 2") {
-                    setupTimeNode(this);
-                } else {
-                    (definition.widgets || []).forEach(widget => {
-                        const property = widget.property;
-                        const initialValue = this.properties[property] !== undefined ? this.properties[property] : (widget.default || "");
-                        const callback = value => { this.properties[property] = value; };
-                        let created_widget = null;
-                        if (widget.type === "combo") {
-                            created_widget = this.addWidget("combo", widget.name, initialValue, callback, { values: widget.values || [] });
-                        } else if (widget.type === "toggle" || widget.type === "checkbox") {
-                            const boolVal = (initialValue === true || initialValue === "true" || initialValue === "1" || initialValue === 1);
-                            created_widget = this.addWidget("toggle", widget.name, boolVal, callback);
-                        } else if (widget.type === "textarea") {
-                            const btnName = widget.name ? "Editar " + widget.name : "Abrir Editor";
-                            created_widget = this.addWidget("button", btnName, null, () => openInlineMultilineEditor(this, property, widget.name));
-                            
-                            this.onDblClick = function() {
-                                openInlineMultilineEditor(this, property, widget.name);
-                                return true;
-                            };
-
-                            const oldDraw = this.onDrawForeground;
-                            this.onDrawForeground = function(ctx) {
-                                if (oldDraw) oldDraw.call(this, ctx);
-                                if (this.flags && this.flags.collapsed) return;
-
-                                const text = this.properties[property] || "";
-                                if (!text.trim()) return;
-
-                                ctx.fillStyle = "#a7f3d0";
-                                ctx.font = "12px monospace";
-                                const lines = text.split('\n');
-                                let y = 68;
-                                for(let i = 0; i < lines.length; i++) {
-                                    if (y > this.size[1] - 10) {
-                                        ctx.fillText("...", 14, y); break;
-                                    }
-                                    ctx.fillText(lines[i], 14, y);
-                                    y += 18;
-                                }
-                            };
-                        } else {
-                            created_widget = this.addWidget("text", widget.name, initialValue, callback);
-                            setupSingleLineTextWidget(this, created_widget, widget.name, property);
-                        }
-                        if (created_widget) created_widget.property = property;
-                    });
-                }
-
-                if (this.computeSize) {
-                    let sz = this.computeSize();
-                    if (node_name === "Color Picker") {
-                        sz[0] = Math.max(sz[0], 210);
-                    } else if (node_name === "Text" || node_name === "Number" || node_name === "Number") {
-                        sz[0] = Math.max(sz[0], 130);
-                    }
-                    if (definition.properties && definition.properties.expandable && node_name !== "Concatenate" && node_name !== "Dynamic Format" && !node_name.includes("Dynamic Format")) {
-                        sz[1] += 6;
-                    }
-                    this.size = sz;
-                }
-
-            };
-        }
-
-        const FALLBACK_SYSTEM_NODES = {
-            "Basics": {
-                "Text": {
-                    "node_kind": "text", "inputs": ["Text"], "outputs": ["Out"], "color": "#0F766E",
-                    "properties": { "operation": "strip_tags" },
-                    "widgets": []
-                },
-                "String": {
-                    "node_kind": "data", "inputs": [], "outputs": ["String"], "color": "#4B4B4B",
-                    "properties": { "value": "" }, "widgets": [{ "type": "text", "name": "Text", "property": "value" }]
-                },
-                "Concatenate": {
-                    "node_kind": "data", "inputs": ["In1", "In2"], "outputs": ["String"], "color": "#4B4B4B",
-                    "properties": { "expandable": true, "mode": "basic", "separator": "nil" },
-                    "widgets": []
-                },
-                "Dynamic Format": {
-                    "node_kind": "data", "inputs": ["In1"], "outputs": ["String"], "color": "#4B4B4B",
-                    "properties": { "format": "%s", "expandable": true },
-                    "widgets": [{ "type": "text", "name": "Format", "property": "format" }]
-                },
-                "Number": {
-                    "node_kind": "data", "inputs": [], "outputs": ["Number"], "color": "#1A5F4C",
-                    "properties": { "value": "" }, "widgets": [{ "type": "text", "name": "Value", "property": "value" }]
-                },
-                "Color Picker": {
-                    "node_kind": "data", "inputs": [], "outputs": ["Color List", "ASS Color"], "color": "#1A4A5F",
-                    "properties": { "colors": ["#FFFFFF"], "formats": ["ASS"] },
-                    "widgets": []
-                },
-                "MultiTag": {
-                    "node_kind": "tag_master", "inputs": ["X", "Y"], "outputs": ["String"], "color": "#2D5A7B",
-                    "properties": { "tag_type": "pos", "x": "fx.pos_x", "y": "fx.pos_y" },
-                    "widgets": []
-                },
-                "MultiRandom": {
-                    "node_kind": "data", "inputs": ["Min", "Max", "Step", "Total (N)", "Iterator"], "outputs": ["Data", "Batch / List"], "color": "#1A5F4C",
-                    "properties": { "mode": "R", "min": "0", "max": "100", "step": "", "options": "", "counter": "", "total": "1", "iterator": "" },
-                    "widgets": []
-                },
-                "Math": {
-                    "node_kind": "math", "inputs": ["In1", "In2"], "outputs": ["Out"], "color": "#0D9488",
-                    "properties": { "category": "basic", "operation": "add", "expandable": true, "in1": "0", "in2": "0" },
-                    "widgets": []
-                },
-                "Once": {
-                    "node_kind": "data", "inputs": ["In"], "outputs": ["Out"], "color": "#6366F1",
-                    "properties": { "mode": "line", "iterator": "j" },
-                    "widgets": []
-                },
-                "Only": {
-                    "node_kind": "data", "inputs": ["True", "False"], "outputs": ["Out"], "color": "#10B981",
-                    "properties": { "condition": "True", "mode": "select" },
-                    "widgets": []
-                }
-            },
-            "Loops": {
-                "Main Loop": {
-                    "node_kind": "main_loop", "inputs": [], "outputs": ["Loop", "Iterator (i)", "Total (N)"], "color": "#1E5F3A",
-                    "properties": { "iterator": "syl", "blank_mode": "no_blank" },
-                    "widgets": [
-                        { "type": "combo", "name": "Iterator:", "property": "iterator", "values": ["syl", "char", "word", "line"] },
-                        { "type": "combo", "name": "Blank Mode:", "property": "blank_mode", "values": ["no_blank", "with_blanks"] }
-                    ]
-                },
-                "MaxLoop": {
-                    "node_kind": "max_loop", "inputs": ["Loop In", "Start", "End"], "outputs": ["Loop Out", "Counter", "Total"], "color": "#8A2BE2",
-                    "properties": { "mode": "normal", "iterations": "3", "step_ms": "41.7", "start_time": "start_time", "end_time": "end_time", "var_name": "j" },
-                    "widgets": [
-                        { "type": "combo", "name": "Mode:", "property": "mode", "values": ["normal", "fbf"] },
-                        { "type": "text", "name": "Iterations (N)", "property": "iterations" },
-                        { "type": "text", "name": "Step (ms)", "property": "step_ms" },
-                        { "type": "text", "name": "Start", "property": "start_time" },
-                        { "type": "text", "name": "End", "property": "end_time" },
-                        { "type": "text", "name": "Var Name (j)", "property": "var_name" }
-                    ]
-                },
-                "Module": {
-                    "node_kind": "data", "inputs": ["Iterator (i)", "Total (N)", "Sub-step (m)"], "outputs": ["Data"], "color": "#1E5F3A",
-                    "properties": { "iter": "i", "total": "N", "sub_m": "0" },
-                    "widgets": [
-                        { "type": "text", "name": "Iterator (i)", "property": "iter" },
-                        { "type": "text", "name": "Total (N)", "property": "total" },
-                        { "type": "text", "name": "Sub-step (m)", "property": "sub_m" }
-                    ]
-                }
-            },
-            "Variables": {
-                "Sys Var": {
-                    "node_kind": "variable_master", "inputs": [], "outputs": ["Data"], "color": "#5F1E5E",
-                    "properties": { "var_name": "syl.text" },
-                    "widgets": [{ "type": "text", "name": "Variable", "property": "var_name" }]
-                },
-                "Define Vars": {
-                    "node_kind": "set_vars", "inputs": ["In"], "outputs": ["Out"], "color": "#5F1E5E",
-                    "properties": { "variables": "" },
-                    "widgets": [{ "type": "text", "name": "Vars", "property": "variables" }]
-                },
-                "Get Var": {
-                    "node_kind": "data", "inputs": [], "outputs": ["Data"], "color": "#5F1E5E",
-                    "properties": { "var_name": "j" },
-                    "widgets": [{ "type": "text", "name": "Name", "property": "var_name" }]
-                },
-                "Memory": {
-                    "node_kind": "data", "inputs": ["Key", "Value"], "outputs": ["Data"], "color": "#5F1E5E",
-                    "properties": { "mode": "remember", "key": "ref", "value": "", "default": "" },
-                    "widgets": [
-                        { "type": "combo", "name": "Mode:", "property": "mode", "values": ["remember", "retrieve"] },
-                        { "type": "text", "name": "Key:", "property": "key" },
-                        { "type": "text", "name": "Value / Default:", "property": "value" }
-                    ]
-                }
-            },
-            "System": {
-                "Output": {
-                    "node_kind": "output",
-                    "inputs": ["Loop In", "Tags", "Layer", "Start Time", "End Time", "Origin Align", "Queue ID", "Queue Order"],
-                    "outputs": ["Preview"],
-                    "color": "#8B0000",
-                    "properties": { "apply_to": "Sel. Lines", "queue_id": "", "queue_order": "", "origin_align": 5 },
-                    "widgets": [
-                        { "type": "combo", "name": "Apply to:", "property": "apply_to", "values": ["Sel. Lines", "Style Lines", "All Lines"] }
-                    ]
-                },
-                "Previewer": {
-                    "node_kind": "preview",
-                    "inputs": ["Output"],
-                    "outputs": [],
-                    "color": "#2563EB",
-                    "properties": { "output_ids": "" },
-                    "widgets": [
-                        { "type": "text", "name": "Output IDs", "property": "output_ids" }
-                    ]
-                },
-                "Benchmark Math": {
-                    "node_kind": "data", "inputs": ["Iterations"], "outputs": ["Out", "Time ms"], "color": "#D97706",
-                    "properties": { "iterations": "10000", "complexity": "Heavy Math (Trig + Sqrt)" },
-                    "widgets": [
-                        { "type": "combo", "name": "Complexity:", "property": "complexity", "values": ["Heavy Math (Trig + Sqrt)", "Prime Sieve", "Matrix Mult"] }
-                    ]
-                },
-                "Script Code": {
-                    "node_kind": "step", "inputs": ["Loop In", "In1", "In2"], "outputs": ["Loop Out", "Result"], "color": "#3B82F6",
-                    "properties": { "language": "Python", "script": "result = 'Hello Pyxis ' + str(in1 if in1 else syl.text)", "inputs_count": 2 },
-                    "widgets": [
-                        { "type": "combo", "name": "Language", "property": "language", "values": ["Python", "Lua"] }
-                    ]
-                }
-            },
-            "Functions": {
-                "Conditioner": {
-                    "node_kind": "data", "inputs": ["Condition", "If True", "If False"], "outputs": ["Out"], "color": "#8B5CF6",
-                    "properties": { "condition": "True", "if_true": "", "if_false": "" },
-                    "widgets": [
-                        { "type": "text", "name": "Condition", "property": "condition" },
-                        { "type": "text", "name": "If True", "property": "if_true" },
-                        { "type": "text", "name": "If False", "property": "if_false" }
-                    ]
-                },
-                "Color Gradient": {
-                    "node_kind": "data", "inputs": ["Progress (0-1)", "Color List", "Total (N)", "Accel"], "outputs": ["ASS Color", "Color List", "Tags"], "color": "#8B5CF6",
-                    "properties": { "prog": "char.i / char.n", "colors_str": "#95E648,#3E750C,#ED38CA", "total": "1", "accel": "1.0", "tag_type": "\\1c" },
-                    "widgets": []
-                },
-                "Colorset": {
-                    "node_kind": "data", "inputs": ["Color 1"], "outputs": ["ASS Color", "Tags"], "color": "#8B5CF6",
-                    "properties": { "tag_type": "\\1c", "stops": [{ "color": "#FFFFFF", "time": "", "smooth": "" }] },
-                    "widgets": []
-                },
-                "Bezier Curve": {
-                    "node_kind": "data", "inputs": ["Origin", "P0", "P1", "P2", "P3", "t", "Subdivs", "Shape", "Points", "Trajectory Mode", "Dist Range", "Seed", "Loops"], "outputs": ["\\pos", "X", "Y", "Tan", "Norm", "Spline", "Spline L", "Spline R"], "color": "#8B5CF6",
-                    "properties": { "p0": "0,0", "p1": "50,100", "p2": "150,100", "p3": "200,0", "t": "0.5", "subdivs": "100", "mode": "cubic_2d", "shape": "", "points": "", "origin": "", "traj_mode": "free_wander", "dist_range": "50,120", "seed": "1", "loops": "8" },
-                    "widgets": []
-                },
-                "Interpolator": {
-                    "node_kind": "data", "inputs": ["Iterator", "Total", "Accel", "V1", "V2"], "outputs": ["Data", "Batch / List"], "color": "#8B5CF6",
-                    "properties": { "iterator": "i", "total": "N", "accel": "1.0", "v1": "0", "v2": "1" },
-                    "widgets": []
-                },
-                "Particles": {
-                    "node_kind": "data", "inputs": ["Path / Origin", "Particle", "Density", "RedrawDist", "Seed", "Scale", "Anchor", "Order"], "outputs": ["Shp Out", "\\pos Tag", "X Arr", "Y Arr", "Total"], "color": "#8B5CF6",
-                    "properties": { "shape": "", "particle_shape": "", "density": "5.0", "redraw_dist": "0", "seed": "1", "scale": "1.0", "mode": "outline_v2", "anchor": "pieces", "order": "79" },
-                    "widgets": []
-                },
-                "IMG to pixels": {
-                    "node_kind": "data", "inputs": ["Image Path", "Particle", "Frame", "Step", "Alpha", "Scale", "Anchor", "Numpad Order"], "outputs": ["Shp Out", "Color Arr", "\\pos Tag", "X Arr", "Y Arr", "Total"], "color": "#8B5CF6",
-                    "properties": { "image_path": "", "particle_shape": "", "frame": "1", "step": "2", "alpha_threshold": "128", "scale": "1.0", "anchor": "center", "order": "79" },
-                    "widgets": []
-                },
-                "Animation": {
-                    "node_kind": "data", "inputs": ["Shape list", "Step ms", "Start Time", "End Time", "Anchor"], "outputs": ["Shape", "Frame", "Frames List"], "color": "#8B5CF6",
-                    "properties": { "mode": "fbf", "frames": "", "step_ms": "41.7", "start_time": "", "end_time": "", "alpha_tag": "\\alpha", "order": "sequential", "anchor": "relative", "base": "0" },
-                    "widgets": []
-                },
-                "Glitter": {
-                    "node_kind": "data", "inputs": ["Start Time", "End Time", "Density", "In 1"], "outputs": ["List", "TAG 1"], "color": "#8B5CF6",
-                    "properties": { "expandable": true, "start_time": "0", "end_time": "fx.dur", "density": "1.0", "mode": "flashes", "seed": "0", "tags": ["\\fscx"], "mins": ["150"], "maxs": ["250"] },
-                    "widgets": []
-                },
-                "Move Tag": {
-                    "node_kind": "data", "inputs": ["Tags", "Shape (d)", "Relative Mode", "Start Time (t1)", "End Time (t2)", "Acceleration"], "outputs": ["String"], "color": "#8B5CF6",
-                    "properties": { "mode": "trajectory", "tags": "", "shape": "m 0 0 l 100 0", "points": "0,0; 100,50; 200,0", "text": "", "t1": "0", "t2": "300", "accel": "1.0", "relative": "1" },
-                    "widgets": []
-                },
-                "Move Text": {
-                    "node_kind": "data", "inputs": ["Text", "Initial Pos", "Move 1"], "outputs": ["Text"], "color": "#8B5CF6",
-                    "properties": { "mode": "linear", "text": "", "initial_pos": "0, 0", "timings": ["0, fx.dur, 1.0"], "xs": ["0"], "ys": ["0"], "shape": "", "step_px": "7.5", "anchor": "center", "dx": "10.0", "dy": "10.0", "dur": "50", "seed": "0", "t1": "0", "t2": "fx.dur", "accel": "1.0" },
-                    "widgets": []
-                }
-            },
-            "Shape": {
-                "Manipulator": {
-                    "node_kind": "data", "inputs": ["Shape / Text", "Factor (t)", "Scale X", "Scale Y", "Anchor"], "outputs": ["Shape"], "color": "#5B2C6F",
-                    "properties": { "shape": "", "t": "1.0", "scale_x": "100", "scale_y": "100", "angle": "0", "offset_x": "0", "offset_y": "0", "offset_border": "2.0", "factor": "100", "density": "2.0", "angle_x": "0", "angle_y": "0", "angle_z": "0", "axis": "none", "skew_x": "0", "skew_y": "0", "anchor": "center", "mode": "scale" },
-                    "widgets": []
-                },
-                "Filter": {
-                    "node_kind": "data", "inputs": ["Shape / Text", "Expr X", "Expr Y", "Factor (t)", "Subdivs"], "outputs": ["Shape"], "color": "#5B2C6F",
-                    "properties": { "shape": "", "mode": "vertices", "expr_x": "x", "expr_y": "y", "t": "1.0", "subdivs": "0", "rot_step": "0", "scale_step": "100", "offset_x": "0", "offset_y": "0", "anchor": "center", "radius_x": "5.0", "radius_y": "5.0", "seed": "0" },
-                    "widgets": []
-                },
-                "Transform": {
-                    "node_kind": "data", "inputs": ["Shape / Text", "Factor (t)", "Ratio", "Anchor"], "outputs": ["Shape"], "color": "#7D3C98",
-                    "properties": { "shape": "", "mode": "inflate", "t": "1.0", "ratio": "1.0", "inflate_mode": "circle", "angle_x": "0", "angle_y": "0", "radius": "10.0", "corner_mode": "round", "curve": "30", "bend_t": "1.0", "axis": "x", "target_shape": "", "mid_shape": "", "energy": "0.35", "step_px": "0", "anchor": "center" },
-                    "widgets": []
-                },
-                "Multi": {
-                    "node_kind": "data", "inputs": ["Size", "Thickness (Px)", "Factor (t)"], "outputs": ["Shape"], "color": "#5B2C6F",
-                    "properties": { "mode": "concentric_squares", "size": "100.0", "px": "4", "width": "70.0", "height": "50.0", "bord": "4", "space": "0.0", "length": "20.0", "sides": "6", "rings": "1", "n_layers": "25", "dx": "0.0", "dy": "0.0", "parts": "12", "r_out": "50.0", "r_in": "0.0", "size1": "100.0", "size2": "10.0", "loop": "8", "angle": "0.0", "t": "1.0", "shape": "", "order": "79" },
-                    "widgets": []
-                },
-                "Clipper": {
-                    "node_kind": "data", "inputs": ["Shape A", "Shape B", "Mode", "Delta (px)", "Subj Fill", "Clip Fill", "Join Mode", "End Mode", "Miter Limit", "Post-Offset", "Clean Dist", "Anchor"], "outputs": ["Shape Out", "Out List", "BBox Data"], "color": "#5B2C6F",
-                    "properties": { "mode": "difference", "shape_a": "", "shape_b": "", "delta": "0.0", "post_offset": "", "subj_fill": "evenodd", "clip_fill": "evenodd", "join_type": "round", "end_type": "closed_polygon", "miter_limit": "2.0", "arc_tolerance": "0.25", "clean_dist": "0.0", "strictly_simple": "0", "reverse_subj": "0", "reverse_clip": "0", "anchor": "center", "out_mode": "shape", "scale": "10000.0" },
-                    "widgets": []
-                },
-                "Union & Divide": {
-                    "node_kind": "data", "inputs": ["Shape In", "Fill Rule", "Auto-Intersect", "Anchor", "Order"], "outputs": ["Shape Out", "Out List", "BBox Data"], "color": "#5B2C6F",
-                    "properties": { "shape": "", "shape_b": "", "fill_type": "evenodd", "clean_self_intersect": "1", "mode": "divide", "anchor": "pieces", "order": "79", "tagmode": "ipol", "tags": "", "accel": "1.0" },
-                    "widgets": []
-                }
-            },
-            "Time": {
-                "Lead In": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "40" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Lead Out": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "40" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Middle 1": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "30" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Middle 2": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "30" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Loop 1": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "30", "mode": "leadin" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Loop 2": {
-                    "node_kind": "data", "inputs": ["Delay (ms)"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "delay_ms": "30", "mode": "leadin" },
-                    "widgets": [{ "type": "text", "name": "Delay (ms)", "property": "delay_ms" }]
-                },
-                "Ipol": {
-                    "node_kind": "data", "inputs": ["Duration (ms)", "Points / Values", "Acceleration"], "outputs": ["Data"], "color": "#2563EB",
-                    "properties": { "dur": "syl.duration", "points": "0, 100", "accel": "1.0" },
-                    "widgets": []
-                },
-                "Synced": {
-                    "node_kind": "data", "inputs": ["Constant", "Fade (ms)", "Max Extra", "Delay Line", "Threshold"], "outputs": ["Extra ms", "Sync End"], "color": "#2563EB",
-                    "properties": { "mode": "order", "progression_const": "0", "fade_dur": "300", "max_added_time": "2000", "delay_ms": "250", "max_gap_threshold": "3000" },
-                    "widgets": [
-                        { "type": "combo", "name": "Mode:", "property": "mode", "values": ["order", "style", "actor", "layer", "effect"] },
-                        { "type": "text", "name": "Constant", "property": "progression_const" },
-                        { "type": "text", "name": "Fade (ms)", "property": "fade_dur" },
-                        { "type": "text", "name": "Max Extra", "property": "max_added_time" },
-                        { "type": "text", "name": "Delay Line", "property": "delay_ms" },
-                        { "type": "text", "name": "Threshold", "property": "max_gap_threshold" }
-                    ]
-                },
-                "Retime": {
-                    "node_kind": "data", "inputs": ["Tags or \\t", "Offset In (ms)", "Offset Out (ms)", "Accel"],
-                    "outputs": ["\\t Out", "Start Time", "End Time", "Duration"], "color": "#2563EB",
-                    "properties": { "phase": "syl", "tags": "", "offset_in": "0", "offset_out": "0", "accel": "1.0" },
-                    "widgets": [
-                        { "type": "combo", "name": "Mode:", "property": "phase", "values": [
-                            "syl", "presyl", "postsyl", "line", "preline", "postline",
-                            "start2syl", "syl2end", "abs", "sylpct"
-                        ]},
-                        { "type": "text", "name": "Tags or \\t:", "property": "tags" },
-                        { "type": "text", "name": "Offset In (ms):", "property": "offset_in" },
-                        { "type": "text", "name": "Offset Out (ms):", "property": "offset_out" },
-                        { "type": "text", "name": "Accel:", "property": "accel" }
-                    ]
-                }
-            }
-        };
-
-        function registerDataNodes(data_nodes, overwrite = false) {
-            if (!data_nodes) return;
-            for (const category in data_nodes) {
-                for (const node_name in data_nodes[category]) {
-                    const definition = { inputs: data_nodes[category][node_name], outputs: [], properties: {}, widgets: [] };
-                    const full_name = (category && category !== "Root") ? (category + "/" + node_name) : node_name;
-                    if (!overwrite && LiteGraph.registered_node_types[full_name]) continue;
-                    const DynamicNode = createNodeConstructor(category, node_name, definition, false);
-                    DynamicNode.title = node_name;
-                    LiteGraph.registerNodeType(full_name, DynamicNode);
-                }
-            }
-        }
-
-        function registerSystemNodes(system_nodes, overwrite = false) {
-            if (!system_nodes) return;
-
-            for (const k in LiteGraph.registered_node_types) {
-                if (k.startsWith("Shape/Formas/") || k.startsWith("Shape/Estrellas/") ||
-                    k.startsWith("Shape/Especiales/") || k.startsWith("Shape/Notas/") ||
-                    k.startsWith("Shape/Sakura/") || k.startsWith("Shape/Corte/") ||
-                    k.startsWith("Shape/Shape ") ||
-                    k.startsWith("Text/Operaciones/") || k.startsWith("Text/Especial/") ||
-                    k.startsWith("Time/Operaciones/") || k === "Time/Operaciones" ||
-                    k.startsWith("Time/Time ") ||
-                    k.startsWith("Audio/Audio ") ||
-                    k.startsWith("Particles/")) {
-                    delete LiteGraph.registered_node_types[k];
-                }
-            }
-
-
-            for (const category in system_nodes) {
-                for (const node_name in system_nodes[category]) {
-                    const full_name = (category && category !== "Root") ? (category + "/" + node_name) : node_name;
-                    if (!overwrite && LiteGraph.registered_node_types[full_name]) continue;
-                    const definition = system_nodes[category][node_name];
-                    const SystemNode = createNodeConstructor(category, node_name, definition, true);
-                    SystemNode.title = node_name;
-                    LiteGraph.registerNodeType(full_name, SystemNode);
-                }
-            }
-        }
-
-        function loadDefaultGraph() {
-            registerSystemNodes(FALLBACK_SYSTEM_NODES, false);
-
-            if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.destroyAllPlayers === "function") {
-                window.PyxisNodePlayerManager.destroyAllPlayers();
-            }
-
-            graph.clear();
-
-            if (canvas && canvas.canvas && typeof canvas.resize === "function") {
-                canvas.resize();
-            }
-
-            const startX = 180;
-            const startY = 220;
-
-            var node_loop = LiteGraph.createNode("Loops/Main Loop");
-            if (node_loop) { node_loop.pos = [startX, startY]; graph.add(node_loop); }
-
-            var node_vars = LiteGraph.createNode("Variables/Define Vars");
-            if (node_vars) { node_vars.pos = [startX + 280, startY]; graph.add(node_vars); }
-
-            var node_out = LiteGraph.createNode("System/Output");
-            if (node_out) { node_out.pos = [startX + 540, startY]; graph.add(node_out); }
-
-            if (node_loop && node_vars) node_loop.connect(0, node_vars, 0);
-            if (node_vars && node_out) node_vars.connect(0, node_out, 0);
-
-            window.__pyxis_active_template_id = null;
-            window.__pyxis_active_template_name = null;
-            localStorage.removeItem("pyxis_active_template_id");
-            localStorage.removeItem("pyxis_active_template_name");
-            localStorage.removeItem("pyxis_last_used_template_id");
-            if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("save_user_config")) {
-                window.PyxisApiClient.config.saveUserConfig({
-                    active_template_id: null,
-                    active_template_name: null
-                });
-            }
-
-            if (typeof window.update_template_checkpoint === "function") {
-                window.update_template_checkpoint();
-            }
-
-            const btnTop = document.getElementById("btn-quick-save-template");
-            if (btnTop) btnTop.style.display = "none";
-
-            if (window.PyxisUndoManager) {
-                window.PyxisUndoManager.initInitialState();
-            }
-
-            if (typeof window.updateTemplateUIState === "function") window.updateTemplateUIState();
-            if (typeof window.__pyxis_schedule_save === "function") window.__pyxis_schedule_save(50);
-
-            resetView(false);
-            canvas.draw(true, true);
-            canvas.setDirty(true, true);
-        }
-
-        window.loadDefaultGraph = loadDefaultGraph;
-
-        function setLoadingStatus(text) {
-            const el = document.getElementById("pyxis-loader-status-text");
-            if (el) el.textContent = text;
-        }
-
-        function hideLoadingOverlay() {
-            const overlay = document.getElementById("pyxis-loading-overlay");
-            if (overlay) {
-                overlay.classList.add("fade-out");
-                setTimeout(() => { overlay.style.display = "none"; }, 450);
-            }
-        }
-
-        async function initDynamicNodes() {
-            setLoadingStatus("Connecting to Python engine...");
-            let manifest = {}; let sessionData = ""; let userConfig = null;
-            
-            let attempts = 0;
-            let manifestLoaded = false;
-            let lastManifestError = null;
-            while (attempts < 20) {
-                if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("get_manifest")) {
-                    try {
-                        setLoadingStatus("Loading node catalog...");
-                        const rawManifest = await window.PyxisApiClient.graph.getManifest();
-                        if (rawManifest && rawManifest.trim().length > 0) {
-                            manifest = JSON.parse(rawManifest);
-                            manifestLoaded = true;
-                            break;
-                        }
-                    } catch (e) {
-                        lastManifestError = e;
-                    }
-                }
-                attempts++;
-                await new Promise(r => setTimeout(r, 50));
-            }
-            if (manifestLoaded) {
-                console.info(`Pyxis: IPC manifest loaded (attempts: ${attempts + 1}).`);
-            } else {
-                console.error("Pyxis: failed to read IPC manifest after 20 attempts.", lastManifestError || "");
-            }
-
-            if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
-                try { sessionData = await window.PyxisApiClient.session.getGraph(); } catch (error) {}
-                try {
-                    userConfig = await window.PyxisApiClient.config.getUserConfig();
-                    if (userConfig) window.userConfig = userConfig;
-                } catch (error) {}
-                if (window.PyxisThemeManager && typeof window.PyxisThemeManager.syncCustomThemesWithBackend === "function") {
-                    try { await window.PyxisThemeManager.syncCustomThemesWithBackend(); } catch (error) {}
-                }
-            }
-
-            window.__pyxis_reload_subtitles = async function() {
-                if (window.PyxisTelemetry && typeof window.PyxisTelemetry.clearData === "function") {
-                    try { window.PyxisTelemetry.clearData(false); } catch (e) {}
-                }
-                if (window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
-                    if (window.PyxisApiClient.hasMethod("get_session_graph")) {
-                        try {
-                            const sData = await window.PyxisApiClient.session.getGraph();
-                            if (sData) {
-                                const saved_graph = JSON.parse(sData);
-                                if (saved_graph && Array.isArray(saved_graph.nodes) && saved_graph.nodes.length > 0 && window.graph) {
-                                    window.graph.configure(saved_graph);
-                                    const activeTplId = (saved_graph.extra && saved_graph.extra.active_template_id) || localStorage.getItem("pyxis_active_template_id");
-                                    const activeTplName = (saved_graph.extra && saved_graph.extra.active_template_name) || localStorage.getItem("pyxis_active_template_name");
-                                    if (activeTplId && activeTplName) {
-                                        window.__pyxis_active_template_id = activeTplId;
-                                        window.__pyxis_active_template_name = activeTplName;
-                                    }
-                                    if (window.PyxisUndoManager && typeof window.PyxisUndoManager.initInitialState === "function") {
-                                        window.PyxisUndoManager.initInitialState();
-                                    }
-                                    if (typeof window.sync_template_checkpoint === "function") {
-                                        await window.sync_template_checkpoint(activeTplId, activeTplName);
-                                    } else if (typeof window.update_checkpoint === "function") {
-                                        window.update_checkpoint();
-                                    } else if (typeof window.update_template_checkpoint === "function") {
-                                        window.update_template_checkpoint();
-                                    }
-                                    if (typeof window.updateTemplateUIState === "function") window.updateTemplateUIState();
-                                    if (saved_graph.extra && typeof window.restoreGraphView === "function") {
-                                        window.restoreGraphView(saved_graph.extra);
-                                    }
-                                    if (window.canvas) { window.canvas.setDirty(true, true); window.canvas.draw(true, true); }
-                                }
-                            }
-                        } catch (e) {
-                            console.error("Pyxis Daemon: error al recargar sesión", e);
-                        }
-                    }
-
-                    try {
-                        let updatedInfoAegi = null;
-                        let updatedInfoBase = null;
-                        const serialized = (window.graph) ? window.graph.serialize() : null;
-                        if (window.PyxisApiClient.hasMethod("get_preview_info")) {
-                            updatedInfoAegi = await window.PyxisApiClient.preview.getInfo("aegisub", undefined, serialized);
-                            updatedInfoBase = await window.PyxisApiClient.preview.getInfo("base", undefined, serialized);
-                            if (updatedInfoAegi) {
-                                window.PyxisPreviewConfigAegi = updatedInfoAegi;
-                            }
-                            if (updatedInfoBase) {
-                                window.PyxisPreviewConfigBase = updatedInfoBase;
-                            }
-                            if (updatedInfoAegi && updatedInfoAegi.has_aegisub) {
-                                window.PyxisPreviewConfig = updatedInfoAegi;
-                            } else if (updatedInfoBase) {
-                                window.PyxisPreviewConfig = updatedInfoBase;
-                            } else if (updatedInfoAegi) {
-                                window.PyxisPreviewConfig = updatedInfoAegi;
-                            }
-                        }
-                        if (window.PyxisNodePlayerManager && window.PyxisNodePlayerManager.activePlayers) {
-                            const players = window.PyxisNodePlayerManager.activePlayers;
-                            for (const nId in players) {
-                                const p = players[nId];
-                                if (!p) continue;
-                                if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.setPlayerLoading === "function") {
-                                    window.PyxisNodePlayerManager.setPlayerLoading(nId, true, "preview.syncing");
-                                }
-                                if (window.graph) {
-                                    const liveNode = window.graph.getNodeById(Number(nId)) || window.graph.getNodeById(nId);
-                                    if (liveNode) p.node = liveNode;
-                                }
-                                const curSrc = (p.node && p.node.properties && p.node.properties.preview_source) || "base";
-                                const resolveFn = (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.resolveConnectedOutputsForPreview === "function")
-                                    ? window.PyxisNodePlayerManager.resolveConnectedOutputsForPreview
-                                    : (typeof resolveConnectedOutputsForPreview === "function" ? resolveConnectedOutputsForPreview : null);
-                                const connectedOutputs = (p.node && resolveFn) ? resolveFn(p.node) : [];
-                                let perNodeInfo = null;
-                                if (window.PyxisApiClient.hasMethod("get_preview_info")) {
-                                    try {
-                                        perNodeInfo = await window.PyxisApiClient.preview.getInfo(curSrc, connectedOutputs, serialized);
-                                        if (perNodeInfo) {
-                                            if (!p.previewInfoBySource) p.previewInfoBySource = {};
-                                            p.previewInfoBySource[curSrc] = perNodeInfo;
-                                            p.previewInfo = perNodeInfo;
-                                            window.PyxisPreviewConfig = perNodeInfo;
-                                            if (curSrc === "base") window.PyxisPreviewConfigBase = perNodeInfo;
-                                            if (curSrc === "aegisub") window.PyxisPreviewConfigAegi = perNodeInfo;
-                                        }
-                                    } catch (infoErr) {
-                                        console.warn("[Pyxis Daemon per-player get_preview_info warning]", infoErr);
-                                    }
-                                }
-                                const hasAegi = Boolean(
-                                    (perNodeInfo && perNodeInfo.has_aegisub) ||
-                                    (window.PyxisPreviewConfigAegi ? window.PyxisPreviewConfigAegi.has_aegisub : (window.PyxisPreviewConfig && window.PyxisPreviewConfig.has_aegisub))
-                                );
-                                p.hasAegisub = hasAegi;
-                                if (typeof window.PyxisNodePlayerManager.updateSourceButtonUI === "function") {
-                                    window.PyxisNodePlayerManager.updateSourceButtonUI(nId, curSrc, hasAegi);
-                                }
-                                if (curSrc === "base") {
-                                    if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
-                                        const newVid = await window.PyxisApiClient.preview.getVideoDataUrl("base", connectedOutputs, serialized);
-                                        const isArtInError = Boolean(p.art && p.art.template && p.art.template.$player && p.art.template.$player.classList.contains('art-error'));
-                                        if (newVid && p.art && (p.videoUrl !== newVid || isArtInError)) {
-                                            p.videoUrl = newVid;
-                                            if (p.art.template && p.art.template.$player) {
-                                                p.art.template.$player.classList.remove('art-error');
-                                            }
-                                            if (p.art.mask) p.art.mask.show = false;
-                                            if (p.art.loading) p.art.loading.show = false;
-                                            if (p.art.notice) p.art.notice.show = "";
-                                            try {
-                                                await p.art.switchUrl(newVid);
-                                            } catch(err) {
-                                                console.warn("[Pyxis Daemon switchUrl error, retrying directly]", err);
-                                                try { p.art.url = newVid; } catch(e) {}
-                                            }
-                                            if (p.art.template && p.art.template.$player) {
-                                                p.art.template.$player.classList.remove('art-error');
-                                            }
-                                            if (p.art.mask) p.art.mask.show = false;
-                                        }
-                                    }
-                                    if (window.PyxisApiClient.hasMethod("get_initial_base_ass") && p.jassub) {
-                                        const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss("base", connectedOutputs, serialized);
-                                        if (baseAss && typeof updateJassubTrack === "function") {
-                                            await updateJassubTrack(p.jassub, baseAss);
-                                        }
-                                    }
-                                    if (window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p.jassub) {
-                                        try {
-                                            const reloadFonts = await window.PyxisApiClient.preview.getFontsMap("base");
-                                            if (reloadFonts && typeof reloadFonts === "object") {
-                                                injectFontsIntoJassub(p.jassub, reloadFonts);
-                                            }
-                                        } catch(e) {}
-                                    }
-                                    const activeInfo = perNodeInfo || updatedInfoBase || window.PyxisPreviewConfigBase;
-                                    if (p.node && activeInfo && activeInfo.aspect_ratio) {
-                                        p.node.preview_aspect_ratio = activeInfo.aspect_ratio;
-                                        if (p.node.properties) p.node.properties.preview_aspect_ratio = activeInfo.aspect_ratio;
-                                        const nodeAspect = getNodePreviewAspectRatio(p.node);
-                                        const isCustomZoom = Boolean(
-                                            (p && p.transformState && p.transformState.isCustom) ||
-                                            (p.node && p.node.properties && p.node.properties.viewport_custom)
-                                        );
-                                        if (!p.isPinned) {
-                                            const dynMinW = getDynamicMinPreviewWidth(nodeAspect);
-                                            const curW = (p.node.size && p.node.size[0] && p.node.size[0] >= dynMinW) ? p.node.size[0] : Math.max(dynMinW, 520);
-                                            const curH = (isCustomZoom && p.node.size && p.node.size[1]) 
-                                                ? p.node.size[1] 
-                                                : (typeof calculatePrevisualizadorNodeHeight === "function" ? calculatePrevisualizadorNodeHeight(curW, nodeAspect) : 330);
-                                            if (!p.node.size || p.node.size[0] !== curW || (!isCustomZoom && Math.abs(p.node.size[1] - curH) > 1.5)) {
-                                                p.node.size = [curW, curH];
-                                                if (p.node.properties) {
-                                                    p.node.properties.previewer_width = curW;
-                                                    p.node.properties.previewer_height = curH;
-                                                }
-                                                if (typeof p.node.setDirtyCanvas === 'function') p.node.setDirtyCanvas(true, true);
-                                                if (window.canvas) { window.canvas.setDirty(true, true); window.canvas.draw(true, true); }
-                                            }
-                                        } else {
-                                            const minSz = (typeof p.node.computeSize === 'function') ? p.node.computeSize() : [284, 54];
-                                            const minW = Math.max(270, minSz ? minSz[0] : 284);
-                                            const curW = (p.node.size && p.node.size[0]) ? p.node.size[0] : minW;
-                                            p.node.size = [Math.max(curW, minW), 54];
-                                            if (typeof p.node.setDirtyCanvas === 'function') p.node.setDirtyCanvas(true, true);
-                                            if (window.canvas) { window.canvas.setDirty(true, true); window.canvas.draw(true, true); }
-                                        }
-                                    }
-                                } else if (curSrc === "aegisub" && hasAegi) {
-                                    if (window.PyxisApiClient.hasMethod("get_preview_video_data_url")) {
-                                        const newVid = await window.PyxisApiClient.preview.getVideoDataUrl("aegisub", connectedOutputs, serialized);
-                                        const isArtInError = Boolean(p.art && p.art.template && p.art.template.$player && p.art.template.$player.classList.contains('art-error'));
-                                        if (newVid && p.art && (p.videoUrl !== newVid || isArtInError)) {
-                                            p.videoUrl = newVid;
-                                            if (p.art.template && p.art.template.$player) {
-                                                p.art.template.$player.classList.remove('art-error');
-                                            }
-                                            if (p.art.mask) p.art.mask.show = false;
-                                            if (p.art.loading) p.art.loading.show = false;
-                                            if (p.art.notice) p.art.notice.show = "";
-                                            try {
-                                                await p.art.switchUrl(newVid);
-                                            } catch(err) {
-                                                console.warn("[Pyxis Daemon switchUrl error, retrying directly]", err);
-                                                try { p.art.url = newVid; } catch(e) {}
-                                            }
-                                            if (p.art.template && p.art.template.$player) {
-                                                p.art.template.$player.classList.remove('art-error');
-                                            }
-                                            if (p.art.mask) p.art.mask.show = false;
-                                        }
-                                    }
-                                    p.hasRefreshed = false;
-                                    if (window.PyxisApiClient.hasMethod("get_initial_base_ass") && p.jassub) {
-                                        const baseAss = await window.PyxisApiClient.preview.getInitialBaseAss("aegisub", connectedOutputs, serialized);
-                                        if (baseAss && typeof updateJassubTrack === "function") {
-                                            await updateJassubTrack(p.jassub, baseAss);
-                                        }
-                                    }
-                                    if (window.PyxisApiClient.hasMethod("get_preview_fonts_map") && p.jassub) {
-                                        try {
-                                            const reloadFonts = await window.PyxisApiClient.preview.getFontsMap("aegisub");
-                                            if (reloadFonts && typeof reloadFonts === "object") {
-                                                injectFontsIntoJassub(p.jassub, reloadFonts);
-                                            }
-                                        } catch(e) {}
-                                    }
-                                    const activeInfo = perNodeInfo || updatedInfoAegi || window.PyxisPreviewConfigAegi;
-                                    if (p.node && activeInfo && activeInfo.aspect_ratio) {
-                                        p.node.preview_aspect_ratio = activeInfo.aspect_ratio;
-                                        if (p.node.properties) p.node.properties.preview_aspect_ratio = activeInfo.aspect_ratio;
-                                        const nodeAspect = getNodePreviewAspectRatio(p.node);
-                                        const isCustomZoom = Boolean(
-                                            (p && p.transformState && p.transformState.isCustom) ||
-                                            (p.node && p.node.properties && p.node.properties.viewport_custom)
-                                        );
-                                        if (!p.isPinned) {
-                                            const dynMinW = getDynamicMinPreviewWidth(nodeAspect);
-                                            const curW = (p.node.size && p.node.size[0] && p.node.size[0] >= dynMinW) ? p.node.size[0] : Math.max(dynMinW, 520);
-                                            const curH = (isCustomZoom && p.node.size && p.node.size[1]) 
-                                                ? p.node.size[1] 
-                                                : (typeof calculatePrevisualizadorNodeHeight === "function" ? calculatePrevisualizadorNodeHeight(curW, nodeAspect) : 330);
-                                            if (!p.node.size || p.node.size[0] !== curW || (!isCustomZoom && Math.abs(p.node.size[1] - curH) > 1.5)) {
-                                                p.node.size = [curW, curH];
-                                                if (p.node.properties) {
-                                                    p.node.properties.previewer_width = curW;
-                                                    p.node.properties.previewer_height = curH;
-                                                }
-                                                if (typeof p.node.setDirtyCanvas === 'function') p.node.setDirtyCanvas(true, true);
-                                                if (window.canvas) { window.canvas.setDirty(true, true); window.canvas.draw(true, true); }
-                                            }
-                                        } else {
-                                            const minSz = (typeof p.node.computeSize === 'function') ? p.node.computeSize() : [284, 54];
-                                            const minW = Math.max(270, minSz ? minSz[0] : 284);
-                                            const curW = (p.node.size && p.node.size[0]) ? p.node.size[0] : minW;
-                                            p.node.size = [Math.max(curW, minW), 54];
-                                            if (typeof p.node.setDirtyCanvas === 'function') p.node.setDirtyCanvas(true, true);
-                                            if (window.canvas) { window.canvas.setDirty(true, true); window.canvas.draw(true, true); }
-                                        }
-                                    }
-                                }
-                                if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.getPreviewBounds === "function" && p.art) {
-                                    const b = window.PyxisNodePlayerManager.getPreviewBounds(nId);
-                                    const curT = Number(p.art.currentTime);
-                                    if (!isFinite(curT) || curT < (b.winStart - 0.05) || curT > (b.winEnd + 0.05)) {
-                                        try { p.art.seek = b.winStart; } catch(e) {}
-                                        try { p.art.currentTime = b.winStart; } catch(e) {}
-                                    }
-                                }
-                                if (typeof p.updateTimeUI === "function") {
-                                    try { p.updateTimeUI(); } catch(e) {}
-                                }
-                                if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.setPlayerLoading === "function") {
-                                    window.PyxisNodePlayerManager.setPlayerLoading(nId, false);
-                                }
-                            }
-                        }
-                    } catch (e) {
-                        console.error("Pyxis Daemon: error al refrescar estado de preview en reopen", e);
-                    }
-                }
-            };
-
-            registerSystemNodes(FALLBACK_SYSTEM_NODES, false);
-
-            if (userConfig) {
-                window.pyxisDaemonMode = userConfig.daemon_mode !== undefined ? !!userConfig.daemon_mode : true;
-                if (userConfig.ui_zoom !== undefined && navigator.platform && !navigator.platform.toLowerCase().includes("win")) {
-                    if (typeof window.__pyxis_apply_ui_zoom === "function") {
-                        window.__pyxis_apply_ui_zoom(userConfig.ui_zoom);
-                    }
-                }
-                if (userConfig.language && window.PyxisI18n) {
-                    window.PyxisI18n.setLanguage(userConfig.language, false);
-                }
-                if (userConfig.theme && window.PyxisThemeManager && typeof window.PyxisThemeManager.applyTheme === "function") {
-                    window.PyxisThemeManager.applyTheme(userConfig.theme);
-                }
-                if (userConfig.grid_mode !== undefined) {
-                    window.gridMode = parseInt(userConfig.grid_mode);
-                }
-                if (userConfig.undo_steps !== undefined && window.PyxisUndoManager) {
-                    window.PyxisUndoManager.setMaxSteps(userConfig.undo_steps);
-                }
-                if (window.PyxisTelemetry && typeof window.PyxisTelemetry.applyPersistedConfig === "function") {
-                    window.PyxisTelemetry.applyPersistedConfig(userConfig);
-                }
-                window.convertVideoSetting = userConfig.convert_video !== undefined ? !!userConfig.convert_video : true;
-                window.backgroundImageSettings = {
-                    dataUrl: "",
-                    videoUrl: "",
-                    posterUrl: "",
-                    hasBg: !!userConfig.has_bg_image,
-                    mediaType: userConfig.bg_media_type || (userConfig.has_bg_image ? "image" : "none"),
-                    mode: userConfig.bg_image_mode || "cover",
-                    opacity: userConfig.bg_image_opacity !== undefined ? parseFloat(userConfig.bg_image_opacity) : 0.85,
-                    isDefault: !!userConfig.is_default_bg
-                };
-                if (userConfig.has_bg_image && window.PyxisApiClient && window.PyxisApiClient.isAvailable()) {
-                    const getMediaPromise = window.PyxisApiClient.hasMethod("get_bg_media_data")
-                        ? window.PyxisApiClient.config.getBgMediaData()
-                        : window.PyxisApiClient.config.getBgImageData();
-
-                    getMediaPromise.then(res => {
-                        if (res) {
-                            if (typeof res === "object") {
-                                window.backgroundImageSettings.hasBg = !!res.has_bg;
-                                window.backgroundImageSettings.mediaType = res.media_type || "image";
-                                window.backgroundImageSettings.videoUrl = res.video_url || "";
-                                window.backgroundImageSettings.posterUrl = res.poster_url || "";
-                                window.backgroundImageSettings.dataUrl = res.data_url || "";
-                                window.backgroundImageSettings.isDefault = !!res.is_default;
-                            } else if (typeof res === "string" && res.length > 0) {
-                                window.backgroundImageSettings.hasBg = true;
-                                window.backgroundImageSettings.mediaType = res.startsWith("http") ? "video" : "image";
-                                if (res.startsWith("http")) window.backgroundImageSettings.videoUrl = res;
-                                else window.backgroundImageSettings.dataUrl = res;
-                            }
-
-                            if (window.updateBgMediaElement) window.updateBgMediaElement();
-                            if (canvas) { canvas.setDirty(true, true); canvas.draw(true, true); }
-                            
-                            const bgInput = document.getElementById("setting-bg-path");
-                            if (bgInput) {
-                                bgInput.value = window.backgroundImageSettings.mediaType === "video" 
-                                    ? (window.t ? window.t("settings.bg_video") : "Video en bucle activo (Acelerado por GPU)") 
-                                    : (window.backgroundImageSettings.isDefault ? (window.t ? window.t("settings.bg_default") : "Fondo por defecto (default_back.webp)") : (window.t ? window.t("settings.bg_image") : "Imagen cargada"));
-                            }
-                            const clearBtn = document.getElementById("btn-clear-bg");
-                            if (clearBtn) clearBtn.style.display = "inline-block";
-                            const bgOptions = document.getElementById("bg-options-panel");
-                            if (bgOptions) bgOptions.style.display = "block";
-                        }
-                    }).catch(e => console.error("Error cargando fondo multimedia asíncrono", e));
-                } else {
-                    if (window.updateBgMediaElement) window.updateBgMediaElement();
-                    if (canvas) { canvas.setDirty(true, true); canvas.draw(true, true); }
-                }
-            } else {
-                window.gridMode = 1;
-                window.backgroundImageSettings = { dataUrl: "", videoUrl: "", posterUrl: "", hasBg: false, mediaType: "none", mode: "cover", opacity: 0.85, isDefault: false };
-                if (window.updateBgMediaElement) window.updateBgMediaElement();
-                if (canvas) { canvas.setDirty(true, true); canvas.draw(true, true); }
-            }
-
-            setLoadingStatus("Building node interface...");
-            try {
-                const has_new_format = manifest.data_nodes || manifest.system_nodes;
-                const data_nodes = has_new_format ? (manifest.data_nodes || {}) : manifest;
-                const system_nodes = has_new_format ? (manifest.system_nodes || {}) : {};
-
-                registerDataNodes(data_nodes, true);
-                registerSystemNodes(system_nodes, true);
-                graph.start();
-
-                let loadedSuccessfully = false;
-                let sessionGraphExtra = null;
-                window.__pyxis_is_restoring_session = true;
-                try {
-                    if (sessionData) {
-                        try {
-                            const saved_graph = JSON.parse(sessionData);
-                            if (saved_graph && Array.isArray(saved_graph.nodes) && saved_graph.nodes.length > 0) {
-                                graph.clear();
-                                graph.configure(saved_graph);
-                                sessionGraphExtra = saved_graph.extra || null;
-                                const valid_nodes = graph._nodes ? graph._nodes.filter(n => n && !n.has_errors && n.type) : [];
-                                if (valid_nodes.length > 0) {
-                                    loadedSuccessfully = true;
-                                    const activeTplId = (saved_graph.extra && saved_graph.extra.active_template_id) ? saved_graph.extra.active_template_id : (localStorage.getItem("pyxis_active_template_id") || null);
-                                    const activeTplName = (saved_graph.extra && saved_graph.extra.active_template_name) ? saved_graph.extra.active_template_name : (localStorage.getItem("pyxis_active_template_name") || null);
-                                    window.__pyxis_active_template_id = activeTplId;
-                                    window.__pyxis_active_template_name = activeTplName;
-                                    if (!activeTplId) {
-                                        localStorage.removeItem("pyxis_active_template_id");
-                                        localStorage.removeItem("pyxis_active_template_name");
-                                    }
-                                }
-                            }
-                        } catch (error) {
-                            console.error("Pyxis: sesión inválida, recurriendo a preset por defecto", error);
-                        }
-                    }
-                    if (!loadedSuccessfully) {
-                        console.warn("Pyxis: no se detectaron nodos válidos en la sesión, cargando preset predeterminado.");
-                        loadDefaultGraph();
-                    }
-                } finally {
-                    window.__pyxis_is_restoring_session = false;
-                }
-
-                if (typeof syncWidgetsToProperties === "function") {
-                    syncWidgetsToProperties();
-                }
-                let viewRestored = false;
-                const extraToRestore = sessionGraphExtra || (graph && graph.extra) || (window.graph && window.graph.extra);
-                if (loadedSuccessfully && typeof window.restoreGraphView === "function" && extraToRestore) {
-                    viewRestored = window.restoreGraphView(extraToRestore);
-                }
-                if (!viewRestored) {
-                    resetView(false);
-                    requestAnimationFrame(() => resetView(false));
-                    setTimeout(() => resetView(false), 100);
-                    setTimeout(() => resetView(false), 350);
-                } else {
-                    requestAnimationFrame(() => {
-                        if (window.restoreGraphView && extraToRestore) {
-                            if (!window.restoreGraphView(extraToRestore)) {
-                                resetView(false);
-                            }
-                        }
-                    });
-                    setTimeout(() => {
-                        if (window.restoreGraphView && extraToRestore) {
-                            if (!window.restoreGraphView(extraToRestore)) {
-                                resetView(false);
-                            }
-                        }
-                    }, 100);
-                    setTimeout(() => {
-                        if (window.restoreGraphView && extraToRestore) {
-                            if (!window.restoreGraphView(extraToRestore)) {
-                                resetView(false);
-                            }
-                        }
-                    }, 350);
-                }
-                window.__pyxis_graph_initialized = true;
-                if (window.PyxisUndoManager) {
-                    window.PyxisUndoManager.initInitialState();
-                }
-                if (window.__pyxis_active_template_id && typeof window.sync_template_checkpoint === "function") {
-                    window.sync_template_checkpoint(window.__pyxis_active_template_id, window.__pyxis_active_template_name);
-                } else if (typeof window.updateTemplateUIState === "function") {
-                    window.updateTemplateUIState();
-                }
-            } catch (err) {
-                console.error("Pyxis: Error durante inicialización del grafo:", err);
-                try { loadDefaultGraph(); } catch (e) {}
-            } finally {
-                setLoadingStatus("Listo");
-                hideLoadingOverlay();
-            }
-        }
-
-        (function () {
-            "use strict";
-
-            var initialization_started = false;
-
-            function start_pyxis_graph() {
-                if (initialization_started) return;
-
-                if (!window.PyxisApiClient || !window.PyxisApiClient.isAvailable()) {
-                    return;
-                }
-
-                initialization_started = true;
-                if (window.PyxisApiClient.hasMethod("get_version_info")) {
-                    window.PyxisApiClient.system.getVersionInfo().then(function (info) {
-                        if (info && info.version) {
-                            window.PYXIS_VERSION = info.version;
-                            if (info.stage) window.PYXIS_STAGE = info.stage;
-                            if (info.full_version) window.PYXIS_FULL_VERSION = info.full_version;
-                            if (info.version_string) window.PYXIS_VERSION_STRING = info.version_string;
-                            if (window.i18n && typeof window.i18n.applyToDOM === "function") {
-                                window.i18n.applyToDOM();
-                            }
-                        }
-                    }).catch(function () {});
-                }
-                initDynamicNodes();
-            }
-
-            window.PyxisApiClient.ready(start_pyxis_graph);
-        }());
 

@@ -43,7 +43,7 @@ system_node(
     "System", "Output", node_kind="output", color="#8B0000",
     inputs=["Loop / Domain", "Layer", "Start Time", "End Time", "Tags", "Return", "Queue ID", "Queue Order"],
     outputs=["Preview"],
-    properties={"apply_to": "Sel. Lines", "queue_id": "", "queue_order": "", "origin_align": 5},
+    properties={"apply_to": "Sel. Lines", "queue_id": "", "queue_order": "", "origin_align": 5, "enabled": True, "tree_folded": False},
     widgets=[
         {"type": "combo", "name": "Apply to:", "property": "apply_to", "values": ["Sel. Lines", "Selected Lines", "Style Lines", "All Lines"]}
     ]
@@ -53,7 +53,7 @@ system_node(
     "System", "Previewer", node_kind="preview", color="#2563EB",
     inputs=["Output"],
     outputs=[],
-    properties={"output_ids": "", "render_mode": "typesetting"},
+    properties={"output_ids": "", "render_mode": "typesetting", "disabled_outputs": []},
     widgets=[
         {"type": "text", "name": "Output IDs", "property": "output_ids"}
     ]

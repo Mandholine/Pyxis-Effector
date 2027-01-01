@@ -46,13 +46,28 @@ def _get_prop_value(props, key, default=""):
     """Retrieve property value from dictionary with exact matching or normalised key matching."""
     if not isinstance(props, dict):
         return default
-    if key in props and props[key] is not None and str(props[key]).strip() != "":
-        return props[key]
+    if key in props:
+        val = props[key]
+        if val is not None and (val != "" if type(val) is str else str(val).strip() != ""):
+            if type(val) is not str or val.strip() != "":
+                return val
     k_lower = key.lower()
-    if k_lower in props and props[k_lower] is not None and str(props[k_lower]).strip() != "":
-        return props[k_lower]
+    if k_lower in props:
+        val = props[k_lower]
+        if val is not None and (val != "" if type(val) is str else str(val).strip() != ""):
+            if type(val) is not str or val.strip() != "":
+                return val
 
     ck = _clean_key(key)
+    clean_props = props.get("_clean_props")
+    if isinstance(clean_props, dict):
+        if ck not in clean_props:
+            return default
+        c_val = clean_props[ck]
+        if c_val is not None and (c_val != "" if type(c_val) is str else str(c_val).strip() != ""):
+            if type(c_val) is not str or c_val.strip() != "":
+                return c_val
+
     for p, v in props.items():
         if p == "_clean_props":
             continue
@@ -704,8 +719,8 @@ def _eval_sys_var(var_name: Any, context: Any, default: Any = "") -> Any:
         return False
 
     if var_str in ("frame_dur", "fd"):
-        proc = context.get("processor")
-        return context.get("frame_dur", context.get("fd", getattr(proc, "frame_dur", 41.708)))
+        from domain.source_metadata import get_active_step_dur_ms
+        return get_active_step_dur_ms(context)
     if var_str == "ratio":
         return context.get("ratio", context.get("module", 0.0))
 
@@ -806,18 +821,26 @@ def _eval_sys_var(var_name: Any, context: Any, default: Any = "") -> Any:
 
     if lookup_str.startswith("meta."):
         attr_name = lookup_str[5:]
-        proc = context.get("processor")
+        from domain.source_metadata import (
+            get_fps,
+            get_frame_dur_ms,
+            get_resolution,
+            get_source_metadata,
+            get_video_x_correct_factor,
+        )
         if attr_name in ("res_x", "width"):
-            return proc.res_x if proc else context.get("res_x", 1280)
+            return get_resolution(context)[0]
         if attr_name in ("res_y", "height"):
-            return proc.res_y if proc else context.get("res_y", 720)
+            return get_resolution(context)[1]
         if attr_name == "fps":
-            return context.get("fps", 23.976)
-        if attr_name in ("frame_dur", "fd"):
-            return context.get(
-                "frame_dur",
-                context.get("fd", proc.frame_dur if (proc and hasattr(proc, "frame_dur")) else 41.708),
-            )
+            return get_fps(context)
+        if attr_name in ("frame_dur", "fd", "frame_dur_ms"):
+            return get_frame_dur_ms(context)
+        if attr_name == "video_x_correct_factor":
+            return get_video_x_correct_factor(context)
+        meta_obj = get_source_metadata(context)
+        if attr_name in ("storage_x", "storage_y", "par", "aspect_ratio", "video_ar", "video_pos", "scaled_border_and_shadow", "ycbcr_matrix", "is_dummy_video", "is_dummy_audio", "source_kind"):
+            return getattr(meta_obj, attr_name)
 
     if lookup_str in context:
         return context[lookup_str]
@@ -1202,8 +1225,9 @@ def _eval_num_expr(val, context=None, default=0.0):
 
     try:
         from domain.string_evaluator import _prepare_eval_locals, _transform_outside_quotes
+        from domain.source_metadata import get_active_step_dur_ms
 
-        frame_dur = context.get("frame_dur", context.get("fd", 41.708)) if isinstance(context, dict) else 41.708
+        frame_dur = get_active_step_dur_ms(context)
         ratio = context.get("ratio", context.get("module", 1.0)) if isinstance(context, dict) else 1.0
 
         def _preproc_seg(seg):

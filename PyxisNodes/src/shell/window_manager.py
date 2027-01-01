@@ -15,6 +15,7 @@ from shell.event_sink import PyWebViewEventSink
 from shell.win32_hooks import (
     apply_app_user_model_id,
     apply_pyxis_window_icon,
+    disable_windows_power_throttling,
     get_win32_window_state,
     set_winforms_window_icon,
 )
@@ -78,6 +79,7 @@ class WindowManager:
         wv2_browser_args = (
             "--disable-features=HardwareMediaKeyHandling,MediaSessionService "
             "--disable-component-update "
+            "--disable-spell-checking "
             "--disable-http-cache "
             "--disk-cache-size=1"
         )
@@ -131,6 +133,7 @@ class WindowManager:
             api.attach_webview2_zoom_guard(window)
 
         def _on_window_shown() -> None:
+            disable_windows_power_throttling()
             api.attach_webview2_zoom_guard(window)
             apply_pyxis_window_icon(script_dir=self._script_dir)
             set_winforms_window_icon(window, script_dir=self._script_dir)

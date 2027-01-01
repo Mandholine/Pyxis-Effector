@@ -1467,9 +1467,11 @@ def _pyxis_random_re(options_str="", context=None):
         return random.choice(parts)
     s = str(options_str or "").strip()
     if not s: return ""
-    parts = [p.strip() for p in s.split(",") if p.strip()]
+    from domain.property_schema import resolve_text_ref, split_top_level
+    parts = [p.strip() for p in split_top_level(s, ",") if p.strip()]
     if not parts: return s
-    return random.choice(parts)
+    chosen = random.choice(parts)
+    return resolve_text_ref(chosen, context) if context is not None else chosen
 
 def _pyxis_random_rfake(context=None, min_val=0.0, max_val=100.0, counter=None):
     """

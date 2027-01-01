@@ -110,12 +110,14 @@ class GraphService:
 
             if parsed_ass and parsed_ass.dialogues:
                 styles, dialogues, res_x, res_y, frame_duration = parsed_ass
+                source_meta = parsed_ass.to_source_metadata(source_kind="generation")
                 engine = GraphEngine(
                     graph_data,
                     res_x,
                     res_y,
                     frame_duration,
-                    video_x_correct_factor=getattr(parsed_ass, "video_x_correct_factor", 1.0),
+                    video_x_correct_factor=source_meta.video_x_correct_factor,
+                    source_metadata=source_meta,
                 )
                 est = engine.estimate_workload(dialogues, styles, allow_fallback_select_all=True)
                 try:
@@ -230,14 +232,15 @@ class GraphService:
                         except Exception as ae:
                             print(f"[Pyxis Warning Audio Preprocessor] {ae}", flush=True)
 
-            video_x_correct = getattr(parsed_ass, "video_x_correct_factor", 1.0)
+            source_meta = parsed_ass.to_source_metadata(source_kind="generation")
             engine = GraphEngine(
                 graph_data,
                 res_x,
                 res_y,
                 frame_duration,
                 default_audio_source=default_audio_source,
-                video_x_correct_factor=video_x_correct,
+                video_x_correct_factor=source_meta.video_x_correct_factor,
+                source_metadata=source_meta,
             )
             self._active_engine = engine
             if on_engine_active is not None:

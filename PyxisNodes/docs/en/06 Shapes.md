@@ -519,7 +519,7 @@ Transforms vector typography into vibrating analogue chalk or electrical outline
 ## 5. Node `Shape/Transform` (Morphology and Curvature)
 
 * **Canonical Category:** `Shape` (UI: *Shape*)
-* **Purpose:** Performs non-linear morphological transforms on ASSdraw paths: radial inflation (*Inflate*), angular skew (*Skew*), corner filleting/bevelling (*Round Corners*), spline bending (*Flexor*), and continuous 2-shape or 3-stage shape morphing (*Distort / Distort2*).
+* **Purpose:** Performs non-linear morphological transforms on ASSdraw paths: radial inflation (*Inflate*), angular skew (*Skew*), corner filleting/bevelling (*Round Corners*), spline bending (*Flexor*), continuous 2-shape or 3-stage shape morphing (*Distort / Distort2*), and bidirectional multi-piece partition morphing (*Distort3*).
 
 ![Shape/Transform](img/transform.png)
 
@@ -527,7 +527,7 @@ Transforms vector typography into vibrating analogue chalk or electrical outline
 
 ### 5.1. Header and Outputs
 1. **`[1.1] Shape` (Output):** Emits morphed/transformed ASSdraw path.
-2. **`[1.2] Mode`:** Selector switching between 6 transform modes (`Inflate`, `Skew`, `Round Corners`, `Flexor`, `Distort`, `Distort2`).
+2. **`[1.2] Mode`:** Selector switching between 7 transform modes (`Inflate`, `Skew`, `Round Corners`, `Flexor`, `Distort`, `Distort2`, `Distort3`).
 
 ---
 
@@ -576,6 +576,31 @@ Continuous 3-stage morph: Start ($t=0.0$) $\to$ Mid ($t=0.5$) $\to$ Target ($t=1
 * **`Energy`:** Harmonic modulation coefficient on Bézier handles (default: `0.35`).
 * **`Step (px)`:** Metric subdivision in pixels (default: `0`).
 * **`Anchor`:** Spatial morph alignment anchor (`center`, `origin`, `relative`, `absolute`).
+
+#### 7. `Distort3` (Bidirectional Multi-Piece Partition Morphing) Mode
+Automatically slices one shape into as many complementary pieces as the independent islands of the opposite shape, so each original piece morphs into its own exclusive fraction of the target (or a single source shape splits cleanly into multiple target islands) without manual pre-cutting:
+* **`Shape / Text`:** Source vector path or text glyph at `t = 0.0`.
+* **`Target Shape`:** Target vector path or text glyph at `t = 1.0`.
+* **`Factor (t)`:** Transition progression between `0.0` and `1.0`.
+* **`Cut Engine` (`cut_mode`):** Interactive button opening the visual cut-pattern gallery. Defaults to `voronoi_seeded` (*Voronoi (Seeds)*, which partitions directly around each island centre to minimise path crossings). It also includes **`path_segments`** (*Path Segments*, which splits each letter or shape into segments perpendicular to its stroke path without jumping across gaps, with **`Segments`** and **`Gap (px)`** controls), plus all 23 cutting engines from `Shape/Slicer` (`grid`, `hex`, `tri`, `diamond`, `rings`, `voronoi`, `delaunay`, `brick`, `jigsaw`, `circuit`, `kagome`, `cubes`, `herringbone`, `mondrian`, `truchet`, `scallop`, `ashlar`, `bezier`, `octagon`, `rays`, `web`, `quad`, `modular`). Directly below this button, **0, 1, or 2 cableable input rows** (`cut_size_x`, `cut_size_y`) appear dynamically depending on the selected engine to fine-tune cut size or density (empty or `0` = automatic). When **`modular`** is selected, a **`Cut Shape`** (`cut_pattern_shape`) input port is also added to supply a custom cutting pattern shape.
+* **`Split Side` (`split_side`):** Controls which shape is partitioned:
+  * **`auto` (Default):** Automatically cuts the shape with fewer islands (e.g. 6 dots into 1 letter cuts the letter into 6 pieces; 1 letter into 6 dots cuts the source letter into 6 pieces; equal island counts match 1-to-1 by spatial proximity).
+  * **`target`:** Forces partitioning on `Target Shape`.
+  * **`source`:** Forces partitioning on `Shape / Text`.
+* **`Energy`:** Intermediate elastic wave intensity during the transition (default: `0.35`).
+* **`Step (px)`:** Perimeter subdivision step in pixels (default: `0`).
+* **`Anchor`:** Spatial morph alignment anchor (`center`, `origin`, `relative`, `absolute`).
+
+#### Interpolation Modes (`Interp Mode` / `interp_mode` in `Distort`, `Distort2` and `Distort3`)
+All three morphing modes include the **`Interp:`** cyclic button to select the interpolation method between shapes (in all non-linear modes, endpoints `t = 0` and `t = 1` return the exact original vector silhouette):
+
+| Mode | UI Label | Visual behaviour | Speed / Cost |
+| :--- | :--- | :--- | :--- |
+| `linear` *(default)* | **Linear** | Direct point-to-point interpolation keeping native Bézier curves and the classic `Energy` wave. | Very fast |
+| `rigid_blend` | **Rigid** | Extracts global rotation and scale between source and target to avoid shrinking or bowtie crossings on rotating shapes while preserving Bézier curves. | Fast |
+| `intrinsic` | **Intrinsic** | Interpolates edge lengths and turning angles with exact loop closure, helping preserve thin stroke widths in letters. | Fast–medium |
+| `arap` | **ARAP** | Internal triangular mesh keeping each region as rigid as possible to minimise self-intersections and area collapse on concave or holed shapes. | Medium (cached after first cycle) |
+| `sdf` | **SDF** | Liquid distance-field transition letting islands and holes merge or split organically. In `Distort3` it is applied per sliced piece. | Heavier (best suited for short or liquid transitions) |
 
 ---
 
@@ -1118,3 +1143,187 @@ The node incorporates 10 dedicated geometric algorithms:
   {\p1\pos(line.center, line.middle)\1c&H1A1A2E&\bord2\3c&HE94560&}
   ```
   Renders a sharp polygonal banner centred directly behind the dialogue line, serving as a stylised title plaque.
+
+---
+
+## 14. Node `Shape/Reveal` (Progressive Shape and Text Reveal)
+
+* **Canonical Category:** `Shape` (UI: *Shape / Reveal*)
+* **Purpose:** Progressively reveals or erases any filled vector shape or subtitle text as a `Progress (t)` value moves from `0.0` (hidden) to `1.0` (fully visible). It provides **13 reveal engines** (wipes, blinds, clock, shaped iris, ink drops, noise dissolve, halftone, blocks, Voronoi, brush path, and islands), **7 custom edge profiles**, and a dedicated `Edge Path` output containing only the moving reveal front so you can pipe it into `Shape/Stroke` for glowing or burning edges.
+
+![Shape/Reveal](img/reveal.png)
+
+Unlike outline-only animations, `Shape/Reveal` operates on the complete filled figure and **preserves internal holes intact** (such as the inner triangle of the letter `A` or the counter of an `O`). It does not create internal loops of its own: it evaluates `Progress (t)` on each iteration cycle driven by `Loops/MaxLoop`, `Loops/Module`, or `Time/Ipol`.
+
+### 14.1. How to Wire It: Basic Step-by-Step Workflow
+
+To animate a reveal, you need a progress source moving from `0.0` to `1.0` frame by frame (typically `Loops/MaxLoop` in `fbf` mode paired with `Loops/Module` or `Time/Ipol`). From there, there are two standard ways to display the result in Aegisub:
+
+#### Option A — Revealing Live Subtitle Text (`out_mode: clip` or `iclip`)
+Wire `Output` into `System/Output (Tags)` (directly or joined via `Basics/Concatenate` with your styling tags) while the subtitle text continues to enter through `Return`:
+
+```
+[Main Loop] ──► [Loops/MaxLoop: fbf] ──► Loop In ──► [System/Output]
+                     │                                   ▲      ▲
+                     ▼                                   │      │
+              [Loops/Module] ──► Progress (t)            │   (Text in Return)
+                                     │                   │
+[Shape/Text to Shape] ──► Shape ──► [Shape/Reveal: clip] ──► Output ──► Tags
+```
+
+* In this mode, `Shape/Reveal` automatically outputs a `\clip(...)` (or `\iclip(...)`) tag already aligned over the active line, word, or syllable in Aegisub.
+* You do not need `\p1` or to replace the original text.
+
+#### Option B — Revealing a Vector Shape (`out_mode: shape`)
+Wire `Output` into `System/Output (Return)` and add `{\p1}` inside `Tags`:
+
+```
+[Shape/Library or Text to Shape] ──► Shape ──► [Shape/Reveal: shape] ──► Output ──► Return ──► [System/Output]
+                                                     ▲
+                                     [Loops/Module] ─┘ (Progress (t))
+```
+
+* In this mode, the node physically clips the vector geometry and outputs the resulting ASSdraw path.
+* Choose this option whenever you want to feed the revealed silhouette into downstream shape nodes (`Shape/Stroke`, `Shape/Transform`, `Shape/Deform`, `Shape/Clipper`) or work with vector icons.
+
+### 14.2. Title Bar and Animated Engines Gallery (`mode`)
+
+The top-right corner of the title bar shows a pill with the active reveal engine (for example, `Wipe`).
+
+* **Click the mode pill:** Opens the **Reveal Engines Gallery**, a visual selector with a live search bar and cards grouped into 4 families.
+* Each card displays a **looping live animation on the letter `A`** (including its inner triangular hole) so you can preview the exact behaviour of every engine before selecting it.
+* Press **`Escape`** or click outside the dialogue to close without changes. When reduced animations are enabled, cards display a clean static mid-progress frame.
+
+The **13 engines** are organised into 4 families:
+
+#### Family 1: Linear & Directional
+1. **`wipe` (Wipe):** A straight or stylised front sweeps across the shape along `Angle` (`0°` = left to right, `90°` = top to bottom, `180°` = right to left, `270°` = bottom to top). Supports all 7 edge profiles.
+2. **`split_center` (Split):** Two symmetric fronts open outwards from the centre axis (`order: 5`) or close inwards from the outer edges (`order: -5`), oriented by `Angle`. Supports all 7 edge profiles.
+3. **`blinds` (Blinds):** Splits the shape into `Slats` parallel strips revealing with a configurable delay (`Stagger`), oriented by `Angle` and sequenced via 1D `Order` (`normal`, `invert`, `5`, `-5`, `odd_even`, `rand`). Supports all 7 edge profiles.
+
+#### Family 2: Radial & Angular
+4. **`radial` (Radial):** A circle or stylised contour expands outwards from the centre (`order: 5`) or contracts inwards from the outer rim (`order: -5`). Supports all 7 edge profiles seamlessly with no angular seam.
+5. **`clock` (Clock):** Radar or clock-hand angular sweep starting at `Angle`. Supports clockwise (`cw`), counter-clockwise (`ccw`), or symmetric dual sweep (`mirror`). Supports all 7 edge profiles along the moving spoke.
+6. **`shaped_iris` (Iris):** Expands or contracts a custom vector silhouette supplied through `Iris Shape` (defaults to a 5-point star when left empty). Supports outward (`order: 5`) or inward (`order: -5`) motion and all 7 edge profiles.
+
+#### Family 3: Organic & Pattern
+7. **`ink_drops` (Ink):** Places `Drops` blots across the shape that bloom in staggered sequence and merge smoothly as they grow, governed by `Seed` and 1D `Order`. With `edge_style: clean`, it retains its natural organic blot silhouette; selecting any of the other 6 edge profiles (`wave`, `zigzag`, `jagged`, `brush`, `burn`, `pixel_steps`) applies that profile to every drop.
+8. **`noise_dissolve` (Noise):** Dissolves or reveals the shape using an organic noise field across a `Cols × Rows` grid. `Bias` (`0.0` to `1.0`) blends between pure random noise (`0.0`) and a directional gradient (`1.0`) controlled by `Angle` or 2D `Order`. Supports all 7 edge profiles along the merged perimeter.
+9. **`halftone` (Halftone):** Fills the shape with a `Cols × Rows` matrix of growing dots (`Dot Shape`: `circle`, `diamond`, or `square`) that merge cleanly at full progress. With `Bias = 0` all dots grow uniformly; with `Bias > 0` they advance as a wave along `Angle` or 2D `Order`. Supports all 7 edge profiles on each growing dot.
+
+#### Family 4: Cellular & Structural
+10. **`blocks` (Blocks):** Divides the shape into a `Cols × Rows` grid of blocks that switch on discretely following any of the 13 canonical 2D spatial orders (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`). Supports all 7 edge profiles along the merged perimeter.
+11. **`voronoi` (Voronoi):** Partitions the shape into `Cells` organic polygonal cells (deterministic per `Seed`) that activate progressively in the selected 2D `Order`. Supports all 7 edge profiles along the merged perimeter.
+12. **`brush_path` (Brush):** Write-on fill effect. Sweeps a brush of width `Brush Width` along the curve connected to `Guide Path` (or along the shape's own contour if `Guide Path` is left empty) in 1D `Order`. When `Brush Width` is narrower than the shape's petals or stems, the node traces the contour first and then smoothly expands the stroke inward to fill 100% by the end. Supports all 7 edge profiles along the stroke perimeter.
+13. **`islands` (Islands):** Automatically detects each separate piece of the drawing (for instance, each letter and the dot on `i` or `!`) whilst keeping internal holes intact. Supports two modes in `Island Mode`:
+    * **`step`:** Reveals islands one by one discretely in the chosen 2D order.
+    * **`progressive`:** Each island scales smoothly from its interior with staggered overlap. Supports all 7 edge profiles.
+
+### 14.3. Active Edge Controls (`edge_style`, `amplitude`, and `seed`)
+
+On all **13 engines** (in `islands`, only when `Island Mode` is set to `progressive`), the node displays a **compact inline control row**:
+
+* **`Edge Style` button (`edge_style`):** Cycles through the 7 available edge profiles:
+  1. **`clean` (Clean):** Straight or circular edge with no distortion (in `ink_drops`, preserves its natural organic blot shape).
+  2. **`wave` (Wave):** Smooth continuous sinusoidal wave.
+  3. **`zigzag` (Zigzag):** Regular triangular sawtooth profile.
+  4. **`jagged` (Jagged):** Irregular torn-paper edge.
+  5. **`brush` (Brush):** Rough dry-brush front.
+  6. **`burn` (Burn):** Sharp ridge profile resembling burning paper.
+  7. **`pixel_steps` (Pixels):** Stepped orthogonal pixel-art edge.
+* **Pattern Size field (`amplitude`):** Appears automatically beside the `Edge Style` button whenever the profile is not `clean` (and resizes dynamically to fit its number or placeholder). Sets the depth or height of the waves, teeth, or steps in pixels (default `12`).
+* **Seed field (`seed`):** Appears automatically next to `amplitude` when an organic profile is selected (`jagged`, `brush`, `burn`, or `pixel_steps`). On engines that already use a seed (`ink_drops`, `noise_dissolve`, `blocks`, `voronoi`, `islands`), the same seed field is reused without duplication. Change this integer to generate a different random pattern that remains repeatable across every video frame.
+
+> [!NOTE]
+> **Automatic clean endpoints:** Even with a large edge pattern size (`amplitude: 30`), edge displacement tapers smoothly to zero as `Progress` approaches `0.0` and `1.0`. No stray notches leak at the start and no gaps remain at the end of the reveal.
+
+### 14.4. Input Ports and Body Properties
+
+The node body displays only the parameters relevant to the active engine so the interface stays uncluttered:
+
+#### Common inputs
+1. **`Shape` (`shape`):** Input ASSdraw vector shape (for example from `Shape/Text to Shape`, `Shape/Library`, or `Shape/IMG to Shape`). Also accepts preset references (`shape.star`) or plain text.
+2. **`Progress (t)` (`progress`):** Reveal progress between `0.0` and `1.0`. Accepts numeric expressions (such as `j / maxj` or the output of `Loops/Module` / `Time/Ipol`).
+3. **`Anchor` (`anchor`):** Spatial reference frame (cycle button):
+   * **`center`** *(default)*: Centres the geometry by its ink bounding box at `(0, 0)`, ready for `\an7` or `\an5` and the syllable/line position.
+   * **`origin`:** Aligns the top-left corner of the bounding box at `(0, 0)`.
+   * **`relative`:** Preserves the original relative coordinates of the input shape.
+   * **`absolute`:** Projects the shape directly into absolute screen coordinates using the unit's resolved origin (`origin_align`).
+4. **`Out Mode` (`out_mode`):** Format emitted on the primary `Output` port:
+   * **`clip`:** `\clip(...)` tag ready to wire into `Tags` (shows everything inside the mask).
+   * **`iclip`:** `\iclip(...)` tag (hides everything inside the mask).
+   * **`shape`:** Clipped ASSdraw vector path of the revealed shape itself.
+5. **`Action` (`action`):** Animation direction:
+   * **`draw` (Draw):** `0.0` = hidden, `1.0` = fully visible.
+   * **`erase` (Erase):** Reverses the direction (`0.0` = fully visible, `1.0` = hidden) without rewriting your `Progress (t)` expression.
+
+#### Engine-specific contextual inputs
+* **`Angle` (`angle`):** Sweep angle or wave direction in degrees (`wipe`, `split_center`, `blinds`, `clock`, `noise_dissolve`, `halftone`).
+* **`Frequency` (`frequency`) and `Subdivs` (`subdivs`):** Control how many waves or ridges fit along the front and how the curve is traced across any engine with an active edge (`frequency` also controls noise scale in `noise_dissolve`). With `Subdivs = 0` (default), smooth curved fronts emit lightweight cubic Bézier curves; positive values subdivide the front into straight line segments.
+* **`Order` (`order`):** Reveal sequence adapted to the active engine:
+  * In `split_center`, `radial`, `shaped_iris`: `5` (centre outwards) or `-5` (edges inwards).
+  * In `clock`: `cw` (clockwise), `ccw` (counter-clockwise), or `mirror` (dual symmetric).
+  * In `blinds`, `ink_drops`, `brush_path`: 1D order (`normal`, `invert`, `5`, `-5`, `odd_even`, `rand`).
+  * In `noise_dissolve`, `halftone`, `blocks`, `voronoi`, `islands`: full 2D spatial order (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`).
+* **`Slats` (`slats`) and `Stagger` (`stagger`):** Strip count and staggered delay between strips in `blinds`.
+* **`Iris Shape` (`iris_shape`):** Custom vector shape used as the iris in `shaped_iris`.
+* **`Drops` (`drops`):** Number of initial ink blots in `ink_drops`.
+* **`Cols` (`cols`) and `Rows` (`rows`):** Grid columns and rows in `noise_dissolve`, `halftone`, and `blocks`.
+* **`Bias` (`bias`):** Directional gradient weight (`0.0` to `1.0`) in `noise_dissolve` and `halftone`.
+* **`Dot Shape` (`dot_shape`):** Dot primitive (`circle`, `diamond`, `square`) in `halftone`.
+* **`Cells` (`cells`):** Polygonal cell count in `voronoi`.
+* **`Guide Path` (`guide_path`) and `Brush Width` (`brush_width`):** Optional guide path and brush stroke thickness in pixels in `brush_path`.
+* **`Island Mode` (`island_mode`):** Island activation style (`step` or `progressive`) in `islands`.
+
+### 14.5. Output Ports (`Outputs`) and Using `Edge Path`
+
+1. **`Output`:** Primary ready-to-use output: the `\clip(...)` / `\iclip(...)` tag (in `clip`/`iclip` modes) or the clipped vector shape (in `shape` mode).
+2. **`Mask Shape`:** Raw reveal mask polygon prior to intersecting with the source drawing. Useful if you want to reuse the same mask in another node such as `Shape/Clipper` or inspect the cut area.
+3. **`Edge Path`:** Emits **only the active moving reveal front**, without static bounding-box walls, and stays completely empty at `t = 0.0` and `t = 1.0`.
+   * In `wipe`: only the single advancing front line or curve.
+   * In `split_center`: only the two symmetric moving fronts.
+   * In `blinds`: only the fronts of strips currently in motion.
+   * In `clock`: only the moving sweep spoke (or both spokes in `mirror` mode).
+   * In all other engines: the expanding perimeter of the active mask.
+   * **What it is for:** Wire `Edge Path` straight into `Shape/Stroke` to turn the moving front into a glowing line, laser cut, or burning ember edge that vanishes automatically once the reveal completes.
+
+### 14.6. Step-by-Step Practical Recipes
+
+#### Recipe 1 — Wavy Text Reveal (`clip`)
+1. Connect `Main Loop` (`syl` or `line`) to `Loops/MaxLoop` (`mode: fbf`, `step_ms: 41.7`).
+2. Wire `MaxLoop` into `Loops/Module` (for example with `ease_out_cubic`) to obtain a smooth `0.0` to `1.0` ramp.
+3. Add `Shape/Text to Shape` (from the active syllable or line) and wire it into `Shape/Reveal (Shape)`.
+4. Wire `Loops/Module` into `Shape/Reveal (Progress (t))`.
+5. Set `Shape/Reveal` to `mode: wipe`, `edge_style: wave`, `amplitude: 16`, `out_mode: clip`, `anchor: center`.
+6. Join `Shape/Reveal (Output)` with your text tags using `Basics/Concatenate` and connect to `System/Output (Tags)`:
+   ```
+   {\an5\pos(syl.center, syl.middle)} + Shape/Reveal Output
+   ```
+The live subtitle text reveals with a smooth wave front whilst keeping native font anti-aliasing.
+
+#### Recipe 2 — Burning Paper or Glowing Laser Edge (`Edge Path` + `Shape/Stroke`)
+Use two `System/Output` nodes driven by the same `Shape/Reveal` (`mode: wipe`, `edge_style: burn`, `amplitude: 18`, `seed: 7`, `out_mode: shape`, `anchor: center`):
+
+```
+                             ┌──► Output    ──► Return ──► [System/Output #1 (Layer 1: Fill)]
+[Shape/Reveal: burn, shape] ─┤
+                             └──► Edge Path ──► [Shape/Stroke: width=4] ──► Return ──► [System/Output #2 (Layer 2: Glow Edge)]
+```
+
+* **Layer 1 (`System/Output #1`):** Receives `Output` with the standard subtitle colour (`{\p1\an7\pos(fx.pos_x, fx.pos_y)\1c&HFFFFFF&\bord0}`).
+* **Layer 2 (`System/Output #2`):** Receives `Edge Path` routed through `Shape/Stroke` (`width: 4`) styled in bright orange with blur (`{\p1\an7\pos(fx.pos_x, fx.pos_y)\1c&H2288FF&\blur4\bord0}`).
+* As `Progress (t)` moves from `0.0` to `1.0`, the glowing edge traces the exact jagged burn front and disappears automatically at `1.0`.
+
+#### Recipe 3 — Progressive Write-On Fill (`brush_path`)
+1. Wire your vector shape or glyph into `Shape/Reveal (Shape)` and switch the engine to `brush_path`.
+2. Adjust `Brush Width` (for example `28` to `40` pixels) so the brush covers the full stem thickness of the glyph.
+3. Leaving `Guide Path` empty makes the brush follow the shape's own contour; wiring a custom ASSdraw curve into `Guide Path` makes the brush follow that exact stroke order.
+
+#### Recipe 4 — Reverse Exit and Multi-Island Reveals (`erase` and `islands`)
+* **Matching entrance and exit:** Duplicate your entrance setup and simply toggle the `Action` button from `draw` to `erase`. There is no need to invert your `Progress (t)` formula.
+* **Words or multi-part icons:** Switch to `islands`. Use `Island Mode = step` to snap each letter or dot on discretely in your chosen 2D order (`79` left to right, `5` from the centre, `rand` random), or `progressive` so each island blooms smoothly from its own centre.
+
+#### Quick Alignment and Performance Tips
+* Keep `Anchor = center` when working with `Shape/Text to Shape` and position `System/Output` with `\an7` (or `\an5` when clipping live text) so the reveal mask aligns to the pixel with the ink.
+* Keep `Subdivs` at `0` (default) to emit smooth, lightweight Bézier curves in Aegisub; raise it to a positive value (such as `32` or `48`) only when you specifically want straight polygonal segments.
+* When switching engines, `Shape/Reveal` automatically hides unrelated ports and preserves your existing connections when you switch back.

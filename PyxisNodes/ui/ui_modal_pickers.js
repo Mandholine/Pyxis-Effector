@@ -775,32 +775,14 @@
                 const btnPlusX = centerX - btnW - 4;
                 const btnMinusX = centerX + 4;
                 const canMinus = count > 1;
-
-                ctx.fillStyle = "#1e293b";
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnPlusX, btnY, btnW, btnH, 4);
-                else ctx.rect(btnPlusX, btnY, btnW, btnH);
-                ctx.fill();
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
-                ctx.lineWidth = 1;
-                ctx.stroke();
-                ctx.fillStyle = "#38bdf8";
-                ctx.font = "bold 14px sans-serif";
-                ctx.textAlign = "center";
-                ctx.fillText("+", btnPlusX + btnW / 2, btnY + btnH / 2 + 4);
-
-                ctx.fillStyle = canMinus ? "#1e293b" : "#0f172a";
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnMinusX, btnY, btnW, btnH, 4);
-                else ctx.rect(btnMinusX, btnY, btnW, btnH);
-                ctx.fill();
-                ctx.strokeStyle = canMinus ? "rgba(255, 255, 255, 0.25)" : "rgba(255, 255, 255, 0.1)";
-                ctx.lineWidth = 1;
-                ctx.stroke();
-                ctx.fillStyle = canMinus ? "#f43f5e" : "#475569";
-                ctx.font = "bold 14px sans-serif";
-                ctx.textAlign = "center";
-                ctx.fillText("-", btnMinusX + btnW / 2, btnY + btnH / 2 + 4);
+                window.PyxisUICanvasKit.drawExpandPair(ctx, {
+                    variant: "slate",
+                    canRemove: canMinus,
+                    font: "bold 14px sans-serif",
+                    textAlign: "center",
+                    plus: { x: btnPlusX, y: btnY, w: btnW, h: btnH },
+                    minus: { x: btnMinusX, y: btnY, w: btnW, h: btnH }
+                });
 
                 const isEs = (window.i18n && window.i18n.currentLang === "es");
                 const listLabel = isEs ? "Lista" : "List";
@@ -828,9 +810,7 @@
                     const swatchY = y + Math.floor((h - swatchH) / 2);
                     
                     ctx.fillStyle = currentHex;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(margin, swatchY, swatchW, swatchH, 3);
-                    else ctx.rect(margin, swatchY, swatchW, swatchH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, margin, swatchY, swatchW, swatchH, 3);
                     ctx.fill();
                     ctx.strokeStyle = "#ffffff";
                     ctx.lineWidth = 1;
@@ -853,9 +833,7 @@
                     const fmtBtnY = y + Math.floor((h - fmtBtnH) / 2);
                     
                     ctx.fillStyle = "#1e293b";
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(fmtBtnX, fmtBtnY, fmtBtnW, fmtBtnH, 3);
-                    else ctx.rect(fmtBtnX, fmtBtnY, fmtBtnW, fmtBtnH);
+                    window.PyxisUICanvasKit.traceRoundedRect(ctx, fmtBtnX, fmtBtnY, fmtBtnW, fmtBtnH, 3);
                     ctx.fill();
                     ctx.strokeStyle = isHtml ? "#f43f5e" : "#38bdf8";
                     ctx.lineWidth = 1;
@@ -1362,15 +1340,8 @@
                 if (node.properties.tag_type !== tagKey) {
                     node.properties.tag_type = tagKey;
                     if (widget) widget.value = tagKey;
-                    if (typeof node.updateTagInputs === "function") {
-                        node.updateTagInputs();
-                    }
-                    if (window.PyxisUndoManager) {
-                        window.PyxisUndoManager.recordState("tag-type-change");
-                    }
-                    if (node.setDirtyCanvas) {
-                        node.setDirtyCanvas(true, true);
-                    }
+                    window.PyxisUINodeLifecycle.reconcileNode(node);
+                    window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, undoTag: "tag-type-change", saveDelay: false });
                 }
             }
 
@@ -1611,16 +1582,8 @@
                     node.properties.var_name = vName;
                     if (node.properties.modo !== undefined) delete node.properties.modo;
                     if (widget) widget.value = vName;
-                    updateNodeModeInputs(node);
-                    if (typeof node.updateSysVarInputs === "function") {
-                        node.updateSysVarInputs();
-                    }
-                    if (window.PyxisUndoManager) {
-                        window.PyxisUndoManager.recordState("sysvar-type-change");
-                    }
-                    if (node.setDirtyCanvas) {
-                        node.setDirtyCanvas(true, true);
-                    }
+                    window.PyxisUINodeLifecycle.reconcileNode(node);
+                    window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, undoTag: "sysvar-type-change", saveDelay: false });
                 }
             }
 
@@ -1676,22 +1639,79 @@
             "pattern": { cat: "Architecture & Walls", name: "pattern (Modular)", desc: "Repeating pattern of composite shapes", svg: `<rect x="8" y="8" width="14" height="14" stroke="#a7f3d0" stroke-width="2" fill="none"/><rect x="26" y="26" width="14" height="14" stroke="#a7f3d0" stroke-width="2" fill="none"/><circle cx="33" cy="15" r="7" stroke="#a7f3d0" stroke-width="2" fill="none"/><circle cx="15" cy="33" r="7" stroke="#a7f3d0" stroke-width="2" fill="none"/>` }
         };
 
-        function openMeshGridPicker(node, widget, event) {
+        const MESH_KEY_TO_CANONICAL_CUT = {
+            "voronoi_seeded": "voronoi_seeded",
+            "path_segments": "path_segments",
+            "Grid 1D/2D": "grid",
+            "hex": "hex",
+            "tri": "tri",
+            "dia": "diamond",
+            "ring": "rings",
+            "voronoi": "voronoi",
+            "delaunay": "delaunay",
+            "brick": "brick",
+            "jigsaw": "jigsaw",
+            "circuit": "circuit",
+            "kagome": "kagome",
+            "rhombille": "cubes",
+            "herringbone": "herringbone",
+            "mondrian": "mondrian",
+            "truchet": "truchet",
+            "scallop": "scallop",
+            "ashlar": "ashlar",
+            "bez": "bezier",
+            "octagon": "octagon",
+            "ray": "rays",
+            "web": "web",
+            "quad": "quad",
+            "pattern": "modular"
+        };
+
+        function openMeshGridPicker(node, widget, event, options) {
             const existing = document.getElementById("pyxis-mesh-picker-overlay");
             if (existing) existing.remove();
+
+            const opts = options || {};
+            const targetProp = opts.propKey || "mode";
+            const includeSeeded = Boolean(opts.includeSeeded);
+            const canonicalCutOutput = (targetProp === "cut_mode");
+
+            const defs = {};
+            if (includeSeeded) {
+                defs["voronoi_seeded"] = {
+                    cat: "Adaptive Partition",
+                    name: window.t ? window.t("nodes.distort3.seeded_name") : "Voronoi (Seeds)",
+                    desc: window.t ? window.t("nodes.distort3.seeded_desc") : "Exact Voronoi cells driven by source island centroids",
+                    svg: `<path d="M 4 20 L 20 14 L 44 18 M 20 14 L 18 44 M 20 14 L 32 32 L 44 42 M 32 32 L 18 44" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="12" cy="10" r="2.5" fill="#38bdf8"/><circle cx="34" cy="10" r="2.5" fill="#38bdf8"/><circle cx="11" cy="30" r="2.5" fill="#38bdf8"/><circle cx="32" cy="24" r="2.5" fill="#38bdf8"/><circle cx="29" cy="40" r="2.5" fill="#38bdf8"/>`
+                };
+                defs["path_segments"] = {
+                    cat: "Adaptive Partition",
+                    name: window.t ? window.t("nodes.distort3.path_seg_name") : "Path Segments",
+                    desc: window.t ? window.t("nodes.distort3.path_seg_desc") : "Cuts perpendicular to strokes following geodesic path length",
+                    svg: `<path d="M 8 36 C 8 14 26 8 40 14" stroke="#a7f3d0" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.35"/><path d="M 8 36 C 8 14 26 8 40 14" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round" fill="none"/><line x1="6" y1="26" x2="18" y2="28" stroke="#38bdf8" stroke-width="2"/><line x1="15" y1="10" x2="23" y2="20" stroke="#38bdf8" stroke-width="2"/><line x1="30" y1="6" x2="29" y2="18" stroke="#38bdf8" stroke-width="2"/>`
+                };
+            }
+            Object.keys(MESH_DEFINITIONS).forEach(k => { defs[k] = MESH_DEFINITIONS[k]; });
 
             const overlay = document.createElement("div");
             overlay.id = "pyxis-mesh-picker-overlay";
             overlay.className = "pyxis-mesh-picker-overlay";
 
-            const currentMesh = String(node.properties.mode || "Grid 1D/2D");
+            const rawCurrent = String((node.properties && node.properties[targetProp]) || (includeSeeded ? "voronoi_seeded" : "Grid 1D/2D"));
+            const currentMesh = canonicalCutOutput
+                ? (Object.keys(MESH_KEY_TO_CANONICAL_CUT).find(k => MESH_KEY_TO_CANONICAL_CUT[k] === rawCurrent.toLowerCase()) || rawCurrent)
+                : rawCurrent;
+
+            const modalTitle = canonicalCutOutput
+                ? (window.t ? window.t("ui.picker.cut_mode_title") : "Partition Cut Engine Gallery (Distort3)")
+                : (window.t ? window.t("ui.picker.mesh_title") : "Mesh & Cut Patterns Gallery (Shape Slicer)");
 
             overlay.innerHTML = `
                 <div class="pyxis-mesh-picker-dialog">
                     <div class="pyxis-tag-picker-header">
                         <div class="pyxis-tag-picker-title">
                             <svg class="svg-icon" viewBox="0 0 24 24" style="stroke: var(--accent-primary, #8b5cf6); width:18px; height:18px;"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                            <span>${window.t ? window.t("ui.picker.mesh_title") : "Mesh & Cut Patterns Gallery (Shape Slicer)"}</span>
+                            <span>${modalTitle}</span>
                         </div>
                         <input type="text" class="pyxis-tag-picker-search" id="pyxis-mesh-picker-search-input" name="pyxis-mesh-picker-search-input" placeholder="${window.t ? window.t("ui.picker.mesh_search") : "Search engine (e.g. voronoi, hex, bez)..."}" autofocus>
                         <button class="pyxis-modal-close" id="btn-close-mesh-picker" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer;">
@@ -1709,7 +1729,7 @@
             const bodyContent = overlay.querySelector("#pyxis-mesh-picker-body-content");
             const btnClose = overlay.querySelector("#btn-close-mesh-picker");
 
-            const categories = Array.from(new Set(Object.values(MESH_DEFINITIONS).map(m => m.cat)));
+            const categories = Array.from(new Set(Object.values(defs).map(m => m.cat)));
 
             function renderMeshes(filterText = "") {
                 const cleanFilter = filterText.toLowerCase().trim();
@@ -1717,11 +1737,12 @@
                 let matchCount = 0;
 
                 categories.forEach(catName => {
-                    const keys = Object.keys(MESH_DEFINITIONS).filter(k => {
-                        const m = MESH_DEFINITIONS[k];
+                    const keys = Object.keys(defs).filter(k => {
+                        const m = defs[k];
                         if (m.cat !== catName) return false;
                         if (!cleanFilter) return true;
-                        return k.toLowerCase().includes(cleanFilter) || m.name.toLowerCase().includes(cleanFilter) || m.desc.toLowerCase().includes(cleanFilter);
+                        const canonicalAlias = MESH_KEY_TO_CANONICAL_CUT[k] || k;
+                        return k.toLowerCase().includes(cleanFilter) || canonicalAlias.toLowerCase().includes(cleanFilter) || m.name.toLowerCase().includes(cleanFilter) || m.desc.toLowerCase().includes(cleanFilter);
                     });
 
                     if (keys.length > 0) {
@@ -1738,10 +1759,10 @@
                         grid.className = "pyxis-mesh-grid";
 
                         keys.forEach(k => {
-                            const def = MESH_DEFINITIONS[k];
+                            const def = defs[k];
                             const card = document.createElement("div");
                             card.className = "pyxis-mesh-card" + (k === currentMesh ? " active" : "");
-                            
+
                             card.innerHTML = `
                                 <div class="pyxis-mesh-svg-box">
                                     <svg viewBox="0 0 48 48" style="width:40px; height:40px;">
@@ -1771,17 +1792,18 @@
 
             function selectMesh(meshKey) {
                 overlay.remove();
-                if (node.properties.mode !== meshKey) {
-                    node.properties.mode = meshKey;
-                    if (node.properties.modo !== undefined) delete node.properties.modo;
-                    if (widget) widget.value = meshKey;
-                    if (node.updateTagInputs) node.updateTagInputs();
-                    else if (typeof updateNodeModeInputs === "function") updateNodeModeInputs(node);
-                    if (window.PyxisUndoManager) {
-                        window.PyxisUndoManager.recordState("mesh-mode-change");
-                    }
-                    if (node.setDirtyCanvas) {
-                        node.setDirtyCanvas(true, true);
+                const valueToStore = canonicalCutOutput ? (MESH_KEY_TO_CANONICAL_CUT[meshKey] || meshKey) : meshKey;
+                if (!node.properties) node.properties = {};
+                if (node.properties[targetProp] !== valueToStore) {
+                    node.properties[targetProp] = valueToStore;
+                    if (targetProp === "mode" && node.properties.modo !== undefined) delete node.properties.modo;
+                    if (widget) widget.value = valueToStore;
+                    if (targetProp === "mode") {
+                        window.PyxisUINodeLifecycle.reconcileNode(node);
+                        window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, undoTag: "mesh-mode-change", saveDelay: false });
+                    } else {
+                        window.PyxisUINodeLifecycle.reconcileNode(node);
+                        window.PyxisUINodeLifecycle.commitNodeState(node, { resize: true, undoTag: "cut-mode-change", saveDelay: 50 });
                     }
                 }
             }
@@ -2306,10 +2328,668 @@
             }
         }
 
+        // =========================================================================
+        // Animated Reveal Mode Picker Gallery (Shape/Reveal)
+        // =========================================================================
+
+        const REVEAL_MODE_DEFINITIONS = [
+            { id: "wipe", catKey: "ui.picker.reveal_cat_linear", catFallback: "Linear & Directional", descKey: "nodes.reveal.desc.wipe", descFallback: "Directional sweep across an angle with custom edge profile" },
+            { id: "split_center", catKey: "ui.picker.reveal_cat_linear", catFallback: "Linear & Directional", descKey: "nodes.reveal.desc.split_center", descFallback: "Symmetric curtains opening from the centre axis" },
+            { id: "blinds", catKey: "ui.picker.reveal_cat_linear", catFallback: "Linear & Directional", descKey: "nodes.reveal.desc.blinds", descFallback: "Parallel slats revealing with staggered delay" },
+            { id: "radial", catKey: "ui.picker.reveal_cat_radial", catFallback: "Radial & Angular", descKey: "nodes.reveal.desc.radial", descFallback: "Circular expansion from centre or outer rim" },
+            { id: "clock", catKey: "ui.picker.reveal_cat_radial", catFallback: "Radial & Angular", descKey: "nodes.reveal.desc.clock", descFallback: "Sonar-style angular sweep around the pivot" },
+            { id: "shaped_iris", catKey: "ui.picker.reveal_cat_radial", catFallback: "Radial & Angular", descKey: "nodes.reveal.desc.shaped_iris", descFallback: "Custom star or vector shape iris expanding cleanly" },
+            { id: "ink_drops", catKey: "ui.picker.reveal_cat_organic", catFallback: "Organic & Pattern", descKey: "nodes.reveal.desc.ink_drops", descFallback: "Organic ink blots blooming and merging smoothly" },
+            { id: "noise_dissolve", catKey: "ui.picker.reveal_cat_organic", catFallback: "Organic & Pattern", descKey: "nodes.reveal.desc.noise_dissolve", descFallback: "FBM noise threshold dissolve with directional bias" },
+            { id: "halftone", catKey: "ui.picker.reveal_cat_organic", catFallback: "Organic & Pattern", descKey: "nodes.reveal.desc.halftone", descFallback: "Growing halftone dot matrix across a directional wave" },
+            { id: "blocks", catKey: "ui.picker.reveal_cat_cellular", catFallback: "Cellular & Structural", descKey: "nodes.reveal.desc.blocks", descFallback: "Grid cells appearing in canonical 2D spatial order" },
+            { id: "voronoi", catKey: "ui.picker.reveal_cat_cellular", catFallback: "Cellular & Structural", descKey: "nodes.reveal.desc.voronoi", descFallback: "Organic Voronoi cells activating across the glyph" },
+            { id: "brush_path", catKey: "ui.picker.reveal_cat_cellular", catFallback: "Cellular & Structural", descKey: "nodes.reveal.desc.brush_path", descFallback: "Write-on brush stroke tracing the guide or contour" },
+            { id: "islands", catKey: "ui.picker.reveal_cat_cellular", catFallback: "Cellular & Structural", descKey: "nodes.reveal.desc.islands", descFallback: "Topological islands revealed sequentially preserving holes" }
+        ];
+
+        // Precompute clipped Voronoi cells once inside 52x52 preview space
+        const _REVEAL_PREVIEW_VORONOI = (function() {
+            const seeds = [
+                [12, 12], [30, 10], [42, 18], [16, 26],
+                [28, 25], [40, 34], [14, 41], [32, 42]
+            ];
+            function clipPolyHalfPlane(poly, ax, ay, bx, by) {
+                if (!poly.length) return [];
+                const mx = 0.5 * (ax + bx), my = 0.5 * (ay + by);
+                const nx = bx - ax, ny = by - ay;
+                const out = [];
+                for (let i = 0; i < poly.length; i++) {
+                    const p1 = poly[i];
+                    const p2 = poly[(i + 1) % poly.length];
+                    const d1 = (p1[0] - mx) * nx + (p1[1] - my) * ny;
+                    const d2 = (p2[0] - mx) * nx + (p2[1] - my) * ny;
+                    if (d1 <= 0) {
+                        out.push(p1);
+                        if (d2 > 0) {
+                            const f = d1 / (d1 - d2);
+                            out.push([p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])]);
+                        }
+                    } else if (d2 <= 0) {
+                        const f = d1 / (d1 - d2);
+                        out.push([p1[0] + f * (p2[0] - p1[0]), p1[1] + f * (p2[1] - p1[1])]);
+                    }
+                }
+                return out;
+            }
+            return seeds.map((s, idx) => {
+                let poly = [[2, 2], [50, 2], [50, 50], [2, 50]];
+                for (let j = 0; j < seeds.length; j++) {
+                    if (j === idx) continue;
+                    poly = clipPolyHalfPlane(poly, s[0], s[1], seeds[j][0], seeds[j][1]);
+                }
+                return poly;
+            });
+        })();
+
+        function _tracePreviewLetterA(ctx, includeDotIsland) {
+            // Crisp geometric uppercase "A" with triangular inner hole inside 52x52 box
+            ctx.beginPath();
+            ctx.moveTo(26, 7);
+            ctx.lineTo(42, 44);
+            ctx.lineTo(35.5, 44);
+            ctx.lineTo(32.2, 35.5);
+            ctx.lineTo(19.8, 35.5);
+            ctx.lineTo(16.5, 44);
+            ctx.lineTo(10, 44);
+            ctx.closePath();
+            // Inner triangular counter (hole via evenodd fill rule)
+            ctx.moveTo(26, 17);
+            ctx.lineTo(21.6, 29.8);
+            ctx.lineTo(30.4, 29.8);
+            ctx.closePath();
+            if (includeDotIsland) {
+                // Secondary topological island (accent dot) for islands preview
+                ctx.moveTo(44.5, 11);
+                ctx.arc(41.5, 11, 3.0, 0, Math.PI * 2);
+                ctx.moveTo(13.5, 11);
+                ctx.arc(10.5, 11, 3.0, 0, Math.PI * 2);
+            }
+        }
+
+        function _drawRevealModePreviewFrame(ctx, modeId, t) {
+            const W = 52;
+            const H = 52;
+            const cx = 26;
+            const cy = 26;
+            ctx.clearRect(0, 0, W, H);
+
+            const isIslands = (modeId === "islands");
+
+            // 1. Ghost silhouette of letter A (with inner hole)
+            ctx.save();
+            _tracePreviewLetterA(ctx, isIslands);
+            ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
+            ctx.fill("evenodd");
+            ctx.restore();
+
+            if (t <= 0.001) return;
+
+            // Helper to draw filled mint A inside active clip mask
+            function fillMintA() {
+                _tracePreviewLetterA(ctx, isIslands);
+                ctx.fillStyle = "#a7f3d0";
+                ctx.fill("evenodd");
+            }
+
+            ctx.save();
+            if (modeId === "wipe") {
+                const frontX = 8 + t * 36;
+                const amp = Math.sin(t * Math.PI) * 3.0;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (let y = 0; y <= H; y += 4) {
+                    const wx = frontX + Math.sin(y * 0.28) * amp;
+                    ctx.lineTo(wx, y);
+                }
+                ctx.lineTo(0, H);
+                ctx.closePath();
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+
+                if (t < 0.99) {
+                    ctx.save();
+                    ctx.beginPath();
+                    for (let y = 6; y <= H - 6; y += 3) {
+                        const wx = frontX + Math.sin(y * 0.28) * amp;
+                        if (y === 6) ctx.moveTo(wx, y);
+                        else ctx.lineTo(wx, y);
+                    }
+                    ctx.strokeStyle = "rgba(139, 92, 246, 0.9)";
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                return;
+            }
+
+            if (modeId === "split_center") {
+                const half = t * 20;
+                ctx.beginPath();
+                ctx.rect(cx - half, 0, half * 2, H);
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+
+                if (t < 0.99) {
+                    ctx.save();
+                    ctx.strokeStyle = "rgba(139, 92, 246, 0.85)";
+                    ctx.lineWidth = 1.25;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - half, 6);
+                    ctx.lineTo(cx - half, H - 6);
+                    ctx.moveTo(cx + half, 6);
+                    ctx.lineTo(cx + half, H - 6);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                return;
+            }
+
+            if (modeId === "blinds") {
+                const slats = 5;
+                const slatH = 40 / slats;
+                const stagger = 0.42;
+                ctx.beginPath();
+                for (let i = 0; i < slats; i++) {
+                    const delay = (i / (slats - 1)) * stagger;
+                    const ti = Math.max(0, Math.min(1, (t - delay) / (1 - stagger)));
+                    if (ti > 0) {
+                        ctx.rect(6, 6 + i * slatH, 40, slatH * ti + 0.4);
+                    }
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "radial") {
+                const r = t * 26;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+
+                if (t < 0.99) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.strokeStyle = "rgba(139, 92, 246, 0.8)";
+                    ctx.lineWidth = 1.25;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                return;
+            }
+
+            if (modeId === "clock") {
+                const startA = -Math.PI / 2;
+                const endA = startA + t * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, 30, startA, endA);
+                ctx.closePath();
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+
+                if (t < 0.99) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy);
+                    ctx.lineTo(cx + Math.cos(endA) * 22, cy + Math.sin(endA) * 22);
+                    ctx.strokeStyle = "rgba(139, 92, 246, 0.9)";
+                    ctx.lineWidth = 1.4;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                return;
+            }
+
+            if (modeId === "shaped_iris") {
+                const rOut = t * 34;
+                const rIn = rOut * 0.44;
+                ctx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+                    const rr = (i % 2 === 0) ? rOut : rIn;
+                    const px = cx + Math.cos(ang) * rr;
+                    const py = cy + Math.sin(ang) * rr;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "ink_drops") {
+                const drops = [
+                    [26, 15, 0.0],
+                    [17, 36, 0.14],
+                    [35, 36, 0.24],
+                    [26, 32, 0.34],
+                    [21, 22, 0.44]
+                ];
+                ctx.beginPath();
+                for (let i = 0; i < drops.length; i++) {
+                    const d = drops[i];
+                    const ti = Math.max(0, Math.min(1, (t - d[2]) / 0.56));
+                    if (ti > 0) {
+                        const r = ti * 16;
+                        ctx.moveTo(d[0] + r, d[1]);
+                        ctx.arc(d[0], d[1], r, 0, Math.PI * 2);
+                    }
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "noise_dissolve") {
+                const cols = 6, rows = 6;
+                const cw = 36 / cols, ch = 40 / rows;
+                ctx.beginPath();
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const h = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+                        const noise = h - Math.floor(h);
+                        const score = 0.55 * noise + 0.45 * (c / (cols - 1));
+                        if (score < t * 1.02) {
+                            ctx.rect(8 + c * cw - 0.3, 6 + r * ch - 0.3, cw + 0.6, ch + 0.6);
+                        }
+                    }
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "halftone") {
+                const cols = 5, rows = 5;
+                const cw = 36 / cols, ch = 40 / rows;
+                const rMax = Math.hypot(cw, ch) * 0.56;
+                ctx.beginPath();
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const delay = ((c + r) / (cols + rows - 2)) * 0.42;
+                        const ti = Math.max(0, Math.min(1, (t - delay) / 0.58));
+                        if (ti > 0) {
+                            const rr = rMax * ti;
+                            const px = 8 + (c + 0.5) * cw;
+                            const py = 6 + (r + 0.5) * ch;
+                            ctx.moveTo(px + rr, py);
+                            ctx.arc(px, py, rr, 0, Math.PI * 2);
+                        }
+                    }
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "blocks") {
+                const cols = 4, rows = 4;
+                const total = cols * rows;
+                const activeCount = Math.round(t * total);
+                const cw = 36 / cols, ch = 40 / rows;
+                ctx.beginPath();
+                for (let idx = 0; idx < activeCount; idx++) {
+                    const r = Math.floor(idx / cols);
+                    const c = idx % cols;
+                    ctx.rect(8 + c * cw - 0.3, 6 + r * ch - 0.3, cw + 0.6, ch + 0.6);
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "voronoi") {
+                const activeCount = Math.round(t * _REVEAL_PREVIEW_VORONOI.length);
+                ctx.beginPath();
+                for (let i = 0; i < activeCount; i++) {
+                    const poly = _REVEAL_PREVIEW_VORONOI[i];
+                    if (poly.length < 3) continue;
+                    ctx.moveTo(poly[0][0], poly[0][1]);
+                    for (let k = 1; k < poly.length; k++) {
+                        ctx.lineTo(poly[k][0], poly[k][1]);
+                    }
+                    ctx.closePath();
+                }
+                ctx.clip();
+                fillMintA();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "brush_path") {
+                // Clip to letter A first, then stroke progressively along A's skeleton
+                _tracePreviewLetterA(ctx, false);
+                ctx.clip("evenodd");
+                const segs = [
+                    [13, 44, 26, 9],
+                    [26, 9, 39, 44],
+                    [17, 33, 35, 33]
+                ];
+                const lens = segs.map(s => Math.hypot(s[2] - s[0], s[3] - s[1]));
+                const totalLen = lens[0] + lens[1] + lens[2];
+                let rem = t * totalLen;
+                ctx.strokeStyle = "#a7f3d0";
+                ctx.lineWidth = 10;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                for (let i = 0; i < segs.length && rem > 0; i++) {
+                    const s = segs[i];
+                    const L = lens[i];
+                    const f = Math.min(1, rem / L);
+                    ctx.moveTo(s[0], s[1]);
+                    ctx.lineTo(s[0] + (s[2] - s[0]) * f, s[1] + (s[3] - s[1]) * f);
+                    rem -= L;
+                }
+                ctx.stroke();
+                ctx.restore();
+                return;
+            }
+
+            if (modeId === "islands") {
+                // Sequential reveal of 3 topological islands: left dot, A (with hole), right dot
+                const stage = Math.min(3, Math.floor(t * 3 + 0.5));
+                ctx.fillStyle = "#a7f3d0";
+                if (stage >= 1) {
+                    ctx.beginPath();
+                    ctx.arc(10.5, 11, 3.0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                if (stage >= 2) {
+                    _tracePreviewLetterA(ctx, false);
+                    ctx.fill("evenodd");
+                }
+                if (stage >= 3) {
+                    ctx.beginPath();
+                    ctx.arc(41.5, 11, 3.0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+                return;
+            }
+
+            fillMintA();
+            ctx.restore();
+        }
+
+        function openRevealModePicker(node) {
+            const existing = document.getElementById("pyxis-reveal-picker-overlay");
+            if (existing) {
+                if (typeof existing._pyxisStopAnim === "function") existing._pyxisStopAnim();
+                existing.remove();
+            }
+
+            const tr = (key, fallback, params) => {
+                if (window.PyxisI18n && typeof window.PyxisI18n.t === "function") {
+                    const res = window.PyxisI18n.t(key, params);
+                    if (res && res !== key) return res;
+                }
+                return fallback;
+            };
+
+            const overlay = document.createElement("div");
+            overlay.id = "pyxis-reveal-picker-overlay";
+            overlay.className = "pyxis-mesh-picker-overlay";
+
+            const currentMode = String((node && node.properties && node.properties.mode) || "wipe").trim().toLowerCase();
+            const modalTitle = tr("ui.picker.reveal_title", "Reveal Engines Gallery (Shape/Reveal)");
+            const searchPlaceholder = tr("ui.picker.reveal_search", "Search reveal engine (e.g. wipe, clock, voronoi)...");
+
+            overlay.innerHTML = `
+                <div class="pyxis-mesh-picker-dialog">
+                    <div class="pyxis-tag-picker-header">
+                        <div class="pyxis-tag-picker-title">
+                            <svg class="svg-icon" viewBox="0 0 24 24" style="stroke: var(--accent-primary, #8b5cf6); width:18px; height:18px; fill:none; stroke-width:2;"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/><path d="M16 9l3 3-3 3"/></svg>
+                            <span>${modalTitle}</span>
+                        </div>
+                        <input type="text" class="pyxis-tag-picker-search" id="pyxis-reveal-picker-search-input" name="pyxis-reveal-picker-search-input" placeholder="${searchPlaceholder}" autofocus>
+                        <button class="pyxis-modal-close" id="btn-close-reveal-picker" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer;">
+                            <svg class="svg-icon" viewBox="0 0 24 24" style="width:18px; height:18px;"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                    <div class="pyxis-tag-picker-body" id="pyxis-reveal-picker-body-content"></div>
+                </div>
+            `;
+
+            document.body.appendChild(overlay);
+
+            const searchInput = overlay.querySelector("#pyxis-reveal-picker-search-input");
+            const bodyContent = overlay.querySelector("#pyxis-reveal-picker-body-content");
+            const btnClose = overlay.querySelector("#btn-close-reveal-picker");
+
+            let rafId = null;
+            let activeCanvases = [];
+
+            const reducedMotion = Boolean(
+                window.pyxisReducedAnimations ||
+                (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+            );
+
+            function stopAnimation() {
+                if (rafId !== null) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            }
+
+            function closeModal() {
+                stopAnimation();
+                window.removeEventListener("keydown", escKeyHandler);
+                overlay.remove();
+            }
+            overlay._pyxisStopAnim = stopAnimation;
+
+            function easeInOutCubic(x) {
+                return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+            }
+
+            function renderAllCanvasesAt(t) {
+                for (let i = 0; i < activeCanvases.length; i++) {
+                    const item = activeCanvases[i];
+                    _drawRevealModePreviewFrame(item.ctx, item.modeId, t);
+                }
+            }
+
+            function startAnimationLoop() {
+                stopAnimation();
+                if (!activeCanvases.length) return;
+                if (reducedMotion) {
+                    renderAllCanvasesAt(0.58);
+                    return;
+                }
+                const startTs = performance.now();
+                const cycleMs = 2400;
+                const activeMs = 1500;
+                const holdMs = 2150;
+
+                function tick(now) {
+                    if (!overlay.isConnected) {
+                        rafId = null;
+                        return;
+                    }
+                    const elapsed = (now - startTs) % cycleMs;
+                    let t = 0.0;
+                    if (elapsed < activeMs) {
+                        t = easeInOutCubic(elapsed / activeMs);
+                    } else if (elapsed < holdMs) {
+                        t = 1.0;
+                    } else {
+                        t = 0.0;
+                    }
+                    renderAllCanvasesAt(t);
+                    rafId = requestAnimationFrame(tick);
+                }
+                rafId = requestAnimationFrame(tick);
+            }
+
+            const categoryOrder = [];
+            REVEAL_MODE_DEFINITIONS.forEach(def => {
+                if (categoryOrder.indexOf(def.catKey) === -1) categoryOrder.push(def.catKey);
+            });
+
+            function renderModes(filterText = "") {
+                const cleanFilter = filterText.toLowerCase().trim();
+                bodyContent.innerHTML = "";
+                activeCanvases = [];
+                let matchCount = 0;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                categoryOrder.forEach(catKey => {
+                    const catItems = REVEAL_MODE_DEFINITIONS.filter(def => {
+                        if (def.catKey !== catKey) return false;
+                        if (!cleanFilter) return true;
+                        const label = tr("nodes.reveal.mode." + def.id, def.id).toLowerCase();
+                        const desc = tr(def.descKey, def.descFallback).toLowerCase();
+                        const catName = tr(def.catKey, def.catFallback).toLowerCase();
+                        return def.id.includes(cleanFilter) || label.includes(cleanFilter) || desc.includes(cleanFilter) || catName.includes(cleanFilter);
+                    });
+
+                    if (catItems.length > 0) {
+                        matchCount += catItems.length;
+                        const catDiv = document.createElement("div");
+                        catDiv.className = "pyxis-tag-category";
+
+                        const catTitle = document.createElement("div");
+                        catTitle.className = "pyxis-tag-cat-title";
+                        catTitle.innerHTML = `<span>${tr(catKey, catItems[0].catFallback)}</span>`;
+                        catDiv.appendChild(catTitle);
+
+                        const grid = document.createElement("div");
+                        grid.className = "pyxis-mesh-grid";
+
+                        catItems.forEach(def => {
+                            const card = document.createElement("div");
+                            card.className = "pyxis-mesh-card" + (def.id === currentMode ? " active" : "");
+
+                            const box = document.createElement("div");
+                            box.className = "pyxis-mesh-svg-box";
+
+                            const canvas = document.createElement("canvas");
+                            canvas.width = Math.round(52 * dpr);
+                            canvas.height = Math.round(52 * dpr);
+                            canvas.style.width = "52px";
+                            canvas.style.height = "52px";
+                            canvas.style.display = "block";
+                            const cctx = canvas.getContext("2d");
+                            if (cctx) {
+                                cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                                activeCanvases.push({ ctx: cctx, modeId: def.id });
+                            }
+                            box.appendChild(canvas);
+
+                            const titleEl = document.createElement("div");
+                            titleEl.className = "pyxis-mesh-title";
+                            titleEl.textContent = tr("nodes.reveal.mode." + def.id, def.id);
+
+                            const descEl = document.createElement("div");
+                            descEl.className = "pyxis-mesh-desc";
+                            descEl.textContent = tr(def.descKey, def.descFallback);
+
+                            card.appendChild(box);
+                            card.appendChild(titleEl);
+                            card.appendChild(descEl);
+
+                            card.onclick = () => selectMode(def.id);
+                            grid.appendChild(card);
+                        });
+
+                        catDiv.appendChild(grid);
+                        bodyContent.appendChild(catDiv);
+                    }
+                });
+
+                if (matchCount === 0) {
+                    const emptyMsg = tr("ui.picker.reveal_not_found", `No reveal engines found matching "${filterText}"`, { query: filterText });
+                    bodyContent.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 13px;">${emptyMsg}</div>`;
+                }
+
+                startAnimationLoop();
+            }
+
+            function selectMode(modeKey) {
+                closeModal();
+                if (!node) return;
+                if (!node.properties) node.properties = {};
+                if (node.properties.mode !== modeKey) {
+                    node.properties.mode = modeKey;
+                    if (typeof node.reconcileRevealInputs === "function") {
+                        node.reconcileRevealInputs();
+                    } else if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.reconcileNode === "function") {
+                        window.PyxisUINodeLifecycle.reconcileNode(node);
+                    }
+                    if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.commitNodeState === "function") {
+                        window.PyxisUINodeLifecycle.commitNodeState(node, { resize: true, undoTag: "reveal-mode-change", saveDelay: 50 });
+                    } else {
+                        if (typeof node.computeSize === "function") {
+                            const sz = node.computeSize();
+                            if (sz && sz.length >= 2) {
+                                node.size[0] = sz[0];
+                                node.size[1] = sz[1];
+                            }
+                        }
+                        if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("reveal-mode-change");
+                        if (typeof window.__pyxis_schedule_save === "function") window.__pyxis_schedule_save(50);
+                    }
+                }
+            }
+
+            renderModes();
+            setTimeout(() => {
+                const activeCard = bodyContent.querySelector(".pyxis-mesh-card.active");
+                if (activeCard) {
+                    activeCard.scrollIntoView({ block: "center", behavior: "instant" });
+                }
+            }, 30);
+
+            if (searchInput) {
+                searchInput.oninput = function() {
+                    renderModes(this.value);
+                };
+                setTimeout(() => searchInput.focus(), 20);
+            }
+
+            if (btnClose) {
+                btnClose.onclick = () => closeModal();
+            }
+
+            overlay.onclick = (e) => {
+                if (e.target === overlay) closeModal();
+            };
+
+            const escKeyHandler = (e) => {
+                if (e.key === "Escape") {
+                    closeModal();
+                }
+            };
+            window.addEventListener("keydown", escKeyHandler);
+        }
+
         window.getAssPathBBox = getAssPathBBox;
         window.getOrCreateAssPath2D = getOrCreateAssPath2D;
         window.assPathToSvg = assPathToSvg;
         window.openShapesLibGridPicker = openShapesLibGridPicker;
+        window.openRevealModePicker = openRevealModePicker;
         window.showFFmpegDownloadModal = showFFmpegDownloadModal;
 
 

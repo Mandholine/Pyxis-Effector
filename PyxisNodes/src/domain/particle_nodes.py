@@ -319,14 +319,86 @@ def redraw_and_close_assdraw(shape_str, redraw_dist=0.0, close_path=False):
     return " ".join(out_tokens) + " "
 
 
-def particle_text_node(context, shape="", particle_shape="", density=10.0, redraw_dist=0.0, seed=0, scale=1.0, mode="outline_v2", order="79", anchor="pieces", close_path=False):
+def _polygon_area_abs(poly):
+    """
+    Computes the unsigned planar area of a polygon contour using the shoelace formula.
+
+    Args:
+        poly (np.ndarray or list): Sequence of (x, y) contour vertices.
+
+    Returns:
+        float: Absolute enclosed area in squared pixels (0.0 for degenerate contours).
+    """
+    if poly is None or len(poly) < 3:
+        return 0.0
+    arr = np.asarray(poly, dtype=np.float64)
+    xs = arr[:, 0]
+    ys = arr[:, 1]
+    return float(0.5 * abs(np.dot(xs, np.roll(ys, -1)) - np.dot(ys, np.roll(xs, -1))))
+
+
+def _filter_outer_contours(contours):
+    """
+    Filters out internal hole contours using exact point-in-contour containment
+    with odd-even nesting parity.
+
+    A contour enclosed inside an odd number of strictly larger contours is classified
+    as a hole and removed, while islands nested inside holes (even nesting depth, such
+    as a letter inside a frame) are preserved.
+
+    Args:
+        contours (list[np.ndarray]): List of polygon contours.
+
+    Returns:
+        list[np.ndarray]: Contours representing outer boundaries only.
+    """
+    if not contours or len(contours) <= 1:
+        return list(contours) if contours else []
+
+    meta = []
+    for cnt in contours:
+        arr = np.asarray(cnt, dtype=np.float64)
+        c_min = np.min(arr, axis=0)
+        c_max = np.max(arr, axis=0)
+        area = _polygon_area_abs(arr)
+        meta.append((cnt, arr, c_min, c_max, area))
+
+    outer_contours = []
+    for i, (cnt_i, arr_i, min_i, max_i, area_i) in enumerate(meta):
+        if len(arr_i) == 0:
+            continue
+        # Sample up to 3 distributed vertices to avoid single-point boundary tangency
+        n_i = len(arr_i)
+        sample_indices = sorted(set((0, n_i // 3, (2 * n_i) // 3)))
+        sample_pts = [arr_i[k] for k in sample_indices]
+
+        containment_depth = 0
+        for j, (_, arr_j, min_j, max_j, area_j) in enumerate(meta):
+            if i == j or len(arr_j) < 3 or area_j <= area_i + 1e-6:
+                continue
+            # Fast bounding-box rejection before ray-casting test
+            if min_i[0] < min_j[0] - 1e-6 or max_i[0] > max_j[0] + 1e-6:
+                continue
+            if min_i[1] < min_j[1] - 1e-6 or max_i[1] > max_j[1] + 1e-6:
+                continue
+            if any(_point_in_contour(pt[0], pt[1], arr_j) for pt in sample_pts):
+                containment_depth += 1
+
+        if containment_depth % 2 == 0:
+            outer_contours.append(cnt_i)
+
+    return outer_contours if outer_contours else list(contours)
+
+
+def particle_text_node(context, shape="", particle_shape="", density=10.0, redraw_dist=0.0, seed=0, scale=1.0, mode="outline", order="79", anchor="pieces", close_path=False, outer_only=False):
     """
     Generates discrete particle coordinates from an ASSdraw vector shape or text outline.
 
     Samples points along continuous perimeter segments or inside polygon bounds,
-    applying optional arc-length redraw subdivision (`redraw_dist`), optional position
-    randomisation when `seed > 0`, spatial ordering, canonical piece/particle anchor projection,
-    and injecting loop counters (`p_i`, `p_n`, `p_max`) into the execution context.
+    applying optional arc-length redraw subdivision (`redraw_dist`), optional hole
+    filtering (`outer_only`) in outline mode, optional position randomisation when
+    `seed > 0`, spatial ordering, canonical piece/particle anchor projection, and
+    injecting loop counters (`p_i`, `p_n`, `p_max`) into the execution context.
 
     Args:
         context (dict or FxContext): Active iteration context containing line/unit metrics.
@@ -336,10 +408,11 @@ def particle_text_node(context, shape="", particle_shape="", density=10.0, redra
         redraw_dist (float or str): Maximum segment length to subdivide curves into linear mini-segments (0 = original shape).
         seed (int or str): Deterministic RNG seed. When > 0, activates position randomisation (±0.5*density px); when <= 0, no randomisation.
         scale (float or str): Uniform scaling factor applied to coordinates.
-        mode (str): Generation mode: 'outline_v2'/'border' (perimeter) or 'inner_fill' (grid test).
+        mode (str): Generation mode: 'outline' (perimeter) or 'inner_fill' (grid test).
         order (str): 2D spatial ordering or contour trajectory code (e.g. 'path', 'path_inv', '79', '5', 'cw', 'rand').
         anchor (str): Canonical anchor mode ('pieces', 'relative', 'parent_org', 'pos', 'absolute').
         close_path (bool or str): Whether unclosed vector contours should be pre-closed.
+        outer_only (bool or str): When True in outline mode, excludes internal hole contours via odd-even containment parity.
 
     Returns:
         tuple[float, float, str, int]:
@@ -384,7 +457,7 @@ def particle_text_node(context, shape="", particle_shape="", density=10.0, redra
     r_val = max(0.0, float(_eval_num_expr(redraw_dist, context, 0.0)))
     s_val = int(_eval_num_expr(seed, context, 0.0))
     sc_val = float(_eval_num_expr(scale, context, 1.0))
-    mode_clean = str(mode or "Contorno v2").strip().lower()
+    mode_clean = str(mode or "outline").strip().lower()
 
     if isinstance(close_path, (int, float, bool)):
         is_close = bool(close_path)
@@ -394,13 +467,21 @@ def particle_text_node(context, shape="", particle_shape="", density=10.0, redra
         except Exception:
             is_close = False
 
+    if isinstance(outer_only, (int, float, bool)):
+        is_outer_only = bool(outer_only)
+    else:
+        try:
+            is_outer_only = str(outer_only).strip().lower() in ("true", "1", "yes")
+        except Exception:
+            is_outer_only = False
+
     # Discard unit/line ID if the input shape is explicit ASSDraw or a static preset/text
     # to allow high-performance particle cache sharing across syllables and lines.
     ctx_id = 0
     if not is_assdraw and not (shp_input and str(shp_input).strip()):
         ctx_id = id(unit) if unit else (id(line) if line else 0)
 
-    cache_key = (ctx_id, shp_val, str(particle_shape or ""), d_val, r_val, s_val, sc_val, mode_clean, str(order), is_close)
+    cache_key = (ctx_id, shp_val, str(particle_shape or ""), d_val, r_val, s_val, sc_val, mode_clean, str(order), is_close, is_outer_only)
     if cache_key in _GLOBAL_PARTICLE_PTS_CACHE:
         sampled_pts = _GLOBAL_PARTICLE_PTS_CACHE[cache_key]
         _GLOBAL_PARTICLE_PTS_CACHE.move_to_end(cache_key)
@@ -442,7 +523,8 @@ def particle_text_node(context, shape="", particle_shape="", density=10.0, redra
                             pt = pt + np.random.uniform(-jitter_mag, jitter_mag, size=2)
                         sampled_pts.append(pt * sc_val)
         else:
-            for cnt in contours:
+            outline_contours = _filter_outer_contours(contours) if is_outer_only else contours
+            for cnt in outline_contours:
                 if len(cnt) < 2:
                     continue
                 

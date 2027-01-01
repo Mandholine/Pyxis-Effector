@@ -799,97 +799,85 @@ def eval_transform(self, node_id, node, props, context, output_slot_index=0):
                 axis=axis_val,
                 anchor=anchor_val,
             )
-        if "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean:
-            mid_val = self.get_input_value(node, 1, context)
-            if mid_val is None or mid_val == "":
-                mid_val = str(_get_prop_value(props, "mid_shape", _get_prop_value(props, "shape_mid", ""))).strip()
-            mid_val = resolve_shape_value(mid_val, context)
+        if modo_clean in ("distort3",) or "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean or "distort" in modo_clean or "morph" in modo_clean:
+            # Map wired inputs by canonical property name so dynamic rows never shift slots.
+            prop_slot_map = {}
+            for s_idx, inp_def in enumerate(node.get("inputs", []) or []):
+                if isinstance(inp_def, dict):
+                    p_key = inp_def.get("property")
+                    if p_key:
+                        prop_slot_map[str(p_key)] = s_idx
 
-            tgt_val = self.get_input_value(node, 2, context)
-            if tgt_val is None or tgt_val == "":
-                tgt_val = str(_get_prop_value(props, "target_shape", "")).strip()
-            tgt_val = resolve_shape_value(tgt_val, context)
+            def _read_distort_input(prop_name, fallback_slot, default_val):
+                slot_idx = prop_slot_map.get(prop_name, fallback_slot if not prop_slot_map else None)
+                val = self.get_input_value(node, slot_idx, context) if slot_idx is not None else None
+                if val is None or str(val).strip() == "":
+                    val = _get_prop_value(props, prop_name, default_val)
+                return val
 
-            in_t = self.get_input_value(node, 3, context)
-            if in_t is None or in_t == "":
-                in_t = _get_prop_value(props, "t", "1.0")
-            t_val = _eval_num_expr(in_t, context, 1.0)
+            if modo_clean == "distort3":
+                tgt_val = resolve_shape_value(_read_distort_input("target_shape", 1, ""), context)
+                t_val = _eval_num_expr(_read_distort_input("t", 2, "1.0"), context, 1.0)
+                cut_mode_val = str(_read_distort_input("cut_mode", 3, "voronoi_seeded")).strip() or "voronoi_seeded"
+                split_side_val = str(_read_distort_input("split_side", 4, "auto")).strip() or "auto"
+                interp_mode_val = str(_read_distort_input("interp_mode", 5, "linear")).strip() or "linear"
+                energy_val = _eval_num_expr(_read_distort_input("energy", 6, "0.35"), context, 0.35)
+                step_val = _eval_num_expr(_read_distort_input("step_px", 7, "0"), context, 0.0)
+                anchor_val = str(_read_distort_input("anchor", 8, "center")).strip() or "center"
 
-            in_slot_4 = self.get_input_value(node, 4, context)
-            in_slot_5 = self.get_input_value(node, 5, context)
-            in_slot_6 = self.get_input_value(node, 6, context)
+                raw_csx = _read_distort_input("cut_size_x", None, "")
+                raw_csy = _read_distort_input("cut_size_y", None, "")
+                csx_val = _eval_num_expr(raw_csx, context, 0.0) if str(raw_csx).strip() != "" else 0.0
+                csy_val = _eval_num_expr(raw_csy, context, 0.0) if str(raw_csy).strip() != "" else 0.0
 
-            prop_energy = _get_prop_value(props, "energy", _get_prop_value(props, "fluidity", "0.35"))
-            prop_step = _get_prop_value(props, "step_px", _get_prop_value(props, "step", "0"))
-            prop_anchor = _get_prop_value(props, "anchor", "center")
+                raw_pat = _read_distort_input("cut_pattern_shape", 9, "")
+                pat_val = resolve_shape_value(raw_pat, context) if str(raw_pat or "").strip() else ""
 
-            energy_val = _eval_num_expr(prop_energy, context, 0.35)
-            step_val = _eval_num_expr(prop_step, context, 0.0)
-            anchor_val = str(prop_anchor).strip()
+                return shape_transform(
+                    context,
+                    drawing=shp_val,
+                    mode="distort3",
+                    target_shape=tgt_val,
+                    t=t_val,
+                    cut_mode=cut_mode_val,
+                    split_side=split_side_val,
+                    interp_mode=interp_mode_val,
+                    cut_size_x=csx_val,
+                    cut_size_y=csy_val,
+                    cut_pattern_shape=pat_val,
+                    step_px=step_val,
+                    energy=energy_val,
+                    anchor=anchor_val,
+                )
 
-            if in_slot_4 is not None and str(in_slot_4).strip() != "":
-                if str(in_slot_4).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_4).strip()
-                else:
-                    energy_val = _eval_num_expr(in_slot_4, context, energy_val)
+            if "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean:
+                mid_val = resolve_shape_value(_read_distort_input("mid_shape", 1, ""), context)
+                tgt_val = resolve_shape_value(_read_distort_input("target_shape", 2, ""), context)
+                t_val = _eval_num_expr(_read_distort_input("t", 3, "1.0"), context, 1.0)
+                interp_mode_val = str(_read_distort_input("interp_mode", 4, "linear")).strip() or "linear"
+                energy_val = _eval_num_expr(_read_distort_input("energy", 5, "0.35"), context, 0.35)
+                step_val = _eval_num_expr(_read_distort_input("step_px", 6, "0"), context, 0.0)
+                anchor_val = str(_read_distort_input("anchor", 7, "center")).strip() or "center"
 
-            if in_slot_5 is not None and str(in_slot_5).strip() != "":
-                if str(in_slot_5).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_5).strip()
-                else:
-                    step_val = _eval_num_expr(in_slot_5, context, step_val)
+                return shape_transform(
+                    context,
+                    drawing=shp_val,
+                    mode="Distort2",
+                    mid_shape=mid_val,
+                    target_shape=tgt_val,
+                    t=t_val,
+                    interp_mode=interp_mode_val,
+                    step_px=step_val,
+                    energy=energy_val,
+                    anchor=anchor_val,
+                )
 
-            if in_slot_6 is not None and str(in_slot_6).strip() != "":
-                anchor_val = str(in_slot_6).strip()
-
-            return shape_transform(
-                context,
-                drawing=shp_val,
-                mode="Distort2",
-                mid_shape=mid_val,
-                target_shape=tgt_val,
-                t=t_val,
-                step_px=step_val,
-                energy=energy_val,
-                anchor=anchor_val,
-            )
-        if "distort" in modo_clean or "morph" in modo_clean:
-            tgt_val = self.get_input_value(node, 1, context)
-            if tgt_val is None or tgt_val == "":
-                tgt_val = str(_get_prop_value(props, "target_shape", "")).strip()
-            tgt_val = resolve_shape_value(tgt_val, context)
-
-            in_t = self.get_input_value(node, 2, context)
-            if in_t is None or in_t == "":
-                in_t = _get_prop_value(props, "t", "1.0")
-            t_val = _eval_num_expr(in_t, context, 1.0)
-
-            in_slot_3 = self.get_input_value(node, 3, context)
-            in_slot_4 = self.get_input_value(node, 4, context)
-            in_slot_5 = self.get_input_value(node, 5, context)
-
-            prop_energy = _get_prop_value(props, "energy", _get_prop_value(props, "fluidity", "0.35"))
-            prop_step = _get_prop_value(props, "step_px", _get_prop_value(props, "step", "0"))
-            prop_anchor = _get_prop_value(props, "anchor", "center")
-
-            energy_val = _eval_num_expr(prop_energy, context, 0.35)
-            step_val = _eval_num_expr(prop_step, context, 0.0)
-            anchor_val = str(prop_anchor).strip()
-
-            if in_slot_3 is not None and str(in_slot_3).strip() != "":
-                if str(in_slot_3).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_3).strip()
-                else:
-                    energy_val = _eval_num_expr(in_slot_3, context, energy_val)
-
-            if in_slot_4 is not None and str(in_slot_4).strip() != "":
-                if str(in_slot_4).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_4).strip()
-                else:
-                    step_val = _eval_num_expr(in_slot_4, context, step_val)
-
-            if in_slot_5 is not None and str(in_slot_5).strip() != "":
-                anchor_val = str(in_slot_5).strip()
+            tgt_val = resolve_shape_value(_read_distort_input("target_shape", 1, ""), context)
+            t_val = _eval_num_expr(_read_distort_input("t", 2, "1.0"), context, 1.0)
+            interp_mode_val = str(_read_distort_input("interp_mode", 3, "linear")).strip() or "linear"
+            energy_val = _eval_num_expr(_read_distort_input("energy", 4, "0.35"), context, 0.35)
+            step_val = _eval_num_expr(_read_distort_input("step_px", 5, "0"), context, 0.0)
+            anchor_val = str(_read_distort_input("anchor", 6, "center")).strip() or "center"
 
             return shape_transform(
                 context,
@@ -897,6 +885,7 @@ def eval_transform(self, node_id, node, props, context, output_slot_index=0):
                 mode="Distort",
                 target_shape=tgt_val,
                 t=t_val,
+                interp_mode=interp_mode_val,
                 step_px=step_val,
                 energy=energy_val,
                 anchor=anchor_val,
@@ -951,12 +940,17 @@ def eval_multi(self, node_id, node, props, context, output_slot_index=0):
                 break
 
         tags_raw = None
+        tags_from_wire = False
         for idx, inp in enumerate(node.get("inputs", [])):
             if str(inp.get("name", "")).strip().lower() in ("tags", "tag"):
                 tags_raw = self.get_input_value(node, idx, context)
+                tags_from_wire = (tags_raw is not None and str(tags_raw).strip() != "")
                 break
         if tags_raw is None or str(tags_raw).strip() == "":
             tags_raw = str(_get_prop_value(props, "tags", _get_prop_value(props, "tag", ""))).strip()
+        if tags_raw and not tags_from_wire:
+            from domain.property_schema import resolve_property_value
+            tags_raw = str(resolve_property_value("Shape/Multi", "tags", tags_raw, context, node_id=node_id))
 
         def _prep_multi_ctx():
             if isinstance(context, dict):
@@ -2459,8 +2453,110 @@ def eval_array(self, node_id, node, props, context, output_slot_index=0):
         return f"[Err Array: {e}]"
 
 
+def eval_reveal(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Shape/Reveal`` stateless progressive reveal masks and active edges."""
+    try:
+        raw_shape = self.get_named_input_or_prop(node, "shape", default_slot_idx=0, default_val="", context=context)
+        raw_progress = self.get_named_input_or_prop(node, "progress", default_val="1.0", context=context)
+        raw_mode = self.get_named_input_or_prop(node, "mode", default_val="wipe", context=context)
+        raw_angle = self.get_named_input_or_prop(node, "angle", default_val="0", context=context)
+        raw_edge_style = self.get_named_input_or_prop(node, "edge_style", default_val="clean", context=context)
+        raw_amplitude = self.get_named_input_or_prop(node, "amplitude", default_val="12", context=context)
+        raw_frequency = self.get_named_input_or_prop(node, "frequency", default_val="0.08", context=context)
+        raw_subdivs = self.get_named_input_or_prop(node, "subdivs", default_val="0", context=context)
+        raw_seed = self.get_named_input_or_prop(node, "seed", default_val="1", context=context)
+        raw_order = self.get_named_input_or_prop(node, "order", default_val="normal", context=context)
+        raw_anchor = self.get_named_input_or_prop(node, "anchor", default_val="center", context=context)
+        raw_out_mode = self.get_named_input_or_prop(node, "out_mode", default_val="clip", context=context)
+        raw_action = self.get_named_input_or_prop(node, "action", default_val="draw", context=context)
+        raw_path_mode = self.get_named_input_or_prop(node, "path_mode", default_val="onepath", context=context)
+        raw_subpath_offset = self.get_named_input_or_prop(node, "subpath_offset", default_val="0", context=context)
+        raw_guide_path = self.get_named_input_or_prop(node, "guide_path", default_val="", context=context)
+        raw_iris_shape = self.get_named_input_or_prop(node, "iris_shape", default_val="", context=context)
+        raw_slats = self.get_named_input_or_prop(node, "slats", default_val="6", context=context)
+        raw_stagger = self.get_named_input_or_prop(node, "stagger", default_val="0.35", context=context)
+        raw_drops = self.get_named_input_or_prop(node, "drops", default_val="8", context=context)
+        raw_cols = self.get_named_input_or_prop(node, "cols", default_val="12", context=context)
+        raw_rows = self.get_named_input_or_prop(node, "rows", default_val="8", context=context)
+        raw_bias = self.get_named_input_or_prop(node, "bias", default_val="0.4", context=context)
+        raw_dot_shape = self.get_named_input_or_prop(node, "dot_shape", default_val="circle", context=context)
+        raw_cells = self.get_named_input_or_prop(node, "cells", default_val="24", context=context)
+        raw_brush_width = self.get_named_input_or_prop(node, "brush_width", default_val="24", context=context)
+        raw_island_mode = self.get_named_input_or_prop(node, "island_mode", default_val="step", context=context)
+
+        outputs_meta = node.get("outputs") if isinstance(node, dict) else None
+        need_mask = bool(
+            output_slot_index == 1
+            or (outputs_meta and len(outputs_meta) > 1 and outputs_meta[1].get("links"))
+        )
+        need_edge = bool(
+            output_slot_index == 2
+            or (outputs_meta and len(outputs_meta) > 2 and outputs_meta[2].get("links"))
+        )
+
+        # Per-node last-frame cache so multi-slot outputs (e.g. Output + Edge Path) evaluate once
+        from domain.nodes.shape_nodes import resolve_unit_origin, shape_reveal_node
+
+        pos_x, pos_y = resolve_unit_origin(context)
+        eval_key = (
+            node_id, str(raw_shape), str(raw_progress), str(raw_mode), str(raw_angle),
+            str(raw_edge_style), str(raw_amplitude), str(raw_frequency), str(raw_subdivs),
+            str(raw_seed), str(raw_order), str(raw_anchor), str(raw_out_mode), str(raw_action),
+            str(raw_path_mode), str(raw_subpath_offset),
+            str(raw_guide_path), str(raw_iris_shape), str(raw_slats), str(raw_stagger),
+            str(raw_drops), str(raw_cols), str(raw_rows), str(raw_bias), str(raw_dot_shape),
+            str(raw_cells), str(raw_brush_width), str(raw_island_mode),
+            round(pos_x, 3), round(pos_y, 3), need_mask, need_edge,
+        )
+        last_cache = getattr(self, "_reveal_last_cache", None)
+        if last_cache is not None and last_cache[0] == eval_key:
+            res_out, res_mask, res_edge = last_cache[1]
+        else:
+            res_out, res_mask, res_edge = shape_reveal_node(
+                context=context,
+                shape=raw_shape,
+                progress=raw_progress,
+                mode=raw_mode,
+                angle=raw_angle,
+                edge_style=raw_edge_style,
+                amplitude=raw_amplitude,
+                frequency=raw_frequency,
+                subdivs=raw_subdivs,
+                seed=raw_seed,
+                order=raw_order,
+                anchor=raw_anchor,
+                out_mode=raw_out_mode,
+                action=raw_action,
+                path_mode=raw_path_mode,
+                subpath_offset=raw_subpath_offset,
+                guide_path=raw_guide_path,
+                iris_shape=raw_iris_shape,
+                slats=raw_slats,
+                stagger=raw_stagger,
+                drops=raw_drops,
+                cols=raw_cols,
+                rows=raw_rows,
+                bias=raw_bias,
+                dot_shape=raw_dot_shape,
+                cells=raw_cells,
+                brush_width=raw_brush_width,
+                island_mode=raw_island_mode,
+                need_mask=need_mask,
+                need_edge=need_edge,
+            )
+            self._reveal_last_cache = (eval_key, (res_out, res_mask, res_edge))
+
+        if output_slot_index == 1:
+            return res_mask
+        if output_slot_index == 2:
+            return res_edge
+        return res_out
+    except Exception as e:
+        return f"[Err Reveal: {e}]"
+
+
 def register_handlers(registry: NodeHandlerRegistry) -> None:
-    """Register all 13 canonical ``Shape/*`` evaluation handlers."""
+    """Register all 14 canonical ``Shape/*`` evaluation handlers."""
     registry.register("Shape/Library", eval_shape_library)
     registry.register("Shape/IMG to Shape", eval_img_to_shape)
     registry.register("Shape/Array", eval_array)
@@ -2474,3 +2570,4 @@ def register_handlers(registry: NodeHandlerRegistry) -> None:
     registry.register("Shape/Union & Divide", eval_union_divide)
     registry.register("Shape/Multi", eval_multi)
     registry.register("Shape/Concentric Borders", eval_concentric_borders)
+    registry.register("Shape/Reveal", eval_reveal)

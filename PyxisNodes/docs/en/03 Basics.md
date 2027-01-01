@@ -725,6 +725,7 @@ As `Builder` constructs the monoline stream piece by piece, it injects three loc
 * **`bu_n`** and **`max_bu`**: Total number of pieces assembled by the node.
 * **Per-piece stochastic values (`by.bu_i.R(min, max)`)**: Generates distinct yet deterministic random values for each block in the line (e.g. `\frz(by.bu_i.R(-15, 15))`).
 * **Scale override priority in `shape` mode**: By default, `Builder` inserts `\p1\fscx100\fscy100` in every drawing block so style font scaling does not distort vector geometry. If you provide an explicit `\fscx`, `\fscy`, or `\fscxy` tag in `Tags`, your custom scale automatically overrides the default `100` value.
+* **Embedded tags and precedence order (`Output.Tags > Builder.Tags > input`)**: In both `shape` and `text` modes, `Builder` separates leading and inline `{...}` blocks from each input (`In1`, `In2`, ...) without splitting them across `char`, `word`, or `syl` partitions (resetting inheritance between separate inputs or on an inline `\r`). When `Builder` feeds `System/Output.Return`, `Output.Tags` is evaluated per `bu_i` block and takes priority over `Builder.Tags` and input tags; line-level tags (`\pos`, `\move`, `\org`, `\an`, `\q`, `\fad`, `\fade`, `\clip`, `\iclip`) are emitted only on the first block.
 
 ### 12.5. Synergies and Best Practices
 * **Replacing `Concatenate` (merge mode) and `Union & Divide` (fusion mode):**

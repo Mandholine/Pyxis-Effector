@@ -177,18 +177,12 @@
                     const btnX = this.size[0] - btnW - 8;
                     const btnY = -25;
 
-                    ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                    ctx.strokeStyle = "#8b5cf6";
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(btnX, btnY, btnW, btnH, 10);
-                    else ctx.rect(btnX, btnY, btnW, btnH);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = "#a7f3d0";
-                    ctx.textAlign = "center";
-                    ctx.fillText(btnText, btnX + btnW / 2, btnY + 14);
+                    window.PyxisUICanvasKit.drawHeaderBadge(ctx, { x: btnX, y: btnY, w: btnW, h: btnH }, btnText, {
+                        bg: window.PyxisUITokens.COLORS.headerPillBg,
+                        border: window.PyxisUITokens.COLORS.controlBorder,
+                        textColor: window.PyxisUITokens.COLORS.controlText,
+                        font: window.PyxisUITokens.FONTS.headerPill
+                    });
                     ctx.restore();
                 }
 
@@ -752,17 +746,18 @@
                     if (tokenRegex.lastIndex === match.index) tokenRegex.lastIndex++;
                     continue;
                 }
-                let color = "#f8f8f2";
+                const syn = window.PyxisUITokens.COLORS.syntax;
+                let color = syn.ident;
                 if (tok.startsWith("#")) {
-                    color = "#6272a4";
+                    color = syn.comment;
                 } else if (tok.startsWith('"') || tok.startsWith("'")) {
-                    color = "#f1fa8c";
+                    color = syn.string;
                 } else if (/^\d/.test(tok)) {
-                    color = "#bd93f9";
+                    color = syn.number;
                 } else if (/^[=+*/%<>&|!~^-]+$/.test(tok)) {
-                    color = "#ff79c6";
+                    color = syn.operator;
                 } else if (/^(and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/.test(tok)) {
-                    color = "#ff79c6";
+                    color = syn.keyword;
                 }
                 ctx.fillStyle = color;
                 ctx.fillText(tok, curX, y);
@@ -1019,13 +1014,13 @@
                     varWidget._cached_var_offsets = lineOffsets;
                 }
 
+                const T = window.PyxisUITokens;
+                const CK = window.PyxisUICanvasKit;
                 ctx.save();
-                ctx.fillStyle = "#12161f";
-                ctx.strokeStyle = "#8b5cf6";
+                ctx.fillStyle = T.COLORS.controlBg;
+                ctx.strokeStyle = T.COLORS.controlBorder;
                 ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(margin, y, wWidth, wHeight, 8);
-                else ctx.rect(margin, y, wWidth, wHeight);
+                CK.traceRoundedRect(ctx, margin, y, wWidth, wHeight, 8);
                 ctx.fill();
                 ctx.stroke();
 
@@ -1033,16 +1028,14 @@
                     delete varWidget._scrollbar_info;
                     varWidget._visible_top_char_idx = 0;
                     varWidget._scroll_line = 0;
-                    ctx.fillStyle = "#64748b";
-                    ctx.font = "italic 11px sans-serif";
+                    ctx.fillStyle = T.COLORS.placeholder;
+                    ctx.font = T.FONTS.codePlaceholder;
                     ctx.textAlign = "left";
                     var placeholder = window.PyxisI18n ? window.PyxisI18n.t("nodes.placeholders.vars_empty") : "(click to define vars...)";
                     ctx.fillText(placeholder, margin + 10, y + 17);
                 } else {
                     ctx.save();
-                    ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(margin + 2, y + 2, wWidth - 4, wHeight - 4, 6);
-                    else ctx.rect(margin + 2, y + 2, wWidth - 4, wHeight - 4);
+                    CK.traceRoundedRect(ctx, margin + 2, y + 2, wWidth - 4, wHeight - 4, 6);
                     ctx.clip();
 
                     ctx.font = "bold 12px Consolas, monospace";
@@ -1109,17 +1102,13 @@
 
                         ctx.save();
                         // Track groove
-                        ctx.fillStyle = isDragging ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.08)";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(barX, trackY, barW, trackH, barW / 2);
-                        else ctx.rect(barX, trackY, barW, trackH);
+                        ctx.fillStyle = isDragging ? T.COLORS.scrollbarTrackDrag : T.COLORS.scrollbarTrackIdle;
+                        CK.traceRoundedRect(ctx, barX, trackY, barW, trackH, barW / 2);
                         ctx.fill();
 
                         // Thumb
-                        ctx.fillStyle = isDragging ? "rgba(167, 139, 250, 0.95)" : "rgba(139, 92, 246, 0.78)";
-                        ctx.beginPath();
-                        if (ctx.roundRect) ctx.roundRect(barX, thumbY, barW, thumbH, barW / 2);
-                        else ctx.rect(barX, thumbY, barW, thumbH);
+                        ctx.fillStyle = isDragging ? T.COLORS.scrollbarThumbDrag : T.COLORS.scrollbarThumbIdle;
+                        CK.traceRoundedRect(ctx, barX, thumbY, barW, thumbH, barW / 2);
                         ctx.fill();
                         ctx.restore();
                     } else {

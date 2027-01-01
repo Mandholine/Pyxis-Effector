@@ -184,18 +184,25 @@ class FontVectorEngine:
         """Canonically extracts typographic properties from text and context.
 
 Hierarchically inspects:
-1. Explicit user parameters (e.g., explicit scale_x/scale_y).
-2. Inline override tags (\\fn, \\fs, \\fsp, \\b, \\i) in unit or line text.
-3. `styleref` object in `active_line`, `active_unit`, `line`, or `context`.
+1. Explicit user parameters (e.g., explicit font_name/font_size/scale_x/scale_y).
+2. Inline override state when `preserve_tags` is enabled in `context` (default True):
+   - First, `style_override` (cumulative per-unit state resolved by KaraskelEngine).
+   - Fallback only when `style_override` is absent: inline override tags (\\fn, \\fs,
+     \\fsp, \\fscx, \\fscy, \\b, \\i) parsed from `raw_text_src` using the last occurrence.
+3. Base `styleref` object or dictionary in `active_line`, `active_unit`, `line`, or `context`.
 4. Size metrics (`unit.height`, `line.height`).
-5. Standard guaranteed fallbacks.
+5. Standard guaranteed fallbacks (`scale_x=100.0`, `scale_y=100.0`).
 
-Note on scaling: Horizontal and vertical scaling (scale_x, scale_y) default to 100.0
-without pre-scaling from styles or inline tags (delegating anamorphic scaling
-to the ASS renderer to prevent compounding scale distortion).
+Note on scaling: `scale_x` and `scale_y` are baked directly into the vector outline
+and ink metrics because `System/Output` injects `\\fscx100\\fscy100` for shape outputs
+and `ass_kinetics.resolve_preserved_tags(..., is_shape_output=True)` strips inherited
+`\\fn`, `\\fs`, `\\fscx`, and `\\fscy` tags. This guarantees 1:1 visual parity with the
+styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`, and
+`\\fay` are intentionally NOT baked here because they remain active on shape outputs.
 """
         unit = context.get('active_unit') if isinstance(context, dict) else (context.get('unit') if isinstance(context, dict) else (context.get('syl') if isinstance(context, dict) else None))
         line = context.get('active_line') if isinstance(context, dict) else (context.get('line') if isinstance(context, dict) else None)
+        preserve_tags = bool(context.get('preserve_tags', True)) if isinstance(context, dict) else True
 
         txt_val = str(text) if (text is not None and str(text).strip() != "") else ""
         if not txt_val:
@@ -220,13 +227,21 @@ to the ASS renderer to prevent compounding scale distortion).
         base_sc_x = 100.0
         base_sc_y = 100.0
 
-        style_override = getattr(unit, 'style_override', None) or getattr(line, 'style_override', None)
+        style_override = (getattr(unit, 'style_override', None) or getattr(line, 'style_override', None)) if preserve_tags else None
         if style_override is not None:
             base_fn = style_override.fontname
             base_fs = style_override.fontsize
             base_b = style_override.bold
             base_i = style_override.italic
             base_spacing = style_override.spacing
+            try:
+                base_sc_x = float(getattr(style_override, 'scale_x', 100.0) if getattr(style_override, 'scale_x', None) is not None else 100.0)
+            except Exception:
+                base_sc_x = 100.0
+            try:
+                base_sc_y = float(getattr(style_override, 'scale_y', 100.0) if getattr(style_override, 'scale_y', None) is not None else 100.0)
+            except Exception:
+                base_sc_y = 100.0
         elif isinstance(styleref, dict):
             base_fn = str(styleref.get('Fontname', styleref.get('fontname', 'Arial')))
             try:
@@ -241,6 +256,14 @@ to the ASS renderer to prevent compounding scale distortion).
                 base_spacing = float(styleref.get('Spacing', styleref.get('spacing', 0.0)))
             except Exception:
                 base_spacing = 0.0
+            try:
+                base_sc_x = float(styleref.get('ScaleX', styleref.get('scale_x', 100.0)))
+            except Exception:
+                base_sc_x = 100.0
+            try:
+                base_sc_y = float(styleref.get('ScaleY', styleref.get('scale_y', 100.0)))
+            except Exception:
+                base_sc_y = 100.0
         elif styleref:
             base_fn = str(getattr(styleref, 'fontname', 'Arial'))
             try:
@@ -253,6 +276,14 @@ to the ASS renderer to prevent compounding scale distortion).
                 base_spacing = float(getattr(styleref, 'spacing', 0.0))
             except Exception:
                 base_spacing = 0.0
+            try:
+                base_sc_x = float(getattr(styleref, 'scale_x', 100.0) if getattr(styleref, 'scale_x', None) is not None else 100.0)
+            except Exception:
+                base_sc_x = 100.0
+            try:
+                base_sc_y = float(getattr(styleref, 'scale_y', 100.0) if getattr(styleref, 'scale_y', None) is not None else 100.0)
+            except Exception:
+                base_sc_y = 100.0
         else:
             base_fn = "Arial"
             base_fs = float(getattr(unit, 'height', getattr(line, 'height', 40.0)) or 40.0)
@@ -260,25 +291,40 @@ to the ASS renderer to prevent compounding scale distortion).
             base_i = False
             base_spacing = 0.0
 
-        raw_text_src = (getattr(unit, 'text', '') or getattr(line, 'raw_text', '') or getattr(line, 'text', '') or '') if (unit or line) else ''
-        if raw_text_src and '\\' in raw_text_src:
-            fn_m = re.search(r'\\fn([^\\}]+)', raw_text_src)
-            if fn_m:
-                base_fn = fn_m.group(1).strip()
-            fs_m = re.search(r'\\fs(\d+(?:\.\d+)?)', raw_text_src)
-            if fs_m:
-                try: base_fs = float(fs_m.group(1))
-                except Exception: pass
-            fsp_m = re.search(r'\\fsp(-?\d+(?:\.\d+)?)', raw_text_src)
-            if fsp_m:
-                try: base_spacing = float(fsp_m.group(1))
-                except Exception: pass
-            b_m = re.search(r'\\b([01])', raw_text_src)
-            if b_m:
-                base_b = (b_m.group(1) == '1')
-            i_m = re.search(r'\\i([01])', raw_text_src)
-            if i_m:
-                base_i = (i_m.group(1) == '1')
+        # Fallback regex parsing only when Karaskel style_override is unavailable and preserve_tags is enabled.
+        # Uses the last occurrence to match ASS left-to-right override evaluation.
+        if preserve_tags and style_override is None:
+            raw_text_src = (getattr(unit, 'text', '') or getattr(line, 'raw_text', '') or getattr(line, 'text', '') or '') if (unit or line) else ''
+            if raw_text_src and '\\' in raw_text_src:
+                fn_matches = re.findall(r'\\fn([^\\}]+)', raw_text_src)
+                if fn_matches:
+                    base_fn = fn_matches[-1].strip()
+                fs_matches = re.findall(r'\\fs(\d+(?:\.\d+)?)', raw_text_src)
+                if fs_matches:
+                    try: base_fs = float(fs_matches[-1])
+                    except Exception: pass
+                fsp_matches = re.findall(r'\\fsp(-?\d+(?:\.\d+)?)', raw_text_src)
+                if fsp_matches:
+                    try: base_spacing = float(fsp_matches[-1])
+                    except Exception: pass
+                fscx_matches = re.findall(r'\\fscx(\d+(?:\.\d+)?)', raw_text_src)
+                if fscx_matches:
+                    try: base_sc_x = float(fscx_matches[-1])
+                    except Exception: pass
+                fscy_matches = re.findall(r'\\fscy(\d+(?:\.\d+)?)', raw_text_src)
+                if fscy_matches:
+                    try: base_sc_y = float(fscy_matches[-1])
+                    except Exception: pass
+                b_matches = re.findall(r'\\b(\d+)', raw_text_src)
+                if b_matches:
+                    try:
+                        b_val = int(b_matches[-1])
+                        base_b = (b_val == 1) or (b_val >= 500)
+                    except Exception:
+                        pass
+                i_matches = re.findall(r'\\i([01])', raw_text_src)
+                if i_matches:
+                    base_i = (i_matches[-1] == '1')
 
         fn_final = str(font_name).strip() if (font_name is not None and str(font_name).strip() != "") else base_fn
         try:
@@ -288,13 +334,13 @@ to the ASS renderer to prevent compounding scale distortion).
         b_final = bool(bold) if bold is not None else base_b
         i_final = bool(italic) if italic is not None else base_i
         try:
-            sc_x_final = float(scale_x) if (scale_x is not None and str(scale_x).strip() != "") else 100.0
+            sc_x_final = float(scale_x) if (scale_x is not None and str(scale_x).strip() != "") else base_sc_x
         except Exception:
-            sc_x_final = 100.0
+            sc_x_final = base_sc_x
         try:
-            sc_y_final = float(scale_y) if (scale_y is not None and str(scale_y).strip() != "") else 100.0
+            sc_y_final = float(scale_y) if (scale_y is not None and str(scale_y).strip() != "") else base_sc_y
         except Exception:
-            sc_y_final = 100.0
+            sc_y_final = base_sc_y
         try:
             spacing_final = float(spacing) if (spacing is not None and str(spacing).strip() != "") else base_spacing
         except Exception:
@@ -315,6 +361,14 @@ to the ASS renderer to prevent compounding scale distortion).
         except Exception:
             v_factor = 1.0
 
+        kerning_final = False
+        if line is not None and getattr(line, "meta", None) is not None:
+            kerning_final = bool(getattr(line.meta, "kerning", False))
+        elif isinstance(styleref, dict):
+            kerning_final = bool(styleref.get("Kerning", styleref.get("kerning", False)))
+        elif isinstance(context, dict) and "kerning" in context:
+            kerning_final = bool(context.get("kerning", False))
+
         return {
             "text": txt_val,
             "font_name": fn_final,
@@ -326,6 +380,7 @@ to the ASS renderer to prevent compounding scale distortion).
             "scale_y": sc_y_final,
             "spacing": spacing_final,
             "video_x_correct_factor": v_factor,
+            "kerning": kerning_final,
         }
 
     @classmethod
@@ -417,7 +472,8 @@ to the ASS renderer to prevent compounding scale distortion).
             scale_y=params["scale_y"],
             spacing=params["spacing"],
             anchor=anchor,
-            video_x_correct_factor=params.get("video_x_correct_factor", 1.0)
+            video_x_correct_factor=params.get("video_x_correct_factor", 1.0),
+            kerning=params.get("kerning", False),
         )
 
     @classmethod
@@ -433,7 +489,8 @@ to the ASS renderer to prevent compounding scale distortion).
         scale_y: float = 100.0,
         spacing: float = 0.0,
         anchor: str = "typographic",
-        video_x_correct_factor: float = 1.0
+        video_x_correct_factor: float = 1.0,
+        kerning: bool = False,
     ) -> str:
         """
         Converts a text string into ASSdraw vector commands with normalisation caching.
@@ -450,6 +507,7 @@ to the ASS renderer to prevent compounding scale distortion).
             spacing: Inter-character tracking offset.
             anchor: Coordinate anchoring mode ('typographic', 'ink', 'origin', 'baseline').
             video_x_correct_factor: Anamorphic aspect ratio correction factor (default 1.0).
+            kerning: Whether ASS [Script Info] Kerning: yes is active.
 
         Returns:
             ASSdraw format path string.
@@ -465,7 +523,8 @@ to the ASS renderer to prevent compounding scale distortion).
             scale_y=scale_y,
             spacing=spacing,
             anchor=anchor,
-            video_x_correct_factor=video_x_correct_factor
+            video_x_correct_factor=video_x_correct_factor,
+            kerning=kerning,
         )
         return metrics.shape if metrics else ""
 
@@ -482,7 +541,8 @@ to the ASS renderer to prevent compounding scale distortion).
         scale_y: float = 100.0,
         spacing: float = 0.0,
         anchor: str = "typographic",
-        video_x_correct_factor: float = 1.0
+        video_x_correct_factor: float = 1.0,
+        kerning: bool = False,
     ) -> FontVectorMetrics:
         """
         Returns full vector and typography metrics with normalisation caching.
@@ -536,15 +596,29 @@ to the ASS renderer to prevent compounding scale distortion).
         except Exception:
             v_factor = 1.0
 
-        cache_key = (text_str, fn_str, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor)
+        from infrastructure.font_engine import FontEngine
+
+        kern_val = bool(kerning)
+        active_fid = FontEngine._get_active_font_id(font_name, b_val, i_val)
+        cache_key = (text_str, fn_str, active_fid, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor, kern_val)
         if cache_key in cls._cache:
             return cls._cache[cache_key]
 
         res_metrics: Optional[FontVectorMetrics] = None
-        if platform.system() == "Windows":
+        override_path = FontEngine._get_gdi_collision_override_path(font_name, b_val, i_val) if platform.system() == "Windows" else None
+        if override_path:
+            try:
+                res_metrics = cls._text_to_shape_freetype(
+                    text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor,
+                    kerning=kern_val, font_path_override=override_path,
+                )
+            except Exception as e:
+                print(f"[FontVectorEngine Collision FreeType Warning] {e}")
+
+        if (not res_metrics or not res_metrics.shape or res_metrics.shape == "m 0 0") and platform.system() == "Windows" and not override_path:
             try:
                 res_metrics = cls._text_to_shape_gdi(
-                    text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor
+                    text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor, kerning=kern_val
                 )
             except Exception as e:
                 print(f"[FontVectorEngine GDI Warning] {e}")
@@ -582,7 +656,8 @@ to the ASS renderer to prevent compounding scale distortion).
         scale_y: float = 100.0,
         spacing: float = 0.0,
         anchor: str = "typographic",
-        video_x_correct_factor: float = 1.0
+        video_x_correct_factor: float = 1.0,
+        kerning: bool = False,
     ) -> FontVectorMetrics:
         """
         Extracts vector outlines via Win32 GDI paths and constructs ASSdraw commands ('m ... l ... b ...').
@@ -646,52 +721,57 @@ to the ASS renderer to prevent compounding scale distortion).
         sp_subpixel = float(spacing) * 64.0
         used_shaped_glyphs = False
 
-        # Selective Capa 2: If spacing is zero and text contains OpenType ligatures, use Uniscribe shaped glyphs
+        # When spacing is zero, match libass/Aegisub: apply GSUB ligatures always, and GPOS kerning only when kerning=True
         if abs(spacing) < 1e-4 and len(text_w) > 1 and platform.system() == "Windows":
             try:
-                usp10 = ctypes.windll.usp10
-                cInChars = len(text_w)
-                items = (SCRIPT_ITEM * (cInChars + 2))()
-                cItems = wintypes.INT()
-                hr = usp10.ScriptItemize(text_w, cInChars, cInChars + 2, None, None, items, ctypes.byref(cItems))
-                if hr == 0 and cItems.value > 0:
-                    sc = ctypes.c_void_p()
-                    shaped_runs = []
-                    has_ligatures = False
-                    try:
-                        for idx in range(cItems.value):
-                            sc_pos = items[idx].iCharPos
-                            ec_pos = items[idx + 1].iCharPos
-                            l = ec_pos - sc_pos
-                            if l <= 0:
-                                continue
-                            it = text_w[sc_pos:ec_pos]
-                            mg = l * 2 + 16
-                            g = (wintypes.WORD * mg)()
-                            cl = (wintypes.WORD * l)()
-                            va = (ctypes.c_byte * mg)()
-                            pg = wintypes.INT()
+                from infrastructure.font_engine import FontEngine
 
-                            hr_s = usp10.ScriptShape(hdc, ctypes.byref(sc), it, l, mg, ctypes.byref(items[idx].a), g, cl, va, ctypes.byref(pg))
-                            if hr_s == 0 and pg.value > 0:
-                                if pg.value < l or any(cl[k] == cl[k + 1] for k in range(l - 1)):
-                                    has_ligatures = True
-                                gw = (wintypes.INT * pg.value)()
-                                gdi32.GetCharWidthI(hdc, g[0], pg.value, g, gw)
-                                shaped_runs.append((g, pg.value, gw))
+                shaped = FontEngine.shape_and_place_gdi(hdc, text_w, kerning=kerning)
+                if shaped is not None:
+                    shaped_runs, has_ligatures = shaped
+                    if shaped_runs and (has_ligatures or kerning):
+                        gdi32.BeginPath(hdc)
+                        cur_x = 0
+                        for run in shaped_runs:
+                            g_arr = run["glyphs"]
+                            g_count = run["glyph_count"]
+                            adv_arr = run["advances_64"]
+                            goff_arr = run["goffsets_64"]
 
-                        if has_ligatures and shaped_runs:
-                            gdi32.BeginPath(hdc)
-                            cur_x = 0
-                            for g_arr, g_count, adv_arr in shaped_runs:
-                                gdi32.ExtTextOutW(hdc, cur_x, 0, 0x0010, None, ctypes.cast(g_arr, wintypes.LPCWSTR), g_count, adv_arr)
-                                run_adv = sum(adv_arr[k] for k in range(g_count))
-                                cur_x += run_adv
-                            gdi32.EndPath(hdc)
-                            total_cx = float(cur_x)
-                            used_shaped_glyphs = True
-                    finally:
-                        usp10.ScriptFreeCache(ctypes.byref(sc))
+                            has_goffset = any(
+                                goff_arr[k].du != 0 or goff_arr[k].dv != 0 for k in range(g_count)
+                            )
+                            if not has_goffset:
+                                gdi32.ExtTextOutW(
+                                    hdc,
+                                    cur_x,
+                                    0,
+                                    0x0010,
+                                    None,
+                                    ctypes.cast(g_arr, wintypes.LPCWSTR),
+                                    g_count,
+                                    adv_arr,
+                                )
+                                cur_x += sum(adv_arr[k] for k in range(g_count))
+                            else:
+                                for k in range(g_count):
+                                    du = int(goff_arr[k].du)
+                                    dv = int(goff_arr[k].dv)
+                                    single_g = (wintypes.WORD * 1)(g_arr[k])
+                                    gdi32.ExtTextOutW(
+                                        hdc,
+                                        cur_x + du,
+                                        -dv,
+                                        0x0010,
+                                        None,
+                                        ctypes.cast(single_g, wintypes.LPCWSTR),
+                                        1,
+                                        None,
+                                    )
+                                    cur_x += int(adv_arr[k])
+                        gdi32.EndPath(hdc)
+                        total_cx = float(cur_x)
+                        used_shaped_glyphs = True
             except Exception:
                 pass
 
@@ -846,7 +926,8 @@ to the ASS renderer to prevent compounding scale distortion).
         scale_y: float = 100.0,
         spacing: float = 0.0,
         anchor: str = "typographic",
-        video_x_correct_factor: float = 1.0
+        video_x_correct_factor: float = 1.0,
+        kerning: bool = False,
     ) -> FontVectorMetrics:
         """Generates an approximate vector bounding box fallback centred at (0, 0) with metrics."""
         extra_sp = float(spacing) * max(0, len(text) - 1)
@@ -897,7 +978,9 @@ to the ASS renderer to prevent compounding scale distortion).
         scale_y: float = 100.0,
         spacing: float = 0.0,
         anchor: str = "typographic",
-        video_x_correct_factor: float = 1.0
+        video_x_correct_factor: float = 1.0,
+        kerning: bool = False,
+        font_path_override: Optional[str] = None,
     ) -> FontVectorMetrics:
         """
         Extracts vector outlines via FreeType outline decomposition and constructs ASSdraw commands ('m ... l ... b ...').
@@ -911,11 +994,13 @@ to the ASS renderer to prevent compounding scale distortion).
         except ImportError:
             return FontVectorMetrics()
 
-        try:
-            from infrastructure.font_resolver import resolve_font_file
-            font_path = resolve_font_file(font_name, bold=bold, italic=italic)
-        except Exception:
-            font_path = None
+        font_path = font_path_override
+        if not font_path:
+            try:
+                from infrastructure.font_resolver import resolve_font_file
+                font_path = resolve_font_file(font_name, bold=bold, italic=italic)
+            except Exception:
+                font_path = None
 
         if not font_path:
             return FontVectorMetrics()
@@ -938,9 +1023,13 @@ to the ASS renderer to prevent compounding scale distortion).
             except Exception:
                 return FontVectorMetrics()
 
-            asc = float(face.size.ascender)
-            ft_height = float(face.size.height)
-            ft_descender = abs(float(face.size.descender))
+            # Use SFNT OS/2 usWinAscent/usWinDescent cell metrics to match libass and Win32 GDI vertically
+            from infrastructure.font_engine import read_sfnt_ass_metrics
+
+            _, asc_ratio, desc_ratio = read_sfnt_ass_metrics(font_path)
+            ft_height = float(font_size) * 64.0
+            asc = float(font_size) * asc_ratio * 64.0
+            ft_descender = float(font_size) * desc_ratio * 64.0
 
             for idx, ch in enumerate(text_w):
                 try:

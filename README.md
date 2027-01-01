@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Mandholine/Pyxis-Effector/releases">
-    <img src="https://img.shields.io/badge/version-1.1.8-blue.svg" alt="Versión">
+    <img src="https://img.shields.io/badge/version-1.1.9-blue.svg" alt="Versión">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-GPL--3.0-green.svg" alt="Licencia GPL-3.0">
@@ -55,10 +55,10 @@ El nombre proviene de la constelación de **Pyxis** (La Brújula náutica), simb
 
 ## Características Principales
 
-* **Entorno visual modular en grafo (DAG):** Composición modular interactiva de efectos conectando puertos de datos y contexto sin requerir programación secuencial obligatoria.
+* **Entorno visual modular en grafo (DAG):** Composición modular interactiva de efectos conectando puertos de datos y contexto sin requerir programación secuencial obligatoria, con plegado de subárboles por salida (`Output`).
 * **Arquitectura híbrida y multiplataforma nativa:** Núcleo en Python 3.11 con soporte multiplataforma nativo (Windows, Linux, macOS), evaluación paralela multiproceso y aceleración por GPU mediante OpenCL.
-* **Previsualización en tiempo real:** Reproductor sincronizado integrado en el canvas mediante renderizado WebAssembly (JASSUB/libass) y ArtPlayer.js.
-* **Morfología vectorial y polígonos:** Conversión de glifos a contornos vectoriales (vía GDI/Uniscribe en Windows y FreeType en Linux/macOS), vectorización ráster con Potrace y operaciones booleanas (unión, diferencia, intersección, xor, offsetting) con Clipper2.
+* **Previsualización en tiempo real:** Reproductor sincronizado integrado en el canvas mediante renderizado WebAssembly (JASSUB/libass) y ArtPlayer.js, con pestañas independientes por nodo `Output`.
+* **Morfología vectorial y polígonos:** Conversión de glifos a contornos vectoriales con kerning OpenType `GPOS` (vía GDI/Uniscribe en Windows y FreeType en Linux/macOS), vectorización ráster con Potrace, operaciones booleanas (unión, diferencia, intersección, xor, offsetting) con Clipper2, revelado progresivo de formas (`Shape/Reveal`) y morphing vectorial (`distort3`).
 * **Procesamiento acústico espectral:** Extracción de envolventes de amplitud RMS, picos acústicos, filtrado por bandas y Transformada Rápida de Fourier (FFT) vinculada al audio del proyecto.
 * **Entorno dual de scripting:** Nodos imperativos `System/Script Code` con soporte de ejecución para Python 3.11 y Lua 5.1/LuaJIT a través de un puente bidireccional en C (Lupa).
 * **Linter y diagnóstico pre-generación:** Validador sintáctico estático (`node_validator.py`) con análisis AST en tiempo real para Dark Tags ASS, variables no declaradas e integridad topológica.
@@ -75,12 +75,12 @@ Pyxis Effector dispone de una documentación técnica exhaustiva organizada en 1
 | :---: | :--- | :--- |
 | **01** | [Paradigma Visual y Arquitectura](PyxisNodes/docs/es/01%20Paradigma%20visual.md) | Principios de grafo DAG, ciclo de vida del contexto, tipificación de expresiones y perfilado de renderizado con `libass`. |
 | **02** | [Anatomía de la Interfaz](PyxisNodes/docs/es/02%20Anatomia%20de%20la%20interfaz.md) | Barra de herramientas, panel de navegación, lienzo de nodos, modales y atajos de teclado. |
-| **03** | [Nodos Básicos y Tipos Primitivos](PyxisNodes/docs/es/03%20Basics.md) | `Number`, `String`, `Text`, `Color Picker`, `Math`, `MultiRandom`, `Concatenate`, `Dynamic Format`, `MultiTag`, `Only`, `Once`. |
+| **03** | [Nodos Básicos y Tipos Primitivos](PyxisNodes/docs/es/03%20Basics.md) | `Number`, `String`, `Text`, `Color Picker`, `Math`, `MultiRandom`, `Concatenate`, `Dynamic Format`, `MultiTag`, `Only`, `Once`, `Builder`. |
 | **04** | [Nodos de Sistema y Pipeline](PyxisNodes/docs/es/04%20System.md) | `Output`, `Previewer`, `Script Code`, `Benchmark Math`, pipeline de renderizado y ordenamiento de colas. |
 | **05** | [Bucles y Control de Iteración](PyxisNodes/docs/es/05%20Loops.md) | `Main Loop` (sílabas, palabras, caracteres), `MaxLoop` (FBF y partículas) y operador `Module`. |
-| **06** | [Geometría y Morfología Vectorial](PyxisNodes/docs/es/06%20Shapes.md) | Primitivas, `Library`, `IMG to Shape`, `Stroke`, `Walker`, `Slicer`, `Array`, `Concentric`, `Multi`, `Manipulator`, `Transform`, `Filter`, `Clipper`, `Union & Divide`. |
+| **06** | [Geometría y Morfología Vectorial](PyxisNodes/docs/es/06%20Shapes.md) | Primitivas, `Library`, `IMG to Shape`, `Stroke`, `Walker`, `Slicer`, `Array`, `Concentric`, `Multi`, `Manipulator`, `Transform`, `Filter`, `Clipper`, `Union & Divide`, `Reveal`. |
 | **07** | [Temporalización e Interpolación](PyxisNodes/docs/es/07%20Times.md) | Fases de retiming, desfases `Lead In`/`Out`, sincronización inter-línea `Synced`, deltas `Middle`, bucles `Loop`, conversiones de tiempo y curvas `Ipol`. |
-| **08** | [Funciones Cinemáticas y Moduladores](PyxisNodes/docs/es/08%20Functions.md) | `Tag Manipulator`, `Tag Oscillator`, `Glitter`, `Conditioner`, `Animation`, `Color Gradient`, `Clip Gradient`, `IMG to pixels`, `Polar to Cartesian`, splines `Bezier`, partículas y texto vectorial. |
+| **08** | [Funciones Cinemáticas y Moduladores](PyxisNodes/docs/es/08%20Functions.md) | `Tag Manipulator`, `Tag Oscillator`, `Glitter`, `Conditioner`, `Animation`, `Color Gradient`, `Colorset`, `Clip Gradient`, `IMG to pixels`, `Move by Return`, `Move by Tags`, `Move by Shadtrick`, `Polar to Cartesian`, splines `Bezier`, partículas y texto vectorial. |
 | **09** | [Variables y Gestión de Contexto](PyxisNodes/docs/es/09%20Variables.md) | Jerarquía métrica formal, aislamiento de iteradores DAG, `Sys Var`, `Define Vars`, `Get Var`, `Memory` y tipificación Tipos A/B/C. |
 | **10** | [Procesamiento y Reactividad de Audio](PyxisNodes/docs/es/10%20Audio.md) | Decodificación PCM, cálculo $\mathcal{O}(1)$ de RMS mediante Prefix Sums, picos, envolventes, FFT y modos `Modulator` / `Waveform`. |
 | **11** | [Entorno Base y Renderizado Autónomo](PyxisNodes/docs/es/11%20Entorno%20base%20y%20personalizacion.md) | Modo Base independiente de Aegisub, ventana cinemática con margen de 2000 ms, plantillas de lienzo e invalidación SHA-256. |
@@ -115,6 +115,7 @@ Pyxis Effector dispone de una documentación técnica exhaustiva organizada en 1
 * **Itachi / Effector** ([@effector2](https://github.com/effector2)): Diseño y desarrollo de bibliotecas de funciones en Lua, algoritmos cinemáticos y lógica de procesamiento. Coautor de Kara Effector legacy.
 * **Zaph** ([@pholguinc](https://github.com/pholguinc)): Diseño arquitectónico inicial para el puente de comunicación e interoperabilidad entre Python y Lua.
 * **Zagon** ([@TheRealZagon](https://github.com/TheRealZagon)): Conceptualización, arquitectura inicial y prototipo de portabilidad para Linux y macOS, facilitando en gran medida la transición multiplataforma de Pyxis Effector (rutas XDG, puente Lua POSIX, automatización de compilación y empaquetado standalone).
+* **raltdev** ([@raltdev](https://github.com/raltdev)): Desarrollo e implementación de la API local en Flask para la nueva arquitectura modular de Pyxis Effector.
 
 ---
 
@@ -142,9 +143,11 @@ Pyxis Effector integra y utiliza las siguientes librerías y componentes de cód
 * [**FreeType**](https://freetype.org/) / [**freetype-py**](https://github.com/rougier/freetype-py): Motor de renderizado tipográfico, extracción de contornos Bézier y métricas sub-píxel 26.6 para entornos multiplataforma (Licencias FTL / GPLv2).
 * [**NumPy**](https://numpy.org/): Computación matricial numérica y análisis FFT para reactividad de audio (Licencia BSD-3).
 * [**Pillow**](https://python-pillow.org/): Procesamiento y muestreo de imágenes ráster (Licencia HPND).
+* [**Flask**](https://flask.palletsprojects.com/): Framework web WSGI ligero para la API local HTTP/SSE de la nueva arquitectura de Pyxis Effector (Licencia BSD-3).
+* [**Requests**](https://requests.readthedocs.io/): Cliente HTTP para gestión de descargas y comunicación de red auxiliar (Licencia Apache-2.0).
 * [**Bottle**](https://bottlepy.org/): Micro-servidor HTTP/WSGI para el demonio local IPC (Licencia MIT).
 * [**psutil**](https://github.com/giampaolo/psutil): Monitorización y ciclo de vida de procesos del sistema (Licencia BSD-3).
-* [**FFmpeg**](https://ffmpeg.org/): Decodificación multimedia, extracción de pistas PCM y procesado de vídeo (Licencias LGPL v2.1+ / GPL v2+).
+* [**FFmpeg**](https://ffmpeg.org/): Decodificación multimedia, extracción de pistas PCM y procesado de video (Licencias LGPL v2.1+ / GPL v2+).
 * [**Python Runtime (Embedded)**](https://www.python.org/): Entorno embebido de Python Software Foundation (Licencia PSF).
 
 ---

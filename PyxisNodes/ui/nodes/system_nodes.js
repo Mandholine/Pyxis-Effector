@@ -173,6 +173,22 @@
             if (node.properties.render_mode !== "mpv" && node.properties.render_mode !== "typesetting") {
                 node.properties.render_mode = "typesetting";
             }
+            if (!Array.isArray(node.properties.disabled_outputs)) {
+                node.properties.disabled_outputs = [];
+            }
+            if (!node._pyxis_tab_strip_state) {
+                node._pyxis_tab_strip_state = {
+                    hoverProgress: 0,
+                    isHovered: false,
+                    hoveredTabIdx: -1,
+                    hoveredToggleIdx: -1,
+                    scrollOffset: 0,
+                    soloBackup: null,
+                    tabRects: [],
+                    zoneRect: null,
+                    lastAnimTime: 0
+                };
+            }
             if (node._hasRestoredAspectRatio === undefined) {
                 node._hasRestoredAspectRatio = Boolean(
                     node.properties && Number(node.properties.preview_aspect_ratio) > 0.1
@@ -199,8 +215,7 @@
             const w = node.addWidget("text", "Output IDs", curVal, function(val) {
                 const cleanVal = String(val || "").replace(/[\r\n]+/g, " ");
                 node.properties.output_ids = cleanVal;
-                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, saveDelay: 50 });
                 if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange === "function" && node.id !== undefined) {
                     window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange(null, node.id);
                 }
@@ -220,7 +235,7 @@
                 const w = (this.widgets && this.widgets.length > 0) ? this.widgets.find(w => w && (w.name === "Output IDs" || w.property === "output_ids")) : null;
                 const val = w ? String(w.value !== undefined ? w.value : (props.output_ids || "")) : String(props.output_ids !== undefined ? props.output_ids : "");
                 if (val.length > 0) {
-                    text_req_w = getExactTextWidth(val, "bold 11px Consolas, monospace");
+                    text_req_w = window.PyxisUICanvasKit.getExactTextWidth(val, "bold 11px Consolas, monospace");
                 }
                 const curAspect = getNodePreviewAspectRatio(this);
                 const dynMinW = getDynamicMinPreviewWidth(curAspect);
@@ -272,7 +287,7 @@
                 const props = node.properties || {};
                 const val = String(props.output_ids !== undefined ? props.output_ids : "");
                 if (val.length > 0) {
-                    text_req_w = getExactTextWidth(val, "bold 11px Consolas, monospace");
+                    text_req_w = window.PyxisUICanvasKit.getExactTextWidth(val, "bold 11px Consolas, monospace");
                 }
                 let boxW = 80;
                 if (node.widgets && node.widgets.length > 0 && typeof getInlineBoxWidth === 'function') {
@@ -489,6 +504,309 @@
                     this.inputs[0].label = " ";
                     this.inputs[0].pos = [10, 23];
                 }
+
+                // Draw Previewer title-bar output tab strip (3px glow line -> 22px browser tabs on hover)
+                const entries = resolvePreviewerOutputEntries(this);
+                const ts = this._pyxis_tab_strip_state || (this._pyxis_tab_strip_state = {
+                    hoverProgress: 0, isHovered: false, hoveredTabIdx: -1, hoveredToggleIdx: -1,
+                    scrollOffset: 0, soloBackup: null, tabRects: [], zoneRect: null, lastAnimTime: 0
+                });
+                ts.tabRects = [];
+                if (!entries.length) {
+                    ts.zoneRect = null;
+                    return;
+                }
+
+                const titleText = (window.PyxisI18n && typeof window.PyxisI18n.getNodeTitle === "function")
+                    ? String(window.PyxisI18n.getNodeTitle(this) || this.title || "Previewer")
+                    : String(this.title || "Previewer");
+                ctx.save();
+                ctx.font = "bold 14px Arial, sans-serif";
+                const titleW = ctx.measureText(titleText).width;
+                // Reserve bullet dot + translated title text + padding so tabs never overlap "Previsualizador"
+                const leftX = Math.max(118, 30 + titleW + 18);
+                const rightX = (this.size[0] || 270) - 34;
+                const availW = rightX - leftX;
+                if (availW < 36) {
+                    ts.zoneRect = null;
+                    ctx.restore();
+                    return;
+                }
+
+                const now = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+                const dt = ts.lastAnimTime ? Math.min(80, Math.max(0, now - ts.lastAnimTime)) : 16;
+                ts.lastAnimTime = now;
+                const targetP = ts.isHovered ? 1 : 0;
+                const reduced = Boolean(window.pyxisReducedAnimations);
+                const animMs = reduced ? 100 : 220;
+                if (Math.abs(ts.hoverProgress - targetP) > 0.005) {
+                    const step = dt / animMs;
+                    ts.hoverProgress = targetP > ts.hoverProgress
+                        ? Math.min(1, ts.hoverProgress + step)
+                        : Math.max(0, ts.hoverProgress - step);
+                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                } else {
+                    ts.hoverProgress = targetP;
+                }
+
+                const eased = 1 - Math.pow(1 - ts.hoverProgress, 3);
+                const tabH = 3 + 19 * eased;
+                const baseLineY = -1;
+                const tabY = baseLineY - tabH;
+                const gap = 3;
+                const n = entries.length;
+
+                // Browser-style adaptive tab sizing (Chrome / VS Code):
+                // Fit all tabs at IDEAL_W (104px) when possible; compress uniformly down to MIN_W (48px);
+                // only scroll horizontally if even MIN_W exceeds available title bar width.
+                const IDEAL_TAB_W = 104;
+                const MIN_TAB_W = 48;
+                const idealTotal = n * IDEAL_TAB_W + Math.max(0, n - 1) * gap;
+                let tabW = IDEAL_TAB_W;
+                if (idealTotal > availW) {
+                    tabW = Math.max(MIN_TAB_W, (availW - Math.max(0, n - 1) * gap) / n);
+                }
+                const totalContentW = n * tabW + Math.max(0, n - 1) * gap;
+                const hasOverflow = totalContentW > availW + 1;
+                const arrowW = hasOverflow ? 14 : 0;
+                const clipLeft = leftX + arrowW;
+                const clipW = Math.max(20, availW - arrowW * 2);
+                const maxScroll = Math.max(0, totalContentW - clipW);
+                ts.scrollOffset = Math.max(0, Math.min(maxScroll, ts.scrollOffset || 0));
+                ts.maxScroll = maxScroll;
+                ts.hasOverflow = hasOverflow;
+                ts.leftArrowRect = hasOverflow ? { x: leftX, y: -26, w: arrowW, h: 25 } : null;
+                ts.rightArrowRect = hasOverflow ? { x: rightX - arrowW, y: -26, w: arrowW, h: 25 } : null;
+                ts.zoneRect = { x: leftX, y: -28, w: Math.min(availW, totalContentW + arrowW * 2), h: 28 };
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(clipLeft, -29, clipW, 29);
+                ctx.clip();
+
+                if (eased < 0.05) {
+                    // Ultra-thin 3px segmented glow strip matching exact expanded tab width & X positions
+                    for (let i = 0; i < n; i++) {
+                        const en = entries[i];
+                        const sx = clipLeft + i * (tabW + gap) - ts.scrollOffset;
+                        if (sx + tabW < clipLeft - 2 || sx > clipLeft + clipW + 2) continue;
+                        ctx.save();
+                        ctx.shadowOffsetX = 0;
+                        ctx.shadowOffsetY = 0;
+                        if (en.enabled) {
+                            ctx.shadowColor = en.color;
+                            ctx.shadowBlur = 6;
+                            ctx.globalAlpha = 0.92;
+                        } else {
+                            ctx.shadowBlur = 0;
+                            ctx.globalAlpha = 0.24;
+                        }
+                        ctx.fillStyle = en.color;
+                        window.PyxisUICanvasKit.traceRoundedRect(ctx, sx, tabY, tabW, tabH, 1.5);
+                        ctx.fill();
+                        ctx.restore();
+                        ts.tabRects.push({ key: en.key, x: sx, y: -26, w: tabW, h: 25 });
+                    }
+                } else {
+                    // Expanded browser-style tabs rising directly from their matching 3px bar
+                    const panelBg = (typeof getComputedStyle === "function" && typeof document !== "undefined" && document.documentElement)
+                        ? (getComputedStyle(document.documentElement).getPropertyValue("--bg-panel").trim() || "rgba(15, 18, 28, 0.92)")
+                        : "rgba(15, 18, 28, 0.92)";
+                    for (let i = 0; i < n; i++) {
+                        const en = entries[i];
+                        const tx = clipLeft + i * (tabW + gap) - ts.scrollOffset;
+                        if (tx + tabW < clipLeft - 2 || tx > clipLeft + clipW + 2) continue;
+                        const isHov = (ts.hoveredTabIdx === i);
+
+                        ctx.save();
+                        ctx.shadowOffsetX = 0;
+                        ctx.shadowOffsetY = 0;
+                        // Tab body (top rounded, flat bottom)
+                        ctx.beginPath();
+                        const r = Math.min(5, tabH * 0.4);
+                        ctx.moveTo(tx, baseLineY);
+                        ctx.lineTo(tx, tabY + r);
+                        ctx.quadraticCurveTo(tx, tabY, tx + r, tabY);
+                        ctx.lineTo(tx + tabW - r, tabY);
+                        ctx.quadraticCurveTo(tx + tabW, tabY, tx + tabW, tabY + r);
+                        ctx.lineTo(tx + tabW, baseLineY);
+                        ctx.closePath();
+
+                        // 4-level intensity ramp matching enabled x hover:
+                        // 1: ON + hover (1.0), 2: ON (0.7), 3: OFF + hover (0.5), 4: OFF (0.3)
+                        const borderLevel = en.enabled ? (isHov ? 1.0 : 0.7) : (isHov ? 0.5 : 0.3);
+
+                        // Outer centered neon glow rendered before the fill so it never washes over the interior
+                        if (en.enabled && eased > 0.6) {
+                            ctx.save();
+                            ctx.lineWidth = isHov ? 1.5 : 1.25;
+                            ctx.strokeStyle = en.color;
+                            ctx.globalAlpha = (isHov ? 0.65 : 0.30) * eased;
+                            ctx.shadowColor = en.color;
+                            ctx.shadowBlur = isHov ? 7 : 3;
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+
+                        ctx.shadowBlur = 0;
+                        ctx.shadowColor = "transparent";
+                        ctx.fillStyle = panelBg;
+                        ctx.globalAlpha = Math.min(0.96, 0.78 + 0.18 * eased);
+                        ctx.fill();
+
+                        ctx.lineWidth = isHov ? 1.5 : 1.25;
+                        ctx.strokeStyle = en.color;
+                        ctx.globalAlpha = borderLevel * (0.85 + 0.15 * eased);
+                        ctx.stroke();
+                        ctx.restore();
+
+                        if (eased > 0.35) {
+                            const textAlpha = Math.min(1, (eased - 0.35) / 0.5);
+                            const compact = tabW < 72;
+                            const badgeW = compact ? 8 : 24;
+                            const badgeH = compact ? 8 : 13;
+                            const badgeX = tx + tabW - badgeW - 5;
+                            const badgeY = tabY + (tabH - badgeH) * 0.5;
+                            const labelMaxW = Math.max(8, badgeX - (tx + 5) - 3);
+
+                            const badgeLevel = en.enabled ? (isHov ? 1.0 : 0.7) : (isHov ? 0.65 : 0.45);
+                            ctx.save();
+                            ctx.globalAlpha = textAlpha;
+                            ctx.font = compact ? "600 9.5px Consolas, monospace" : "600 10px Consolas, monospace";
+                            ctx.fillStyle = en.enabled ? (isHov ? "#ffffff" : "#cbd5e1") : (isHov ? "#94a3b8" : "#64748b");
+                            ctx.textAlign = "left";
+                            ctx.textBaseline = "middle";
+                            let lbl = en.label;
+                            if (ctx.measureText(lbl).width > labelMaxW) {
+                                while (lbl.length > 1 && ctx.measureText(lbl + "...").width > labelMaxW) {
+                                    lbl = lbl.slice(0, -1);
+                                }
+                                lbl = lbl + "...";
+                            }
+                            ctx.fillText(lbl, tx + 5, tabY + tabH * 0.5 + 0.5);
+
+                            if (compact) {
+                                // Compact status dot when tabs are squeezed narrow
+                                ctx.beginPath();
+                                ctx.arc(badgeX + badgeW * 0.5, badgeY + badgeH * 0.5, 3.2, 0, Math.PI * 2);
+                                if (en.enabled) {
+                                    ctx.fillStyle = en.color;
+                                    ctx.fill();
+                                } else {
+                                    ctx.strokeStyle = "#64748b";
+                                    ctx.lineWidth = 1.2;
+                                    ctx.stroke();
+                                }
+                            } else {
+                                // Crisp ON/OFF status badge (whole tab is clickable)
+                                ctx.fillStyle = en.enabled ? en.color : "rgba(18, 22, 31, 0.92)";
+                                ctx.globalAlpha = en.enabled ? textAlpha * (isHov ? 0.24 : 0.14) : textAlpha * 0.92;
+                                window.PyxisUICanvasKit.traceRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 4);
+                                ctx.fill();
+                                ctx.globalAlpha = textAlpha * badgeLevel;
+                                ctx.strokeStyle = en.enabled ? en.color : "#64748b";
+                                ctx.lineWidth = 1;
+                                ctx.stroke();
+
+                                ctx.globalAlpha = textAlpha * badgeLevel;
+                                ctx.font = "bold 8.5px Consolas, monospace";
+                                ctx.fillStyle = en.enabled ? en.color : "#94a3b8";
+                                ctx.textAlign = "center";
+                                ctx.textBaseline = "middle";
+                                ctx.fillText(en.enabled ? "ON" : "OFF", badgeX + badgeW * 0.5, badgeY + badgeH * 0.5 + 0.5);
+                            }
+                            ctx.restore();
+                        }
+
+                        ts.tabRects.push({ key: en.key, label: en.label, enabled: en.enabled, x: tx, y: tabY, w: tabW, h: tabH });
+                    }
+                }
+                ctx.restore();
+
+                // Overflow chevron scroll buttons when tabs exceed bar even at MIN_TAB_W
+                if (hasOverflow && eased > 0.25) {
+                    const arrowAlpha = Math.min(1, (eased - 0.25) / 0.5);
+                    ctx.save();
+                    ctx.font = "bold 11px monospace";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.globalAlpha = ts.scrollOffset > 0 ? arrowAlpha : arrowAlpha * 0.25;
+                    ctx.fillStyle = "#e2e8f0";
+                    ctx.fillText("<", leftX + arrowW * 0.5, tabY + tabH * 0.5 + 0.5);
+                    ctx.globalAlpha = ts.scrollOffset < maxScroll ? arrowAlpha : arrowAlpha * 0.25;
+                    ctx.fillText(">", rightX - arrowW * 0.5, tabY + tabH * 0.5 + 0.5);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            };
+
+            const oldPreviewMouseMove = node.onMouseMove;
+            node.onMouseMove = function(e, pos) {
+                if (oldPreviewMouseMove && oldPreviewMouseMove.apply(this, arguments)) return true;
+                if (this.flags && this.flags.collapsed) return;
+                const ts = this._pyxis_tab_strip_state;
+                if (!ts) return;
+                const zr = ts.zoneRect;
+                const inZone = Boolean(zr && pos[0] >= zr.x && pos[0] <= zr.x + zr.w && pos[1] >= zr.y && pos[1] <= zr.y + zr.h);
+                let hovIdx = -1;
+                if (inZone && ts.tabRects) {
+                    for (let i = 0; i < ts.tabRects.length; i++) {
+                        const r = ts.tabRects[i];
+                        if (pos[0] >= r.x && pos[0] <= r.x + r.w && pos[1] >= -28 && pos[1] <= 0) {
+                            hovIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (ts.isHovered !== inZone || ts.hoveredTabIdx !== hovIdx) {
+                    ts.isHovered = inZone;
+                    ts.hoveredTabIdx = hovIdx;
+                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                }
+            };
+
+            const oldPreviewMouseLeave = node.onMouseLeave;
+            node.onMouseLeave = function() {
+                if (oldPreviewMouseLeave) oldPreviewMouseLeave.apply(this, arguments);
+                const ts = this._pyxis_tab_strip_state;
+                if (ts && (ts.isHovered || ts.hoveredTabIdx !== -1)) {
+                    ts.isHovered = false;
+                    ts.hoveredTabIdx = -1;
+                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                }
+            };
+
+            const oldPreviewMouseDown = node.onMouseDown;
+            node.onMouseDown = function(e, pos) {
+                if (this.flags && this.flags.collapsed) {
+                    return oldPreviewMouseDown ? oldPreviewMouseDown.apply(this, arguments) : false;
+                }
+                const ts = this._pyxis_tab_strip_state;
+                if (ts && ts.zoneRect) {
+                    const zr = ts.zoneRect;
+                    if (pos[0] >= zr.x && pos[0] <= zr.x + zr.w && pos[1] >= zr.y && pos[1] <= zr.y + zr.h) {
+                        if (ts.leftArrowRect && pos[0] >= ts.leftArrowRect.x && pos[0] <= ts.leftArrowRect.x + ts.leftArrowRect.w) {
+                            ts.scrollOffset = Math.max(0, (ts.scrollOffset || 0) - 96);
+                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                            return true;
+                        }
+                        if (ts.rightArrowRect && pos[0] >= ts.rightArrowRect.x && pos[0] <= ts.rightArrowRect.x + ts.rightArrowRect.w) {
+                            ts.scrollOffset = Math.min(ts.maxScroll || 0, (ts.scrollOffset || 0) + 96);
+                            if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                            return true;
+                        }
+                        for (let i = 0; i < (ts.tabRects || []).length; i++) {
+                            const r = ts.tabRects[i];
+                            if (pos[0] >= r.x && pos[0] <= r.x + r.w && pos[1] >= -28 && pos[1] <= 0) {
+                                togglePreviewerOutputKey(this, r.key, Boolean(e && e.altKey));
+                                return true;
+                            }
+                        }
+                        return true;
+                    }
+                }
+                return oldPreviewMouseDown ? oldPreviewMouseDown.apply(this, arguments) : false;
             };
 
             const oldPreviewConnChange = node.onConnectionsChange;
@@ -509,15 +827,228 @@
         }
 
 
+        function resolvePreviewerOutputEntries(previewNode) {
+            if (!previewNode) return [];
+            const g = previewNode.graph || window.graph;
+            const entries = [];
+            const seenKeys = new Set();
+            const disabled = (previewNode.properties && Array.isArray(previewNode.properties.disabled_outputs))
+                ? previewNode.properties.disabled_outputs
+                : [];
+            const disabledSet = new Set(disabled);
+
+            function getOutputSlotIndex(outNode) {
+                if (!g || !g._nodes) return 0;
+                const outs = g._nodes
+                    .filter(n => n && (n.type === "System/Output" || n.type === "Output"))
+                    .sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+                const idx = outs.findIndex(n => n.id === outNode.id);
+                return idx >= 0 ? idx : 0;
+            }
+
+            function getOutputLabel(outNode) {
+                const props = (outNode && outNode.properties) || {};
+                const qid = String(props.queue_id || props.output_id || "").trim();
+                if (qid) return qid;
+                const rawTitle = String((outNode && outNode.title) || "").trim();
+                if (rawTitle && rawTitle.toLowerCase() !== "output") return rawTitle;
+                return "#" + String(outNode.id);
+            }
+
+            function addOutputNode(outNode) {
+                if (!outNode) return;
+                const key = "node:" + String(outNode.id);
+                if (seenKeys.has(key)) return;
+                seenKeys.add(key);
+                const slotIdx = getOutputSlotIndex(outNode);
+                const color = (window.resolveOutputAccentColor)
+                    ? window.resolveOutputAccentColor(outNode, slotIdx)
+                    : "#2dd4bf";
+                entries.push({
+                    key: key,
+                    node: outNode,
+                    nodeId: outNode.id,
+                    label: getOutputLabel(outNode),
+                    color: color,
+                    enabled: !disabledSet.has(key)
+                });
+            }
+
+            function findOutputNodeByToken(tok) {
+                if (!g || !g._nodes) return null;
+                const clean = String(tok || "").trim();
+                if (!clean) return null;
+                const lower = clean.toLowerCase();
+                for (let i = 0; i < g._nodes.length; i++) {
+                    const n = g._nodes[i];
+                    if (!n || (n.type !== "System/Output" && n.type !== "Output")) continue;
+                    const props = n.properties || {};
+                    if (String(n.id) === clean) return n;
+                    if (props.queue_id && String(props.queue_id).trim().toLowerCase() === lower) return n;
+                    if (props.output_id && String(props.output_id).trim().toLowerCase() === lower) return n;
+                    const t = String(n.title || "").trim();
+                    if (t && t.toLowerCase() !== "output" && t.toLowerCase() === lower) return n;
+                }
+                return null;
+            }
+
+            // Build reverse adjacency directly from g.links (SSOT) so empty inp.links=[]
+            // on Concatenate/router nodes never drops upstream Output branches.
+            const reverseAdj = new Map();
+            function addEdge(targetId, originId) {
+                if (targetId === undefined || targetId === null || originId === undefined || originId === null) return;
+                const tKey = String(targetId);
+                if (!reverseAdj.has(tKey)) reverseAdj.set(tKey, new Set());
+                reverseAdj.get(tKey).add(originId);
+            }
+            if (g && g.links) {
+                if (g.links instanceof Map) {
+                    g.links.forEach((lk) => { if (lk) addEdge(lk.target_id, lk.origin_id); });
+                } else {
+                    const vals = Object.values(g.links);
+                    for (let i = 0; i < vals.length; i++) {
+                        if (vals[i]) addEdge(vals[i].target_id, vals[i].origin_id);
+                    }
+                }
+            }
+            const allNodesList = (g && g._nodes) ? g._nodes : [];
+            for (let nIdx = 0; nIdx < allNodesList.length; nIdx++) {
+                const nd = allNodesList[nIdx];
+                if (!nd || !nd.inputs) continue;
+                for (let i = 0; i < nd.inputs.length; i++) {
+                    const inp = nd.inputs[i];
+                    if (!inp) continue;
+                    if (Array.isArray(inp.links) && inp.links.length > 0) {
+                        for (let j = 0; j < inp.links.length; j++) {
+                            const lk = g && g.links && g.links[inp.links[j]];
+                            if (lk) addEdge(nd.id, lk.origin_id);
+                        }
+                    }
+                    if (inp.link !== null && inp.link !== undefined) {
+                        const lk = g && g.links && g.links[inp.link];
+                        if (lk) addEdge(nd.id, lk.origin_id);
+                    }
+                }
+            }
+
+            const visited = new Set([String(previewNode.id)]);
+            function traceUpstream(originId) {
+                const key = String(originId);
+                if (!g || visited.has(key)) return;
+                visited.add(key);
+                const target = (typeof g.getNodeById === "function") ? g.getNodeById(originId) : (g._nodes_by_id && g._nodes_by_id[originId]);
+                if (!target) return;
+                const nType = String(target.type || "").toLowerCase();
+                if (nType.includes("output") || String(target.title || "").toLowerCase() === "output" || target.kind === "output") {
+                    addOutputNode(target);
+                    return;
+                }
+                const origins = reverseAdj.get(key);
+                if (origins) {
+                    origins.forEach((oid) => traceUpstream(oid));
+                }
+            }
+
+            const rootOrigins = reverseAdj.get(String(previewNode.id));
+            if (rootOrigins) {
+                rootOrigins.forEach((oid) => traceUpstream(oid));
+            }
+
+            const textIdsStr = String((previewNode.properties && previewNode.properties.output_ids) || "");
+            if (textIdsStr.trim()) {
+                const tokens = textIdsStr.split(/[,\s;]+/).map(s => s.trim()).filter(Boolean);
+                for (let i = 0; i < tokens.length; i++) {
+                    const tok = tokens[i];
+                    if (tok.toLowerCase() === "all" || tok === "*") continue;
+                    const matched = findOutputNodeByToken(tok);
+                    if (matched) {
+                        addOutputNode(matched);
+                    } else {
+                        const key = "token:" + tok;
+                        if (!seenKeys.has(key)) {
+                            seenKeys.add(key);
+                            const color = (window.resolveOutputAccentColor)
+                                ? window.resolveOutputAccentColor(null, entries.length)
+                                : "#2dd4bf";
+                            entries.push({
+                                key: key,
+                                node: null,
+                                nodeId: null,
+                                label: tok,
+                                color: color,
+                                enabled: !disabledSet.has(key)
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Deterministic browser tab ordering matching Queue Order, then node ID
+            entries.sort((a, b) => {
+                const qa = a.node && a.node.properties ? (Number(a.node.properties.queue_order) || 0) : 9999;
+                const qb = b.node && b.node.properties ? (Number(b.node.properties.queue_order) || 0) : 9999;
+                if (qa !== qb) return qa - qb;
+                return Number(a.nodeId || 0) - Number(b.nodeId || 0);
+            });
+
+            return entries;
+        }
+
+        function togglePreviewerOutputKey(previewNode, key, isSolo) {
+            if (!previewNode || !key) return;
+            if (!previewNode.properties) previewNode.properties = {};
+            if (!Array.isArray(previewNode.properties.disabled_outputs)) {
+                previewNode.properties.disabled_outputs = [];
+            }
+            const entries = resolvePreviewerOutputEntries(previewNode);
+            const ts = previewNode._pyxis_tab_strip_state || (previewNode._pyxis_tab_strip_state = {});
+            let disabled = new Set(previewNode.properties.disabled_outputs);
+
+            if (isSolo) {
+                const enabledKeys = entries.filter(e => !disabled.has(e.key)).map(e => e.key);
+                if (enabledKeys.length === 1 && enabledKeys[0] === key && Array.isArray(ts.soloBackup)) {
+                    disabled = new Set(ts.soloBackup);
+                    ts.soloBackup = null;
+                } else {
+                    ts.soloBackup = Array.from(disabled);
+                    disabled = new Set(entries.map(e => e.key).filter(k => k !== key));
+                }
+            } else {
+                ts.soloBackup = null;
+                if (disabled.has(key)) disabled.delete(key);
+                else disabled.add(key);
+            }
+
+            previewNode.properties.disabled_outputs = Array.from(disabled);
+            if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.commitNodeState === "function") {
+                window.PyxisUINodeLifecycle.commitNodeState(previewNode, { resize: false, undoTag: "toggle_previewer_output_tab", saveDelay: 50 });
+            } else if (window.__pyxis_schedule_save) {
+                window.__pyxis_schedule_save(50);
+            }
+            if (previewNode.setDirtyCanvas) previewNode.setDirtyCanvas(true, true);
+            if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncFloatingHeaderTabs === "function" && previewNode.id !== undefined) {
+                window.PyxisNodePlayerManager.syncFloatingHeaderTabs(String(previewNode.id));
+            }
+        }
+
+        window.resolvePreviewerOutputEntries = resolvePreviewerOutputEntries;
+        window.togglePreviewerOutputKey = togglePreviewerOutputKey;
+
         function setupOutputNode(node) {
             if (!node.properties) node.properties = {};
             node.properties.apply_to = normalizeOutputApplyTo(node.properties.apply_to);
             if (node.properties.queue_id === undefined) node.properties.queue_id = "";
             if (node.properties.queue_order === undefined) node.properties.queue_order = "";
             if (node.properties.origin_align === undefined) node.properties.origin_align = 5;
+            if (node.properties.enabled === undefined) node.properties.enabled = true;
+            if (node.properties.tree_folded === undefined) node.properties.tree_folded = false;
 
             node.widgets_up = true;
             node._hovered_align_point = null;
+            node._pyxis_last_drag_pos = null;
+            node._gen_switch_anim = node.properties.enabled ? 1 : 0;
+            node._gen_switch_bounds = null;
+            node._fold_badge_bounds = null;
 
             const ALIGN_POINTS = {
                 7: { col: 0, row: 0, name: "Top-Left" },
@@ -556,17 +1087,17 @@
             ];
 
             node.computeSize = function() {
-                let base_w = 200;
+                let base_w = 224;
                 let text_req_w = 0;
                 const props = this.properties || node.properties || {};
                 ["queue_id", "queue_order"].forEach(k => {
                     const val = String(props[k] || "");
                     if (val.length > 0) {
-                        const tw = getExactTextWidth(val, "bold 11px Consolas, monospace");
+                        const tw = window.PyxisUICanvasKit.getExactTextWidth(val, "bold 11px Consolas, monospace");
                         if (tw > text_req_w) text_req_w = tw;
                     }
                 });
-                const rightReserve = getNodeRightReserve(this);
+                const rightReserve = window.PyxisUICanvasKit.getNodeRightReserve(this);
                 const boxW = Math.max(75, Math.ceil(text_req_w + 28));
                 return [Math.max(base_w, 22 + boxW + rightReserve), 214];
             };
@@ -589,11 +1120,7 @@
                 const w1 = node.addWidget("text", "Queue ID", curQueueId, function(val) {
                     const cleanVal = String(val || "").replace(/[\r\n]+/g, " ");
                     node.properties.queue_id = cleanVal;
-                    if (node.computeSize) {
-                        node.size = node.computeSize();
-                    }
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                    window.PyxisUINodeLifecycle.commitNodeState(node, { saveDelay: 50 });
                     if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange === "function") {
                         window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange(node);
                     }
@@ -607,11 +1134,7 @@
                 const w2 = node.addWidget("text", "Queue Order", curQueueOrder, function(val) {
                     const cleanVal = String(val || "").replace(/[\r\n]+/g, " ");
                     node.properties.queue_order = cleanVal;
-                    if (node.computeSize) {
-                        node.size = node.computeSize();
-                    }
-                    if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
-                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                    window.PyxisUINodeLifecycle.commitNodeState(node, { saveDelay: 50 });
                 });
                 w2.property = "queue_order";
                 w2.last_y = 168;
@@ -636,6 +1159,22 @@
                 if (oldDraw) oldDraw.call(this, ctx);
                 if (this.flags && this.flags.collapsed) return;
 
+                // Track dragging delta ONLY while the user is actively dragging this folded Output node
+                if (this.pos) {
+                    const gCanvas = (this.graph && this.graph.list_of_graphcanvas && this.graph.list_of_graphcanvas[0]) || (typeof LGraphCanvas !== "undefined" ? LGraphCanvas.active_canvas : null);
+                    const isActivelyDragged = Boolean(
+                        gCanvas && (gCanvas.node_dragged === this || (gCanvas.dragging_canvas === false && gCanvas.selected_nodes && gCanvas.selected_nodes[this.id] && gCanvas.node_dragged))
+                    );
+                    if (isActivelyDragged && this._pyxis_last_drag_pos && this.properties && this.properties.tree_folded) {
+                        const ddx = this.pos[0] - this._pyxis_last_drag_pos[0];
+                        const ddy = this.pos[1] - this._pyxis_last_drag_pos[1];
+                        if ((Math.abs(ddx) > 0.01 || Math.abs(ddy) > 0.01) && window.PyxisTreeFoldManager) {
+                            window.PyxisTreeFoldManager.translateExclusiveHiddenNodes(this, ddx, ddy);
+                        }
+                    }
+                    this._pyxis_last_drag_pos = [this.pos[0], this.pos[1]];
+                }
+
                 if (this.widgets && this.widgets.length >= 2) {
                     this.widgets[0].y = 145;
                     this.widgets[0].last_y = 145;
@@ -648,6 +1187,33 @@
                     this.inputs[6].pos = [10, 154];
                     this.inputs[7].label = " ";
                     this.inputs[7].pos = [10, 177];
+                }
+
+                const isEnabled = this.properties.enabled !== false;
+                const isFolded = Boolean(this.properties.tree_folded);
+                const upstreamCount = Number(this._pyxis_upstream_count || 0);
+                const hiddenCount = Number(this._pyxis_folded_hidden_count || 0);
+
+                // Stacked deck indicator on left edge when tree is folded
+                if (isFolded) {
+                    const accentHex = (typeof getComputedStyle === "function" && typeof document !== "undefined" && document.documentElement)
+                        ? (getComputedStyle(document.documentElement).getPropertyValue("--accent-primary").trim() || "#2dd4bf")
+                        : "#2dd4bf";
+                    const cardH = Math.max(40, (this.size[1] || 214) - 16);
+                    ctx.save();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = accentHex;
+                    ctx.globalAlpha = 0.42;
+                    ctx.beginPath();
+                    ctx.moveTo(-4, 12);
+                    ctx.quadraticCurveTo(-7, 12 + cardH * 0.5, -4, 12 + cardH - 8);
+                    ctx.stroke();
+                    ctx.globalAlpha = 0.20;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, 18);
+                    ctx.quadraticCurveTo(-11, 12 + cardH * 0.5, -8, 12 + cardH - 14);
+                    ctx.stroke();
+                    ctx.restore();
                 }
 
                 ctx.save();
@@ -670,18 +1236,72 @@
 
                 this._apply_badge_bounds = { x: applyBadgeX, y: badgeY, w: applyBadgeW, h: badgeH };
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = "#0ea5e9";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(applyBadgeX, badgeY, applyBadgeW, badgeH, 10);
-                else ctx.rect(applyBadgeX, badgeY, applyBadgeW, badgeH);
+                window.PyxisUICanvasKit.drawHeaderBadge(ctx, this._apply_badge_bounds, applyText, {
+                    bg: "rgba(18, 22, 31, 0.85)",
+                    border: "#0ea5e9",
+                    textColor: "#38bdf8",
+                    font: "bold 10px monospace",
+                    lineWidth: 1.2,
+                    radius: 10,
+                    baselineY: badgeY + 14
+                });
+
+                // Tree Fold capsule immediately to the left of the apply_to badge
+                const foldAccent = (typeof getComputedStyle === "function" && typeof document !== "undefined" && document.documentElement)
+                    ? (getComputedStyle(document.documentElement).getPropertyValue("--accent-primary").trim() || "#2dd4bf")
+                    : "#2dd4bf";
+                const countStr = isFolded ? String(hiddenCount > 0 ? hiddenCount : upstreamCount) : "";
+                ctx.font = "bold 10px monospace";
+                const foldW = isFolded ? Math.max(38, 22 + ctx.measureText(countStr).width + 6) : 22;
+                const foldX = applyBadgeX - foldW - 6;
+                this._fold_badge_bounds = { x: foldX, y: badgeY, w: foldW, h: badgeH };
+
+                const nowPerf = (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : Date.now();
+                const pulseActive = Boolean(this._pyxis_fold_pulse_until && this._pyxis_fold_pulse_until > nowPerf);
+                if (pulseActive && this.setDirtyCanvas) {
+                    this.setDirtyCanvas(true, false);
+                }
+
+                ctx.save();
+                ctx.globalAlpha = upstreamCount === 0 && !isFolded ? 0.28 : 1;
+                if (pulseActive) {
+                    ctx.shadowColor = foldAccent;
+                    ctx.shadowBlur = 10;
+                }
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, foldX, badgeY, foldW, badgeH, 10);
+                ctx.fillStyle = "rgba(18, 22, 31, 0.88)";
                 ctx.fill();
+                ctx.lineWidth = isFolded ? 1.4 : 1.1;
+                ctx.strokeStyle = isFolded ? foldAccent : "rgba(148, 163, 184, 0.45)";
                 ctx.stroke();
 
-                ctx.fillStyle = "#38bdf8";
-                ctx.textAlign = "center";
-                ctx.fillText(applyText, applyBadgeX + applyBadgeW / 2, badgeY + 14);
+                // Geometric fold chevron icon
+                const icX = foldX + 11;
+                const icY = badgeY + badgeH * 0.5;
+                ctx.strokeStyle = isFolded ? foldAccent : "#cbd5e1";
+                ctx.lineWidth = 1.6;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                if (isFolded) {
+                    ctx.moveTo(icX - 2.5, icY - 3.5);
+                    ctx.lineTo(icX + 2, icY);
+                    ctx.lineTo(icX - 2.5, icY + 3.5);
+                } else {
+                    ctx.moveTo(icX + 2.5, icY - 3.5);
+                    ctx.lineTo(icX - 2, icY);
+                    ctx.lineTo(icX + 2.5, icY + 3.5);
+                }
+                ctx.stroke();
+
+                if (isFolded && countStr) {
+                    ctx.font = "bold 10px monospace";
+                    ctx.fillStyle = "#e2e8f0";
+                    ctx.textAlign = "left";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(countStr, foldX + 19, badgeY + badgeH * 0.5 + 0.5);
+                }
+                ctx.restore();
 
                 const cx = (this.size[0] || 200) - 55;
                 const cy = 82;
@@ -778,6 +1398,54 @@
                 ctx.fillText(alignLabel, cx, cy + sp + 15);
                 ctx.restore();
 
+                // Minimalist Line Generator ON/OFF pill switch in bottom-right free area
+                if (typeof this._drawGeneratorSwitch === "function") {
+                    this._drawGeneratorSwitch(ctx);
+                }
+
+                ctx.restore();
+            };
+
+            node._drawGeneratorSwitch = function(ctx) {
+                const cx = (this.size[0] || 224) - 55;
+                const isEnabled = this.properties && this.properties.enabled !== false;
+                const swW = 32;
+                const swH = 16;
+                const swX = Math.round(cx - swW * 0.5);
+                const swY = 160;
+                this._gen_switch_bounds = { x: swX - 4, y: swY - 4, w: swW + 8, h: swH + 20 };
+
+                const targetSw = isEnabled ? 1 : 0;
+                if (this._gen_switch_anim === undefined) this._gen_switch_anim = targetSw;
+                if (window.pyxisReducedAnimations) {
+                    this._gen_switch_anim = targetSw;
+                } else if (Math.abs(this._gen_switch_anim - targetSw) > 0.01) {
+                    this._gen_switch_anim += (targetSw - this._gen_switch_anim) * 0.30;
+                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, false);
+                } else {
+                    this._gen_switch_anim = targetSw;
+                }
+
+                const swAccent = "#10B981";
+                ctx.save();
+                window.PyxisUICanvasKit.traceRoundedRect(ctx, swX, swY, swW, swH, swH * 0.5);
+                ctx.fillStyle = isEnabled ? "rgba(16, 185, 129, 0.35)" : "rgba(18, 22, 31, 0.90)";
+                ctx.fill();
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = isEnabled ? swAccent : "#475569";
+                ctx.stroke();
+
+                const knobX = swX + 8 + this._gen_switch_anim * (swW - 16);
+                ctx.beginPath();
+                ctx.arc(knobX, swY + swH * 0.5, 5.2, 0, Math.PI * 2);
+                ctx.fillStyle = isEnabled ? "#ffffff" : "#94a3b8";
+                ctx.fill();
+
+                ctx.font = "bold 9px monospace";
+                ctx.fillStyle = isEnabled ? "#a7f3d0" : "#94a3b8";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "top";
+                ctx.fillText(isEnabled ? "ON" : "OFF", cx, swY + swH + 4);
                 ctx.restore();
             };
 
@@ -816,6 +1484,32 @@
             node.onMouseDown = function(e, pos, canvas) {
                 if (oldMouseDown && oldMouseDown.call(this, e, pos, canvas)) return true;
 
+                if (this._fold_badge_bounds) {
+                    const fb = this._fold_badge_bounds;
+                    if (pos[0] >= fb.x && pos[0] <= fb.x + fb.w &&
+                        pos[1] >= fb.y && pos[1] <= fb.y + fb.h) {
+                        if (window.PyxisTreeFoldManager && typeof window.PyxisTreeFoldManager.toggleOutputFold === "function") {
+                            window.PyxisTreeFoldManager.toggleOutputFold(this);
+                        }
+                        return true;
+                    }
+                }
+
+                if (this._gen_switch_bounds) {
+                    const sb = this._gen_switch_bounds;
+                    if (pos[0] >= sb.x && pos[0] <= sb.x + sb.w &&
+                        pos[1] >= sb.y && pos[1] <= sb.y + sb.h) {
+                        this.properties.enabled = (this.properties.enabled === false);
+                        if (window.PyxisTreeFoldManager && typeof window.PyxisTreeFoldManager.recomputeVisibility === "function") {
+                            window.PyxisTreeFoldManager.recomputeVisibility(this.graph || window.graph);
+                        }
+                        if (this.graph) this.graph.change();
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "toggle_output_enabled", saveDelay: 50 });
+                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
+                        return true;
+                    }
+                }
+
                 if (this._apply_badge_bounds) {
                     const b = this._apply_badge_bounds;
                     if (pos[0] >= b.x && pos[0] <= b.x + b.w &&
@@ -828,12 +1522,8 @@
                         const nextIdx = (idx + 1) % modes.length;
                         this.properties.apply_to = modes[nextIdx];
 
-                        if (window.PyxisUndoManager && typeof window.PyxisUndoManager.recordState === "function") {
-                            window.PyxisUndoManager.recordState("change_output_apply_to");
-                        }
                         if (this.graph) this.graph.change();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "change_output_apply_to", saveDelay: 50 });
                         if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange === "function") {
                             window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange(this);
                         }
@@ -855,12 +1545,8 @@
                 if (closestClick !== null) {
                     if (this.properties.origin_align !== closestClick) {
                         this.properties.origin_align = closestClick;
-                        if (window.PyxisUndoManager && typeof window.PyxisUndoManager.recordState === "function") {
-                            window.PyxisUndoManager.recordState("change_origin_align");
-                        }
                         if (this.graph) this.graph.change();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "change_origin_align", saveDelay: 50 });
                     }
                     return true;
                 }
@@ -871,6 +1557,9 @@
                 if (oldConfigure) oldConfigure.call(this, info);
                 if (!this.properties) this.properties = {};
                 this.properties.apply_to = normalizeOutputApplyTo(this.properties.apply_to);
+                if (this.pos) {
+                    this._pyxis_last_drag_pos = [this.pos[0], this.pos[1]];
+                }
                 updateSalidaInputs();
             };
 
@@ -890,6 +1579,9 @@
             const oldConnChange = node.onConnectionsChange;
             node.onConnectionsChange = function() {
                 if (oldConnChange) oldConnChange.apply(this, arguments);
+                if (window.PyxisTreeFoldManager && typeof window.PyxisTreeFoldManager.recomputeVisibility === "function") {
+                    window.PyxisTreeFoldManager.recomputeVisibility(this.graph);
+                }
                 if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange === "function") {
                     window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange(this);
                 }
@@ -898,6 +1590,9 @@
             const oldRemoved = node.onRemoved;
             node.onRemoved = function() {
                 if (oldRemoved) oldRemoved.apply(this, arguments);
+                if (window.PyxisTreeFoldManager && typeof window.PyxisTreeFoldManager.recomputeVisibility === "function") {
+                    window.PyxisTreeFoldManager.recomputeVisibility(this.graph || window.graph, { clearAnims: true });
+                }
                 if (window.PyxisNodePlayerManager && typeof window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange === "function") {
                     window.PyxisNodePlayerManager.syncPreviewWindowsForGraphChange(null);
                 }

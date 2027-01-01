@@ -87,7 +87,8 @@ Positioned in the bottom-left corner of the canvas:
 3. **Centre View (`Home` / `Reset View`):** Repositions the camera to centre all nodes within the viewport at an optimal zoom factor.
 4. **Zoom In (`Zoom In` / `+`):** Increases magnification focused on the viewport centre.
 5. **Zoom Out (`Zoom Out` / `-`):** Decreases magnification for a panoramic overview of the complete graph.
-6. **Default Preset (`Default Preset`):** Resets the canvas to the initial standard graph skeleton (`Main Loop` $\to$ `Output`).
+6. **Drag Mode (`Select Box / Pan Canvas`):** Toggles left-click dragging on empty canvas background between drawing a multi-selection box (default) and panning the viewport. Especially useful on Mac trackpads, touch tablets, or mice without a middle button. While *Pan Canvas* mode is active, holding `Ctrl` still lets you draw a selection box, and your preference is saved automatically across Aegisub sessions.
+7. **Default Preset (`Default Preset`):** Resets the canvas to the initial standard graph skeleton (`Main Loop` $\to$ `Output`).
 
 ---
 
@@ -154,10 +155,10 @@ Pyxis organises its nodes across 8 functional categories, each identified by a d
 
 | Action | Mouse / Keyboard Control | Result |
 | :--- | :--- | :--- |
-| **Pan Canvas** | Middle Mouse Button (wheel click) or Right-click and drag | Pans the camera in any direction. |
+| **Pan Canvas** | Middle Mouse Button (wheel click), Right-click and drag, or Left-click drag in *Pan Canvas* mode | Pans the camera in any direction. |
 | **Adjust Zoom** | Mouse Scroll Wheel | Smoothly zooms into or out of the canvas. |
 | **Select / Move Node** | Left-click header and drag | Selects and repositions nodes individually. |
-| **Box Multi-Selection** | Left-click and drag on empty canvas background | Draws a rectangular marquee selection box. |
+| **Box Multi-Selection** | Left-click and drag on empty canvas background (or `Ctrl` + drag in *Pan Canvas* mode) | Draws a rectangular marquee selection box. |
 | **Create Connection (Cable)** | Drag from output socket `(o)` to input socket `(o)` | Connects two compatible nodes with an elastic wire. |
 | **Disconnect Port** | Click on a connected socket | Detaches and removes the connected cable. |
 | **Node Spawn Context Menu** | Right-click on empty canvas background | Opens the node catalogue and quick search palette. |

@@ -13,11 +13,31 @@ Supports:
 
 from __future__ import annotations
 
+import functools
 import re
 import math
 import random
 from collections import OrderedDict
 from typing import Any, Dict, Optional
+
+_RE_ALPHA_COLOR = re.compile(r'^&?[hH]?([0-9a-fA-F]{2})[0-9a-fA-F]{6}&?$')
+_RE_ALPHA_HEX = re.compile(r'^&?[hH]([0-9a-fA-F]{1,2})&?$')
+_RE_ALPHA_RAW_HEX = re.compile(r'^[0-9a-fA-F]{1,2}$')
+_RE_HEX_3 = re.compile(r'^[0-9a-fA-F]{3}$')
+_RE_HEX_6_PREFIX = re.compile(r'^[0-9a-fA-F]{6}')
+_RE_HEX_BYTE_PAIRS = re.compile(r'[0-9a-fA-F]{2}')
+_RE_HEX_6_ANY = re.compile(r'([0-9a-fA-F]{6})')
+_RE_ASS_HEX_LIT = re.compile(r'^&[hH][0-9a-fA-F]+&?$')
+_RE_SIMPLE_NUM_LIT = re.compile(r'^[+-]?\d+(?:\.\d+)?$')
+_RE_MULTI_C_TAG = re.compile(r'^([1-4]+)c$')
+_RE_MULTI_A_TAG = re.compile(r'^([1-4]+)a$')
+_RE_CENTER_WORD_CI = re.compile(r'\bcenter\b', re.IGNORECASE)
+_RE_CLIP_DRAW_MOVE = re.compile(r'\bm\s+-?\d+')
+_RE_HORIZ_WS = re.compile(r'[ \t]+')
+_RE_BRACES = re.compile(r'[{}]+')
+_RE_STR_PREFIX_QUOTE = re.compile(r'^([rRuUfFbB]{0,2})(["\'])')
+_RE_NEWLINE_NAMED_ESC = re.compile(r'^\{[A-Z0-9 -]+\}')
+_ASCII_IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 
 _AST_EXPR_CACHE: OrderedDict[str, Any] = OrderedDict()
 _MAX_AST_EXPR_CACHE = 2048
@@ -25,6 +45,9 @@ _MAX_AST_EXPR_CACHE = 2048
 def clear_string_eval_cache():
     """Clears cached compiled string evaluation expressions and engine statement/part caches."""
     _AST_EXPR_CACHE.clear()
+    _find_matching_paren_end.cache_clear()
+    _split_top_level_commas_cached.cache_clear()
+    _split_top_level_ternary.cache_clear()
     import sys as _sys
     ne_mod = _sys.modules.get("domain.node_engine") or _sys.modules.get("node_engine")
     if ne_mod is not None:
@@ -233,11 +256,11 @@ def _format_ass_alpha(val: Any) -> str:
     if not s:
         return "&H00&"
 
-    m_color = re.match(r'^&?[hH]?([0-9a-fA-F]{2})[0-9a-fA-F]{6}&?$', s)
+    m_color = _RE_ALPHA_COLOR.match(s)
     if m_color:
         return f"&H{m_color.group(1).upper()}&"
 
-    m_hex = re.match(r'^&?[hH]([0-9a-fA-F]{1,2})&?$', s)
+    m_hex = _RE_ALPHA_HEX.match(s)
     if m_hex:
         return f"&H{m_hex.group(1).upper().zfill(2)}&"
 
@@ -248,7 +271,7 @@ def _format_ass_alpha(val: Any) -> str:
     except ValueError:
         pass
 
-    m_raw_hex = re.match(r'^[0-9a-fA-F]{1,2}$', s)
+    m_raw_hex = _RE_ALPHA_RAW_HEX.match(s)
     if m_raw_hex:
         return f"&H{m_raw_hex.group(0).upper().zfill(2)}&"
 
@@ -290,19 +313,19 @@ def _clean_ass_color(col: Any) -> str:
             return rgb_to_ass_color(*parse_color_to_rgb(s))
         except ImportError:
             h = s[1:]
-            if len(h) == 3 and re.match(r'^[0-9a-fA-F]{3}$', h):
+            if len(h) == 3 and _RE_HEX_3.match(h):
                 h = "".join(c * 2 for c in h)
-            if len(h) >= 6 and re.match(r'^[0-9a-fA-F]{6}', h):
+            if len(h) >= 6 and _RE_HEX_6_PREFIX.match(h):
                 r, g, b = h[0:2], h[2:4], h[4:6]
                 return f"&H{b.upper()}{g.upper()}{r.upper()}&"
     if s.isdigit():
         return f"&H{int(s) & 0xFFFFFF:06X}&"
-    m = re.findall(r'[0-9a-fA-F]{2}', s)
+    m = _RE_HEX_BYTE_PAIRS.findall(s)
     if len(m) >= 4:
         return f"&H{''.join(m[-3:]).upper()}&"
     elif len(m) == 3:
         return f"&H{''.join(m).upper()}&"
-    m_hex = re.search(r'([0-9a-fA-F]{6})', s)
+    m_hex = _RE_HEX_6_ANY.search(s)
     if m_hex:
         return f"&H{m_hex.group(1).upper()}&"
     return s
@@ -555,24 +578,35 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
     if isinstance(context, dict):
         ctx_id = id(context)
-        helpers = context.get("_eval_helpers_cache")
-        if helpers is None or context.get("_eval_helpers_cache_ctx_id") != ctx_id:
+        ctx_get = context.get
+        helpers = ctx_get("_eval_helpers_cache")
+        if helpers is None or ctx_get("_eval_helpers_cache_ctx_id") != ctx_id:
             helpers = _build_context_eval_helpers(context)
             context["_eval_helpers_cache"] = helpers
             context["_eval_helpers_cache_ctx_id"] = ctx_id
-        eval_locals: Dict[str, Any] = dict(context)
+        has_fx_keys = ("fx_i" in context or "fx_n" in context or "fx_i" in helpers or "fx_n" in helpers)
+        if has_fx_keys:
+            eval_locals: Dict[str, Any] = dict(context)
+        else:
+            eval_locals = dict(_DEFAULT_SUBLOOP_LOCALS)
+            eval_locals.update(context)
+        for k, v in context.items():
+            if type(v) is dict and (not isinstance(k, str) or not k.startswith('_')):
+                eval_locals[k] = AttrDict(v)
         eval_locals.update(helpers)
     else:
         helpers = _build_context_eval_helpers(None)
-        eval_locals = dict(helpers)
+        has_fx_keys = ("fx_i" in helpers or "fx_n" in helpers)
+        if has_fx_keys:
+            eval_locals = dict(helpers)
+        else:
+            eval_locals = dict(_DEFAULT_SUBLOOP_LOCALS)
+            eval_locals.update(helpers)
 
     eval_locals["context"] = eval_locals
+    el_get = eval_locals.get
 
-    for k, v in eval_locals.items():
-        if type(v) is dict and not str(k).startswith('_'):
-            eval_locals[k] = AttrDict(v)
-
-    unit_obj = eval_locals.get("active_unit")
+    unit_obj = el_get("active_unit")
     if unit_obj:
         if "syl" not in eval_locals or eval_locals["syl"] is None or isinstance(eval_locals["syl"], int):
             syl_candidate = getattr(unit_obj, "_syl_obj", None)
@@ -594,36 +628,34 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if "line" not in eval_locals:
             eval_locals["line"] = eval_locals["l"]
 
-    val_max_j = eval_locals.get("maxj", eval_locals.get("fx_n", 1))
+    val_max_j = el_get("maxj", el_get("fx_n", 1))
     eval_locals["maxj"] = val_max_j
     if "maxloop" not in eval_locals:
         eval_locals["maxloop"] = val_max_j
     if "j" not in eval_locals:
         eval_locals["j"] = eval_locals["fx_i"] if "fx_i" in eval_locals else 1
 
-    if "fx_i" in eval_locals or "fx_n" in eval_locals:
-        _fx_i_def = eval_locals.get("fx_i", 1)
-        _fx_n_def = eval_locals.get("fx_n", eval_locals.get("maxloop", 1))
+    if has_fx_keys:
+        _fx_i_def = el_get("fx_i", 1)
+        _fx_n_def = el_get("fx_n", el_get("maxloop", 1))
+        el_setdefault = eval_locals.setdefault
         for si_k, sn_k, sm_k, li_k, ln_k, lm_k, has_fx in _SUBLOOP_KEY_TUPLES:
-            i_val_p = eval_locals.get(si_k, eval_locals.get(li_k, _fx_i_def if has_fx and "fx_i" in eval_locals else 1))
-            n_val_p = eval_locals.get(sn_k, eval_locals.get(ln_k, _fx_n_def if has_fx and "fx_n" in eval_locals else 1))
-            m_val_p = eval_locals.get(sm_k, eval_locals.get(lm_k, n_val_p))
-            eval_locals.setdefault(si_k, i_val_p)
-            eval_locals.setdefault(li_k, i_val_p)
-            eval_locals.setdefault(sn_k, n_val_p)
-            eval_locals.setdefault(ln_k, n_val_p)
-            eval_locals.setdefault(sm_k, m_val_p)
-            eval_locals.setdefault(lm_k, m_val_p)
-        eval_locals.setdefault("total_pixels", eval_locals.get("ip_n", 1))
-        eval_locals.setdefault("c_col", 1)
-        eval_locals.setdefault("c_row", 1)
-        eval_locals.setdefault("an_j", eval_locals.get("an_i", 1))
+            i_val_p = el_get(si_k, el_get(li_k, _fx_i_def if has_fx and "fx_i" in eval_locals else 1))
+            n_val_p = el_get(sn_k, el_get(ln_k, _fx_n_def if has_fx and "fx_n" in eval_locals else 1))
+            m_val_p = el_get(sm_k, el_get(lm_k, n_val_p))
+            el_setdefault(si_k, i_val_p)
+            el_setdefault(li_k, i_val_p)
+            el_setdefault(sn_k, n_val_p)
+            el_setdefault(ln_k, n_val_p)
+            el_setdefault(sm_k, m_val_p)
+            el_setdefault(lm_k, m_val_p)
+        el_setdefault("total_pixels", el_get("ip_n", 1))
+        el_setdefault("c_col", 1)
+        el_setdefault("c_row", 1)
+        el_setdefault("an_j", el_get("an_i", 1))
         for k_alias in ("order", "style", "actor", "effect", "layer"):
-            eval_locals.setdefault(k_alias, k_alias)
+            el_setdefault(k_alias, k_alias)
     else:
-        for k_def, v_def in _DEFAULT_SUBLOOP_LOCALS.items():
-            if k_def not in eval_locals:
-                eval_locals[k_def] = v_def
         if "an_i" in eval_locals:
             eval_locals["an_j"] = eval_locals["an_i"]
         if "ip_n" in eval_locals:
@@ -667,6 +699,13 @@ def _prepare_eval_locals(context: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
     if InkNamespace is not None:
         eval_locals["ink"] = InkNamespace(eval_locals)
+    from domain.source_metadata import get_source_metadata
+    _meta_src = get_source_metadata(context)
+    eval_locals["meta"] = _meta_src
+    if "frame_dur" not in eval_locals:
+        eval_locals["frame_dur"] = _meta_src.frame_dur_ms
+    if "fd" not in eval_locals:
+        eval_locals["fd"] = eval_locals["frame_dur"]
 
     fx_existing = eval_locals.get("fx")
     if fx_existing is None or not isinstance(fx_existing, FxContext):
@@ -889,7 +928,7 @@ def protect_ass_backslashes_in_quotes(expr_str: str) -> str:
                 elif nxt == 'U' and bi + 9 < b_len and all(c in _HEX_CHARS for c in body[bi + 2 : bi + 10]):
                     out_body.append(body[bi : bi + 10])
                     bi += 10
-                elif nxt == 'N' and not is_fstring and re.match(r'^\{[A-Z0-9 -]+\}', body[bi + 2 :]):
+                elif nxt == 'N' and not is_fstring and _RE_NEWLINE_NAMED_ESC.match(body[bi + 2 :]):
                     out_body.append('\\N')
                     bi += 2
                 else:
@@ -906,6 +945,7 @@ def protect_ass_backslashes_in_quotes(expr_str: str) -> str:
     return "".join(out)
 
 
+@functools.lru_cache(maxsize=4096)
 def _find_matching_paren_end(s: str, open_idx: int) -> int:
     """Returns index of matching ')' for '(' at open_idx, respecting nested delimiters and quotes, or -1."""
     n = len(s)
@@ -958,7 +998,7 @@ def _is_single_quoted_literal(s: str) -> bool:
     c = s.strip()
     if len(c) < 2:
         return False
-    m = re.match(r'^([rRuUfFbB]{0,2})(["\'])', c)
+    m = _RE_STR_PREFIX_QUOTE.match(c)
     if not m:
         return False
     prefix = m.group(1).lower()
@@ -1240,14 +1280,15 @@ def eval_python_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, de
             _, val_true, cond, val_false = parsed_lua
             cond_val = eval_python_expr(cond, context, default=False)
             chosen = val_true if bool(cond_val) else val_false
-            if re.match(r'^&[hH][0-9a-fA-F]+&?$', chosen):
+            if _RE_ASS_HEX_LIT.match(chosen):
                 return chosen
             return eval_python_expr(chosen, context, default=chosen)
 
-    frame_dur = 41.708
+    from domain.source_metadata import get_active_step_dur_ms
+
+    frame_dur = get_active_step_dur_ms(context)
     ratio = 1.0
     if isinstance(context, dict):
-        frame_dur = float(context.get("frame_dur", context.get("fd", 41.708)))
         ratio = float(context.get("ratio", context.get("module", 1.0)))
 
     def _preprocess_code_segment(seg: str) -> str:
@@ -1294,10 +1335,11 @@ def expand_unit_shortcuts(text: str, context: Optional[Dict[str, Any]] = None) -
     """
     if not text or ('f' not in text and 'r' not in text):
         return text if text else ""
-    frame_dur = 41.708
+    from domain.source_metadata import get_active_step_dur_ms
+
+    frame_dur = get_active_step_dur_ms(context)
     ratio = 1.0
     if isinstance(context, dict):
-        frame_dur = float(context.get("frame_dur", context.get("fd", 41.708)))
         ratio = float(context.get("ratio", context.get("module", 1.0)))
 
     def _replace_unit(match: re.Match) -> str:
@@ -1318,10 +1360,14 @@ def expand_unit_shortcuts(text: str, context: Optional[Dict[str, Any]] = None) -
     return _RE_UNIT_SHORTCUT.sub(_replace_unit, text)
 
 
-def _split_top_level_commas(s: str) -> list[str]:
-    """Splits a string by top-level commas, ignoring commas inside parentheses, brackets, braces, or quotes."""
+@functools.lru_cache(maxsize=4096)
+def _split_top_level_commas_cached(s: str) -> tuple[str, ...]:
+    """Cached immutable helper splitting a string by top-level commas."""
     if not s:
-        return []
+        return ()
+    if "," not in s:
+        stripped = s.strip()
+        return (stripped,) if stripped != "" else ()
     parts: list[str] = []
     depth_paren = 0
     depth_bracket = 0
@@ -1361,9 +1407,17 @@ def _split_top_level_commas(s: str) -> list[str]:
     last_part = s[start:].strip()
     if last_part != "":
         parts.append(last_part)
-    return parts
+    return tuple(parts)
 
 
+def _split_top_level_commas(s: str) -> list[str]:
+    """Splits a string by top-level commas, ignoring commas inside parentheses, brackets, braces, or quotes."""
+    if not s:
+        return []
+    return list(_split_top_level_commas_cached(s))
+
+
+@functools.lru_cache(maxsize=4096)
 def _split_top_level_ternary(s: str) -> Optional[tuple[str, str, str, str]]:
     """
     Detects whether string 's' contains a top-level ternary expression in Python or Lua syntax.
@@ -1383,7 +1437,7 @@ def _split_top_level_ternary(s: str) -> Optional[tuple[str, str, str, str]]:
         where format_type is 'python' or 'lua', or None if no top-level ternary matches.
     """
     s_clean = s.strip()
-    if not s_clean:
+    if not s_clean or ("if" not in s_clean and "and" not in s_clean):
         return None
 
     # Check for Python 'if' ... 'else' at delimiter depth 0
@@ -1584,7 +1638,7 @@ def _resolve_ternary_branch(
     b = branch_str.strip()
     if not b:
         return ""
-    if re.match(r'^&[hH][0-9a-fA-F]+&?$', b):
+    if _RE_ASS_HEX_LIT.match(b):
         return b
 
     # Unroll chained or parenthesized nested ternary branches uniformly
@@ -1645,7 +1699,7 @@ def eval_pyxis_expr(expr_str: str, context: Optional[Dict[str, Any]] = None, def
     if not expr_clean:
         return default
 
-    if re.match(r'^&[hH][0-9a-fA-F]+&?$', expr_clean):
+    if _RE_ASS_HEX_LIT.match(expr_clean):
         return expr_clean
 
     c_tern = _strip_outer_parens(expr_clean)
@@ -1696,7 +1750,7 @@ def _evaluate_single_ternary_expr(content: str, context: Optional[Dict[str, Any]
         return str(resolved) if resolved is not None else ""
 
     # 2. Preserve pure numbers and atomic quoted string literals like '(1999)' or '("word")' in dialogue text
-    if re.match(r'^[+-]?\d+(?:\.\d+)?$', c_clean) or _is_single_quoted_literal(c_clean):
+    if _RE_SIMPLE_NUM_LIT.match(c_clean) or _is_single_quoted_literal(c_clean):
         return None
 
     # 3. Evaluate as Python expression against active runtime context
@@ -1765,10 +1819,7 @@ def evaluate_isolated_ternaries(text: str, context: Optional[Dict[str, Any]] = N
             # so nested calls like \pos(ink.center+by.char.Rs(0.4*ink.width),...) and arithmetic parens like (x-y)**2
             # are preserved intact for evaluate_tag_parentheses().
             if ch == '(':
-                if i > 0 and (
-                    re.search(r'\\[a-zA-Z0-9]+\Z', curr[:i])
-                    or re.search(r'[A-Za-z0-9_]\Z', curr[:i])
-                ):
+                if i > 0 and curr[i - 1] in _ASCII_IDENT_CHARS:
                     end_idx = _find_matching_paren_end(curr, i)
                     if end_idx != -1:
                         new_chars.append(curr[i:end_idx + 1])
@@ -2180,7 +2231,7 @@ def expand_custom_dark_tags(text: str, context: Optional[Dict[str, Any]] = None)
         eval_globals = _get_eval_globals()
         eval_locals = _prepare_eval_locals(context)
 
-        m_multi_c = re.match(r'^([1-4]+)c$', tag_name)
+        m_multi_c = _RE_MULTI_C_TAG.match(tag_name)
         if m_multi_c or tag_name == "c":
             if len(args) >= 2:
                 v1 = eval_python_expr(args[0], context, args[0])
@@ -2195,7 +2246,7 @@ def expand_custom_dark_tags(text: str, context: Optional[Dict[str, Any]] = None)
                 return f"\\c{col}"
             return "".join(f"\\{digit}c{col}" for digit in m_multi_c.group(1))
 
-        m_multi_a = re.match(r'^([1-4]+)a$', tag_name)
+        m_multi_a = _RE_MULTI_A_TAG.match(tag_name)
         if m_multi_a or tag_name in ("a", "alpha"):
             if args:
                 min_v = float(eval_python_expr(args[0], context, 0)) if len(args) > 0 else 0.0
@@ -2532,7 +2583,7 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
         if "center" in args_str.lower() and ("m " in args_str or "," not in args_str):
             center_x = getattr(active_unit, "center", context.get("x", 0.0))
             middle_y = getattr(active_unit, "middle", context.get("y", 0.0))
-            args_clean = re.sub(r'\bcenter\b', f"{center_x}, {middle_y}", args_str, flags=re.IGNORECASE)
+            args_clean = _RE_CENTER_WORD_CI.sub(f"{center_x}, {middle_y}", args_str)
             return f"\\{tag_name}({args_clean})"
 
         args = _split_top_level_commas(args_str)
@@ -2622,14 +2673,14 @@ def evaluate_tag_parentheses(text: str, context: Optional[Dict[str, Any]] = None
 
         res = eval_pyxis_expr(expr, context, default=expr)
 
-        m_multi_c = re.match(r'^([1-4]+)c$', tag_name)
+        m_multi_c = _RE_MULTI_C_TAG.match(tag_name)
         if m_multi_c or tag_name == "c":
             c_val = _clean_ass_color(res)
             if tag_name == "c":
                 return f"\\c{c_val}"
             return "".join(f"\\{digit}c{c_val}" for digit in m_multi_c.group(1))
 
-        m_multi_a = re.match(r'^([1-4]+)a$', tag_name)
+        m_multi_a = _RE_MULTI_A_TAG.match(tag_name)
         if m_multi_a or tag_name in ("a", "alpha"):
             a_val = _format_ass_alpha(res)
             if tag_name in ("a", "alpha"):
@@ -2734,8 +2785,8 @@ def clean_tag_block_whitespace(block_str: str) -> str:
 
     def _clean_parens(tag_name: str, args_str: str) -> str:
         args_clean_body = args_str.strip()
-        if tag_name in ("clip", "iclip") and re.search(r'\bm\s+-?\d+', args_clean_body):
-            args_clean = re.sub(r'[ \t]+', ' ', args_clean_body)
+        if tag_name in ("clip", "iclip") and _RE_CLIP_DRAW_MOVE.search(args_clean_body):
+            args_clean = _RE_HORIZ_WS.sub(' ', args_clean_body)
             return f"\\{tag_name}({args_clean})"
 
         args_clean = _replace_balanced_parens_tags(args_clean_body, _RE_TAG_PARENS, _clean_parens)
@@ -2967,7 +3018,7 @@ def tokenize_ass_tags(text: str) -> list[TagToken]:
 
     clean_text = text.strip()
     if "{" in clean_text or "}" in clean_text:
-        raw_stream = re.sub(r"[{}]+", "", clean_text)
+        raw_stream = _RE_BRACES.sub("", clean_text)
     else:
         raw_stream = clean_text
 

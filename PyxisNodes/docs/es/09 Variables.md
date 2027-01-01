@@ -16,7 +16,7 @@ En el grafo de Pyxis, la información contextual fluye jerárquicamente a travé
 ```
 +─────────────────────────────────────────────────────────────────────────────+
 |                         ENTORNO GLOBAL / PROYECTO                          |
-|  meta.res_x, meta.res_y, frame_dur, default_audio_source, video_fps         |
+|  meta.res_x, meta.res_y, meta.fps, meta.frame_dur, meta.source_kind, ...      |
 +──────────────────────────────────────┬──────────────────────────────────────+
                                        │
                                        ▼
@@ -327,22 +327,26 @@ Proporcionan acceso directo, desacoplado y optimizado a las métricas del elemen
 | `val_mid` | `float` | Instante medio de la unidad activa: $t_{\text{start}} + \frac{t_{\text{dur}}}{2}$. |
 | `val_i`, `val_n` | `int` | Índice ordinal y total de unidades del elemento activo. |
 
-#### 1.4.7. Sincronización Temporal Inter-Línea (`sync.*`)
-El subsistema `sync` calcula la separación temporal o desfase con las líneas adyacentes del diálogo en milisegundos, permitiendo crear animaciones de entrada anticipadas antes de que empiece la línea o transiciones fluidas sin colisiones:
+#### 1.4.7. Sincronización Temporal Inter-Línea (`sync.*` y `sync(...)`)
+El subsistema `sync` calcula la separación temporal o desfase con las líneas adyacentes del diálogo en milisegundos, permitiendo crear animaciones de entrada anticipadas antes de que empiece la línea o transiciones fluidas sin colisiones. Puede usarse como **atributo** (`sync.next`), como **función** (`sync(direction, mode, max_gap)`) o directamente como valor numérico en expresiones:
 
-| Variable | Tipo | Criterio de Búsqueda y Descripción |
+| Variable / Llamada | Tipo | Criterio de Búsqueda y Descripción |
 | :--- | :---: | :--- |
-| `sync.next` / `sync.prev` | `float` | Hueco temporal en milisegundos con la siguiente o anterior línea según el orden cronológico estándar (acotado a `max_gap`, 2000 ms por defecto). |
+| `sync.next` / `sync.prev` | `float` | Hueco temporal en milisegundos con la siguiente o anterior línea según el orden cronológico estándar (sin límite superior salvo que uses la forma funcional con `max_gap`). |
 | `sync.order_next`, `sync.order_prev` | `float` | Hueco con la línea inmediatamente contigua en el orden físico de las líneas del archivo ASS. |
 | `sync.style_next`, `sync.style_prev` | `float` | Hueco con la siguiente o anterior línea que posea **el mismo estilo tipográfico**. |
 | `sync.actor_next`, `sync.actor_prev` | `float` | Hueco con la siguiente o anterior línea que comparta **el mismo actor/personaje**. |
 | `sync.effect_next`, `sync.effect_prev` | `float` | Hueco con la siguiente o anterior línea que posea **el mismo campo de efecto**. |
 | `sync.layer_next`, `sync.layer_prev` | `float` | Hueco con la siguiente o anterior línea situada en **la misma capa ASS**. |
+| `sync(direction="next", mode="order", max_gap=None)` | `float` | Forma funcional para fijar dirección (`"next"`, `"prev"`), filtro (`"order"`, `"style"`, `"actor"`, `"effect"`, `"layer"`) y un tope opcional `max_gap` en milisegundos (si es `None`, no aplica recorte). |
+
+Los nombres compuestos son flexibles: por ejemplo `sync.prev_actor`, `sync.style`, `sync.p` o `sync.n` resuelven automáticamente la dirección y el filtro correspondiente.
 
 > [!NOTE]
-> **Interpretación de Signos en `sync`:**
-> * Un valor **positivo ($> 0$)** indica una pausa o silencio entre ambas líneas (ej. $+850\text{ ms}$).
-> * Un valor **negativo ($< 0$)** indica que las dos líneas se solapan simultáneamente en el tiempo (*overlap*).
+> **Interpretación de Signos en `sync` y relación con `Time/Synced`:**
+> * Un valor **positivo (> 0)** indica una pausa o silencio entre ambas líneas (ej. `+850 ms`).
+> * Un valor **negativo (< 0)** indica que las dos líneas se solapan simultáneamente en el tiempo (*overlap*).
+> * Si solo necesitas extender la duración final o calcular un tiempo extra directamente con cables, usa el nodo **`Time/Synced`**. Usa `sync.*` o `sync(...)` cuando quieras controlar cualquier tag, duración o condición desde `Define Vars`, expresiones o `Script Code`.
 
 #### 1.4.8. Temporizadores y Modificadores Integrados (`time.*`)
 Permiten calcular retardos y fases de animación secuenciales directamente desde expresiones o mediante `Sys Var`:
@@ -372,14 +376,28 @@ El espacio de nombres `shape` (`ShapePresetsNamespace`) expone los 80 trazados v
 | **Flores (`Flowers`)** | `shape.flower1t` a `shape.flower29t` | 29 |
 | **Geometría (`Geometry`)** | `shape.crystal17`, `shape.geometric10`, `shape.diagonal13r`, `shape.diagonal13l` | 4 |
 
-#### 1.4.10. Metadatos del Proyecto (`meta.`) y Formas del Contexto
+#### 1.4.10. Metadatos del Proyecto (`meta.*`) y Formas del Contexto
+El espacio de nombres `meta` expone en modo solo lectura la información real del script y del video activo (sin cambiar dentro de bucles `FBF` o `Animation`, a diferencia de `frame_dur`/`fd`):
+
 | Variable | Tipo | Descripción |
 | :--- | :---: | :--- |
-| `meta.res_x`, `meta.res_y` | `int` | Resolución de renderizado del script ASS (`PlayResX`, `PlayResY`, ej. `1280`, `720` o `1920`, `1080`). |
+| `meta.res_x` (`meta.width`), `meta.res_y` (`meta.height`) | `int` | Resolución de renderizado del script ASS (`PlayResX`, `PlayResY`, ej. `1280`, `720` o `1920`, `1080`). |
+| `meta.storage_x`, `meta.storage_y` | `int` | Resolución real de almacenamiento del video original en píxeles. |
+| `meta.fps` | `float` | Velocidad real del video en fotogramas por segundo (ej. `23.976`). |
+| `meta.frame_dur` (`meta.fd`, `meta.frame_dur_ms`) | `float` | Duración real de un fotograma del video en milisegundos (ej. `41.708`). |
+| `meta.par` | `float` | Proporción de píxel (`PAR`) del video. |
+| `meta.aspect_ratio` | `float` | Relación de aspecto de visualización (`DAR`) del proyecto. |
+| `meta.video_ar` | `float` | Relación de aspecto nativa del archivo de video. |
+| `meta.video_pos` | `float` | Posición temporal de referencia del video en el proyecto. |
+| `meta.video_x_correct_factor` | `float` | Factor de corrección horizontal para compensar videos anamórficos. |
+| `meta.scaled_border_and_shadow` | `bool` | Indica si el encabezado ASS tiene activo `ScaledBorderAndShadow`. |
+| `meta.ycbcr_matrix` | `str` | Matriz de color YCbCr declarada en el encabezado del script ASS. |
+| `meta.is_dummy_video`, `meta.is_dummy_audio` | `bool` | Indican si el proyecto está usando un video o audio ficticio (sin archivo real cargado). |
+| `meta.source_kind` | `str` | Origen activo de la evaluación (`"aegisub"`, `"generation"`, `"preview"`, `"preview_base"`). |
 | `shape.width`, `shape.height` | `float` | Anchura y altura en píxeles del trazado vectorial evaluado en el contexto. |
 | `shape.left`, `shape.right` | `float` | Límite horizontal mínimo y máximo del trazado vectorial. |
 | `shape.top`, `shape.bottom` | `float` | Límite vertical superior e inferior del trazado vectorial. |
-| `shape.center_x`, `shape.center_y` | `float` | Centroide geométrico del trazado vectorial: $(\frac{\text{left} + \text{right}}{2}, \frac{\text{top} + \text{bottom}}{2})$. |
+| `shape.center_x`, `shape.center_y` | `float` | Centroide geométrico del trazado vectorial (punto medio entre sus bordes). |
 
 #### 1.4.11. Métricas de Tinta Real (`ink.`, `l.ink.`, `syl.ink.`, `char.ink.`, `word.ink.`)
 A diferencia de las métricas tipográficas estándar (que calculan la caja delimitadora o *bounding box* tipográfica incluyendo espacios laterales y métricas de fuente), el subsistema **Ink Metrics** analiza los contornos vectoriales reales de los glifos (*visual ink bounds*):

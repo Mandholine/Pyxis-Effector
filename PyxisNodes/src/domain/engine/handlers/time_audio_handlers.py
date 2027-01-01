@@ -10,10 +10,16 @@ from domain.engine.registry import NodeHandlerRegistry, collect_node_kwargs
 def eval_retime(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Time/Retime`` phase remapping and ``\\t`` output."""
     try:
+        from domain.property_schema import resolve_port_or_prop
+
         kwargs = collect_node_kwargs(self, node, props, context, include_index_keys=True)
         for k, v in props.items():
             if k not in kwargs:
                 kwargs[k] = v
+
+        # Resolve inline Type B tags strictly via SSOT when port 0 is not wired.
+        if not self.is_port_connected(node, 0) and "tags" in props:
+            kwargs["tags"] = resolve_port_or_prop(self, node, 0, "tags", context, default="", force_mode="B")
 
         kwargs["output_slot_index"] = output_slot_index
         from domain.nodes.time_nodes import eval_retime_node

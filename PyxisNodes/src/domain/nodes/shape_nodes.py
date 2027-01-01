@@ -520,7 +520,8 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
         if mode_norm == "absolute" and isinstance(context, dict):
             px_c, py_c = resolve_unit_origin(context)
             pos_key = (round(px_c, 3), round(py_c, 3))
-        v_factor_key = round(float(context.get("video_x_correct_factor", 1.0)), 6) if isinstance(context, dict) else 1.0
+        from domain.source_metadata import get_video_x_correct_factor
+        v_factor_key = round(get_video_x_correct_factor(context), 6)
         _manip_cache_key = (
             raw_shp, op, mode_norm, round(t_val, 6),
             round(float(scale_x), 6), round(float(scale_y), 6), round(float(rot), 6),
@@ -607,7 +608,8 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -766,7 +768,8 @@ def _shape_matrix_transform(drawing, scale_x=100.0, scale_y=100.0, skew_x=0.0, s
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -1073,7 +1076,8 @@ def _shape_rotate_3d(drawing, angle_x=0.0, angle_y=0.0, angle_z=0.0, anchor="cen
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -2218,9 +2222,888 @@ def _shape_flexor(drawing, curve=None, t=1.0, bend=30.0, axis="x", anchor="cente
     return _join_shape_tokens(out_tokens, trailing_space=True)
 
 
-_SHAPE_DISTORT_CONTOUR_CACHE = {}
+_SHAPE_DISTORT_CONTOUR_CACHE = OrderedDict()
+_MAX_SHAPE_DISTORT_CONTOUR_CACHE = 512
 
-def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center", energy=0.35, context=None, **kwargs):
+
+def _distort_cache_get(cache_key):
+    """Retrieve a cached distort contour/partition payload with LRU refresh."""
+    val = _SHAPE_DISTORT_CONTOUR_CACHE.get(cache_key)
+    if val is not None:
+        _SHAPE_DISTORT_CONTOUR_CACHE.move_to_end(cache_key)
+    return val
+
+
+def _distort_cache_put(cache_key, value):
+    """Store a distort contour/partition payload under bounded LRU eviction."""
+    _SHAPE_DISTORT_CONTOUR_CACHE[cache_key] = value
+    _SHAPE_DISTORT_CONTOUR_CACHE.move_to_end(cache_key)
+    while len(_SHAPE_DISTORT_CONTOUR_CACHE) > _MAX_SHAPE_DISTORT_CONTOUR_CACHE:
+        _SHAPE_DISTORT_CONTOUR_CACHE.popitem(last=False)
+    return value
+
+
+def _distort_parse_ass_sparse_beziers(draw_str, close_contours=True):
+    """Parse an ASSDraw string into lists of sparse cubic Bezier commands.
+
+    When close_contours is True, any open contour whose last endpoint does not match its
+    initial move point receives a closing linear Bezier segment so Clipper polygons and
+    glyph outlines never lose their closing edge.
+    """
+    tokens = draw_str.strip().split()
+    contours = []
+    curr_cmds = []
+    curr_cmd = 'm'
+    i = 0
+    last_pt = (0.0, 0.0)
+    start_pt = None
+
+    def _finalize_contour(cmds):
+        if not cmds:
+            return
+        if close_contours and start_pt is not None and len(cmds) >= 2:
+            if math.hypot(last_pt[0] - start_pt[0], last_pt[1] - start_pt[1]) > 1e-2:
+                p0, p3 = last_pt, start_pt
+                p1 = (p0[0] + (p3[0] - p0[0]) / 3.0, p0[1] + (p3[1] - p0[1]) / 3.0)
+                p2 = (p0[0] + 2.0 * (p3[0] - p0[0]) / 3.0, p0[1] + 2.0 * (p3[1] - p0[1]) / 3.0)
+                cmds.append(('b', p0, p1, p2, p3))
+        contours.append(cmds)
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.isalpha() and tok.lower() in ('m', 'l', 'b', 's', 'p', 'c'):
+            curr_cmd = tok.lower()
+            i += 1
+            if curr_cmd == 'm' and curr_cmds:
+                _finalize_contour(curr_cmds)
+                curr_cmds = []
+                start_pt = None
+            continue
+        try:
+            if curr_cmd == 'm':
+                x, y = float(tok), float(tokens[i + 1])
+                last_pt = (x, y)
+                start_pt = (x, y)
+                curr_cmds.append(('m', (x, y)))
+                i += 2
+                curr_cmd = 'l'
+            elif curr_cmd == 'l':
+                x, y = float(tok), float(tokens[i + 1])
+                p0, p3 = last_pt, (x, y)
+                p1 = (p0[0] + (p3[0] - p0[0]) / 3.0, p0[1] + (p3[1] - p0[1]) / 3.0)
+                p2 = (p0[0] + 2.0 * (p3[0] - p0[0]) / 3.0, p0[1] + 2.0 * (p3[1] - p0[1]) / 3.0)
+                curr_cmds.append(('b', p0, p1, p2, p3))
+                last_pt = p3
+                i += 2
+            elif curr_cmd == 'b':
+                x1, y1 = float(tokens[i]), float(tokens[i + 1])
+                x2, y2 = float(tokens[i + 2]), float(tokens[i + 3])
+                x3, y3 = float(tokens[i + 4]), float(tokens[i + 5])
+                p0 = last_pt
+                p1, p2, p3 = (x1, y1), (x2, y2), (x3, y3)
+                curr_cmds.append(('b', p0, p1, p2, p3))
+                last_pt = p3
+                i += 6
+            else:
+                i += 1
+        except Exception:
+            i += 1
+    _finalize_contour(curr_cmds)
+    return contours
+
+
+def _distort_get_bezier_stats(bez_list):
+    """Compute signed area, bbox centre, and bounding box of a Bezier contour."""
+    pts = []
+    for b in bez_list:
+        if b[0] == 'm':
+            pts.append(b[1])
+        elif b[0] == 'b':
+            p0, p1, p2, p3 = b[1], b[2], b[3], b[4]
+            for step in range(1, 9):
+                u = step / 8.0
+                u2 = u * u
+                u3 = u2 * u
+                inv = 1.0 - u
+                inv2 = inv * inv
+                inv3 = inv2 * inv
+                x = inv3 * p0[0] + 3.0 * inv2 * u * p1[0] + 3.0 * inv * u2 * p2[0] + u3 * p3[0]
+                y = inv3 * p0[1] + 3.0 * inv2 * u * p1[1] + 3.0 * inv * u2 * p2[1] + u3 * p3[1]
+                pts.append((x, y))
+    n_pts = len(pts)
+    if n_pts < 3:
+        return 0.0, (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+    area = sum(pts[k][0] * pts[(k + 1) % n_pts][1] - pts[(k + 1) % n_pts][0] * pts[k][1] for k in range(n_pts)) / 2.0
+    min_x = min(p[0] for p in pts)
+    max_x = max(p[0] for p in pts)
+    min_y = min(p[1] for p in pts)
+    max_y = max(p[1] for p in pts)
+    cx = (min_x + max_x) / 2.0
+    cy = (min_y + max_y) / 2.0
+    return area, (cx, cy), (min_x, max_x, min_y, max_y)
+
+
+def _distort_ensure_bezier_winding(bez_list, should_be_cw):
+    """Orient a Bezier contour clockwise (outer) or counter-clockwise (hole)."""
+    area, _, _ = _distort_get_bezier_stats(bez_list)
+    is_cw = area > 0
+    if is_cw != should_be_cw:
+        beziers_only = [b for b in bez_list if b[0] == 'b']
+        rev_b = []
+        for b in reversed(beziers_only):
+            rev_b.append(('b', b[4], b[3], b[2], b[1]))
+        start_pt = rev_b[0][1] if rev_b else (0.0, 0.0)
+        return [('m', start_pt)] + rev_b
+    return bez_list
+
+
+def _distort_bezier_len(p0, p1, p2, p3):
+    """Approximate arc length of a cubic Bezier segment."""
+    chord = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+    poly = (
+        math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        + math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        + math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+    )
+    return (chord + poly) / 2.0
+
+
+def _distort_split_bezier(p0, p1, p2, p3, u=0.5):
+    """Subdivide a cubic Bezier segment at parameter u via De Casteljau."""
+    p01 = (p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u)
+    p12 = (p1[0] + (p2[0] - p1[0]) * u, p1[1] + (p2[1] - p1[1]) * u)
+    p23 = (p2[0] + (p3[0] - p2[0]) * u, p2[1] + (p3[1] - p2[1]) * u)
+    p012 = (p01[0] + (p12[0] - p01[0]) * u, p01[1] + (p12[1] - p01[1]) * u)
+    p123 = (p12[0] + (p23[0] - p12[0]) * u, p12[1] + (p23[1] - p12[1]) * u)
+    p0123 = (p012[0] + (p123[0] - p012[0]) * u, p012[1] + (p123[1] - p012[1]) * u)
+    return ('b', p0, p01, p012, p0123), ('b', p0123, p123, p23, p3)
+
+
+def _distort_equalize_beziers(bez_cmds, target_count):
+    """Subdivide longest Bezier segments until contour has target_count segments."""
+    res = [b for b in bez_cmds if b[0] == 'b']
+    if not res:
+        return []
+    while len(res) < target_count:
+        longest_idx = 0
+        max_l = -1.0
+        for idx, b in enumerate(res):
+            seg_l = _distort_bezier_len(b[1], b[2], b[3], b[4])
+            if seg_l > max_l:
+                max_l = seg_l
+                longest_idx = idx
+        b = res[longest_idx]
+        b1, b2 = _distort_split_bezier(b[1], b[2], b[3], b[4], 0.5)
+        res = res[:longest_idx] + [b1, b2] + res[longest_idx + 1:]
+    return res
+
+
+def _distort_align_bezier_phase(bA, bB):
+    """Find cyclic shift of bB minimising squared vertex distance to bA."""
+    m_cnt = len(bA)
+    if m_cnt < 2:
+        return bA, bB
+    best_dist = float('inf')
+    best_shift = 0
+    step_coarse = max(1, m_cnt // 16)
+    for shift in range(0, m_cnt, step_coarse):
+        cand = bB[shift:] + bB[:shift]
+        d = sum((bA[k][1][0] - cand[k][1][0]) ** 2 + (bA[k][1][1] - cand[k][1][1]) ** 2 for k in range(0, m_cnt, max(1, m_cnt // 8)))
+        if d < best_dist:
+            best_dist = d
+            best_shift = shift
+
+    fine_start = max(0, best_shift - step_coarse * 2)
+    fine_end = min(m_cnt, best_shift + step_coarse * 2 + 1)
+    best_dist = float('inf')
+    best_B = bB
+    for shift in range(fine_start, fine_end):
+        cand = bB[shift:] + bB[:shift]
+        d = sum((bA[k][1][0] - cand[k][1][0]) ** 2 + (bA[k][1][1] - cand[k][1][1]) ** 2 for k in range(m_cnt))
+        if d < best_dist:
+            best_dist = d
+            best_B = cand
+    return bA, best_B
+
+
+def _distort_group_bezier_islands(raw_beziers):
+    """Group Bezier contours into outer islands with their enclosed holes."""
+    data = []
+    for b_list in raw_beziers:
+        area, center, bbox = _distort_get_bezier_stats(b_list)
+        data.append({'beziers': b_list, 'area': area, 'center': center, 'bbox': bbox})
+
+    sorted_data = sorted(data, key=lambda c: abs(c['area']), reverse=True)
+    outers = []
+    holes = []
+    for c in sorted_data:
+        c_min_x, c_max_x, c_min_y, c_max_y = c['bbox']
+        is_hole = False
+        for parent in outers:
+            p_min_x, p_max_x, p_min_y, p_max_y = parent['bbox']
+            if p_min_x - 1.0 <= c_min_x and c_max_x <= p_max_x + 1.0 and p_min_y - 1.0 <= c_min_y and c_max_y <= p_max_y + 1.0:
+                is_hole = True
+                break
+        if is_hole:
+            holes.append(c)
+        else:
+            outers.append(c)
+
+    outers.sort(key=lambda o: o['bbox'][0])
+
+    islands = [{'outer': o, 'holes': []} for o in outers]
+    for h in holes:
+        h_cx, h_cy = h['center']
+        best_isl = None
+        for isl in islands:
+            o_min_x, o_max_x, o_min_y, o_max_y = isl['outer']['bbox']
+            if o_min_x - 3.0 <= h_cx <= o_max_x + 3.0 and o_min_y - 3.0 <= h_cy <= o_max_y + 3.0:
+                best_isl = isl
+                break
+        if best_isl:
+            best_isl['holes'].append(h)
+        elif islands:
+            islands[-1]['holes'].append(h)
+    return islands
+
+
+def _distort_closest_point_on_outline(isl, target_center):
+    """Return the vertex on an island outer contour closest to target_center."""
+    best_pt = None
+    best_d = float('inf')
+    for b in isl['outer']['beziers']:
+        if b[0] == 'm':
+            pt = b[1]
+        elif b[0] == 'b':
+            pt = b[4]
+        else:
+            continue
+        d = (pt[0] - target_center[0]) ** 2 + (pt[1] - target_center[1]) ** 2
+        if d < best_d:
+            best_d = d
+            best_pt = pt
+    return best_pt if best_pt is not None else isl['outer']['center']
+
+
+def _distort_beziers_to_assdraw(raw_contours):
+    """Serialise a list of sparse Bezier contours back to an ASSDraw string."""
+    parts = []
+    for cnt in raw_contours:
+        for cmd in cnt:
+            if cmd[0] == 'm':
+                parts.append(f"m {cmd[1][0]:.3f} {cmd[1][1]:.3f}")
+            elif cmd[0] == 'b':
+                _, _, p1, p2, p3 = cmd
+                parts.append(f"b {p1[0]:.3f} {p1[1]:.3f} {p2[0]:.3f} {p2[1]:.3f} {p3[0]:.3f} {p3[1]:.3f}")
+    return " ".join(parts)
+
+
+def _distort_append_island_pair(pairs, isl_A, isl_B):
+    """Append equalised outer and hole Bezier pairs between two matched islands."""
+    oA_b = _distort_ensure_bezier_winding(isl_A['outer']['beziers'], should_be_cw=True)
+    oB_b = _distort_ensure_bezier_winding(isl_B['outer']['beziers'], should_be_cw=True)
+    m_o = max(len([b for b in oA_b if b[0] == 'b']), len([b for b in oB_b if b[0] == 'b']))
+    if m_o > 0:
+        eq_oA = _distort_equalize_beziers(oA_b, m_o)
+        eq_oB = _distort_equalize_beziers(oB_b, m_o)
+        eq_oA, eq_oB = _distort_align_bezier_phase(eq_oA, eq_oB)
+        pairs.append(('normal', True, eq_oA, eq_oB))
+
+    holes_A = isl_A['holes']
+    holes_B = isl_B['holes']
+    num_h = max(len(holes_A), len(holes_B))
+    for h_idx in range(num_h):
+        if h_idx < len(holes_A) and h_idx < len(holes_B):
+            hA_b = _distort_ensure_bezier_winding(holes_A[h_idx]['beziers'], should_be_cw=False)
+            hB_b = _distort_ensure_bezier_winding(holes_B[h_idx]['beziers'], should_be_cw=False)
+            m_h = max(len([b for b in hA_b if b[0] == 'b']), len([b for b in hB_b if b[0] == 'b']))
+            if m_h > 0:
+                eq_hA = _distort_equalize_beziers(hA_b, m_h)
+                eq_hB = _distort_equalize_beziers(hB_b, m_h)
+                eq_hA, eq_hB = _distort_align_bezier_phase(eq_hA, eq_hB)
+                pairs.append(('normal', False, eq_hA, eq_hB))
+        elif h_idx < len(holes_A):
+            hA_b = _distort_ensure_bezier_winding(holes_A[h_idx]['beziers'], should_be_cw=False)
+            cx_hA, cy_hA = holes_A[h_idx]['center']
+            dest_pt = _distort_closest_point_on_outline(isl_B, (cx_hA, cy_hA))
+            eq_hA = [b for b in hA_b if b[0] == 'b']
+            if eq_hA:
+                coll_B = [('b', dest_pt, dest_pt, dest_pt, dest_pt) for _ in range(len(eq_hA))]
+                pairs.append(('collapsing_hole', False, eq_hA, coll_B))
+        else:
+            hB_b = _distort_ensure_bezier_winding(holes_B[h_idx]['beziers'], should_be_cw=False)
+            cx_hB, cy_hB = holes_B[h_idx]['center']
+            origin_pt = _distort_closest_point_on_outline(isl_A, (cx_hB, cy_hB))
+            eq_hB = [b for b in hB_b if b[0] == 'b']
+            if eq_hB:
+                coll_A = [('b', origin_pt, origin_pt, origin_pt, origin_pt) for _ in range(len(eq_hB))]
+                pairs.append(('emerging_hole', False, coll_A, eq_hB))
+
+
+def _distort_eval_cached_pairs(cached_data, drawing, t_val, s_px, energy_val, anchor, context):
+    """Interpolate cached Bezier pairs at factor t_val and serialise to ASSDraw."""
+    bbox_A = cached_data.get('bbox_A')
+    bbox_B = cached_data.get('bbox_B')
+    if bbox_A and bbox_B:
+        cxA_c, cyA_c, wA_c, hA_c = bbox_A
+        cxB_c, cyB_c, wB_c, hB_c = bbox_B
+        cur_w = wA_c * (1.0 - t_val) + wB_c * t_val
+        cur_h = hA_c * (1.0 - t_val) + hB_c * t_val
+        cur_cx = cxA_c * (1.0 - t_val) + cxB_c * t_val
+        cur_cy = cyA_c * (1.0 - t_val) + cyB_c * t_val
+        scale_t_x = (cur_w / wA_c) if wA_c > 0.001 else 1.0
+        scale_t_y = (cur_h / hA_c) if hA_c > 0.001 else 1.0
+
+        def to_dyn_bbox(pt):
+            return (cur_cx + (pt[0] - cxA_c) * scale_t_x, cur_cy + (pt[1] - cyA_c) * scale_t_y)
+    else:
+        def to_dyn_bbox(pt):
+            return pt
+
+    min_x, max_x = float('inf'), float('-inf')
+    min_y, max_y = float('inf'), float('-inf')
+    active_pairs = []
+    has_pts = False
+
+    for pair_type, is_outer, bA, bB in cached_data['pairs']:
+        if 'collapsing' in pair_type and t_val >= 0.999:
+            continue
+        if 'emerging' in pair_type and t_val <= 0.001:
+            continue
+        m_len = min(len(bA), len(bB))
+        if m_len == 0:
+            continue
+        p0_A = bA[0][1]
+        p0_B = bB[0][1]
+        p0_x = p0_A[0] * (1.0 - t_val) + p0_B[0] * t_val
+        p0_y = p0_A[1] * (1.0 - t_val) + p0_B[1] * t_val
+        p0_mapped = to_dyn_bbox((p0_x, p0_y))
+
+        has_pts = True
+        px0, py0 = p0_mapped
+        if px0 < min_x: min_x = px0
+        if px0 > max_x: max_x = px0
+        if py0 < min_y: min_y = py0
+        if py0 > max_y: max_y = py0
+
+        wave_t = math.sin(math.pi * t_val) if (0.0 < t_val < 1.0) else 0.0
+
+        segs = []
+        for k in range(m_len):
+            segA, segB = bA[k], bB[k]
+            p1_raw_x = segA[2][0] * (1.0 - t_val) + segB[2][0] * t_val
+            p1_raw_y = segA[2][1] * (1.0 - t_val) + segB[2][1] * t_val
+            p2_raw_x = segA[3][0] * (1.0 - t_val) + segB[3][0] * t_val
+            p2_raw_y = segA[3][1] * (1.0 - t_val) + segB[3][1] * t_val
+            p3_raw_x = segA[4][0] * (1.0 - t_val) + segB[4][0] * t_val
+            p3_raw_y = segA[4][1] * (1.0 - t_val) + segB[4][1] * t_val
+
+            if wave_t > 0.0 and energy_val > 0.0:
+                p0_seg_x = segA[1][0] * (1.0 - t_val) + segB[1][0] * t_val
+                p0_seg_y = segA[1][1] * (1.0 - t_val) + segB[1][1] * t_val
+                dx = p3_raw_x - p0_seg_x
+                dy = p3_raw_y - p0_seg_y
+                chord_l = math.hypot(dx, dy)
+                if chord_l > 0.01:
+                    nx = -dy / chord_l
+                    ny = dx / chord_l
+                    h1_x = p1_raw_x - p0_seg_x
+                    h1_y = p1_raw_y - p0_seg_y
+                    h2_x = p2_raw_x - p3_raw_x
+                    h2_y = p2_raw_y - p3_raw_y
+
+                    swell_norm = wave_t * energy_val * min(chord_l * 0.25, 25.0)
+                    handle_scale = 1.0 + wave_t * energy_val * 0.35
+
+                    p1_raw_x = p0_seg_x + h1_x * handle_scale + nx * swell_norm
+                    p1_raw_y = p0_seg_y + h1_y * handle_scale + ny * swell_norm
+                    p2_raw_x = p3_raw_x + h2_x * handle_scale + nx * swell_norm
+                    p2_raw_y = p3_raw_y + h2_y * handle_scale + ny * swell_norm
+
+            p1_m = to_dyn_bbox((p1_raw_x, p1_raw_y))
+            p2_m = to_dyn_bbox((p2_raw_x, p2_raw_y))
+            p3_m = to_dyn_bbox((p3_raw_x, p3_raw_y))
+
+            for pmx, pmy in (p1_m, p2_m, p3_m):
+                if pmx < min_x: min_x = pmx
+                if pmx > max_x: max_x = pmx
+                if pmy < min_y: min_y = pmy
+                if pmy > max_y: max_y = pmy
+
+            segs.append(('b', p0_mapped, p1_m, p2_m, p3_m))
+            p0_mapped = p3_m
+        active_pairs.append(segs)
+
+    if not has_pts:
+        return drawing
+
+    n_min_x, n_max_x = min_x, max_x
+    n_min_y, n_max_y = min_y, max_y
+    n_cx = (n_min_x + n_max_x) / 2.0
+    n_cy = (n_min_y + n_max_y) / 2.0
+
+    anchor_str = str(anchor or "center").strip().lower()
+    if anchor_str == "origin":
+        off_x, off_y = -n_min_x, -n_min_y
+    elif anchor_str == "absolute":
+        pos_x, pos_y = 0.0, 0.0
+        if isinstance(context, dict):
+            unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
+            try:
+                pos_x = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
+            except Exception:
+                pos_x = 0.0
+            try:
+                pos_y = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
+            except Exception:
+                pos_y = 0.0
+        off_x, off_y = pos_x, pos_y
+    else:
+        off_x, off_y = -n_cx, -n_cy
+
+    def fmt_num(v):
+        iv = int(v)
+        return iv if v == iv else round(v, 2)
+
+    out_parts = []
+    if s_px > 0.05:
+        for segs in active_pairs:
+            if not segs:
+                continue
+            p0 = segs[0][1]
+            out_parts.append(f'm {fmt_num(p0[0] + off_x)} {fmt_num(p0[1] + off_y)}')
+            for seg in segs:
+                p0, p1, p2, p3 = seg[1], seg[2], seg[3], seg[4]
+                chord = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+                poly = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+                approx_l = (chord + poly) / 2.0
+                steps = max(1, int(round(approx_l / s_px)))
+                for s in range(1, steps + 1):
+                    u = s / float(steps)
+                    um = 1.0 - u
+                    bx = um ** 3 * p0[0] + 3 * um ** 2 * u * p1[0] + 3 * um * u ** 2 * p2[0] + u ** 3 * p3[0]
+                    by = um ** 3 * p0[1] + 3 * um ** 2 * u * p1[1] + 3 * um * u ** 2 * p2[1] + u ** 3 * p3[1]
+                    out_parts.append(f'l {fmt_num(bx + off_x)} {fmt_num(by + off_y)}')
+    else:
+        for segs in active_pairs:
+            if not segs:
+                continue
+            p0 = segs[0][1]
+            out_parts.append(f'm {fmt_num(p0[0] + off_x)} {fmt_num(p0[1] + off_y)}')
+            for seg in segs:
+                _, p0, p1, p2, p3 = seg
+                out_parts.append(f'b {fmt_num(p1[0] + off_x)} {fmt_num(p1[1] + off_y)} {fmt_num(p2[0] + off_x)} {fmt_num(p2[1] + off_y)} {fmt_num(p3[0] + off_x)} {fmt_num(p3[1] + off_y)}')
+
+    return ' '.join(out_parts) + ' '
+
+
+def _shape_distort_partition(
+    drawing,
+    target_shape="",
+    t=1.0,
+    step_px=0.0,
+    anchor="center",
+    energy=0.35,
+    cut_mode="voronoi_seeded",
+    split_side="auto",
+    cut_size_x=0.0,
+    cut_size_y=0.0,
+    cut_pattern_shape="",
+    interp_mode="linear",
+    context=None,
+    **kwargs
+):
+    """Bidirectional multi-engine partition morphing (Shape/Transform distort3).
+
+    Partitions the shape with fewer islands (or the explicitly requested side) into N
+    complementary fragments matching the islands of the opposite shape, using either
+    exact centroid-seeded Voronoi clipping (`voronoi_seeded`) or any of the 23 procedural
+    mesh generators from `ClipperEngine.slice_grid`.
+
+    Args:
+        drawing: Source ASSDraw vector string.
+        target_shape: Target ASSDraw vector string.
+        t: Morph progression factor in [0.0, 1.0].
+        step_px: Equidistant arc-length resampling step in pixels (0.0 for analytical Beziers).
+        anchor: Spatial anchor reference ('center', 'origin', 'relative', 'absolute').
+        energy: Intermediate elastic wave amplitude during 0 < t < 1.
+        cut_mode: Partitioning engine ('voronoi_seeded' or any Slicer engine mode).
+        split_side: Which shape to partition ('auto', 'target', or 'source').
+        context: Node evaluation context dictionary.
+
+    Returns:
+        str: Morphed ASSDraw vector string.
+    """
+    if not drawing or not isinstance(drawing, str):
+        return ""
+    if not target_shape or not isinstance(target_shape, str) or not target_shape.strip():
+        return drawing
+
+    from domain.node_engine import _eval_num_expr
+    try:
+        if isinstance(t, (int, float)):
+            t_val = float(t)
+        elif t is not None and str(t).strip() != "":
+            t_val = float(_eval_num_expr(t, context, 1.0))
+        else:
+            t_val = 1.0
+    except Exception:
+        t_val = 1.0
+    t_val = max(0.0, min(1.0, t_val))
+
+    try:
+        if isinstance(step_px, (int, float)):
+            s_px = float(step_px)
+        elif step_px is not None and str(step_px).strip() != "":
+            s_px = float(_eval_num_expr(step_px, context, 0.0))
+        else:
+            s_px = 0.0
+    except Exception:
+        s_px = 0.0
+
+    try:
+        if isinstance(energy, (int, float)):
+            energy_val = float(energy)
+        elif energy is not None and str(energy).strip() != "":
+            energy_val = float(_eval_num_expr(energy, context, 0.35))
+        else:
+            energy_val = 0.35
+    except Exception:
+        energy_val = 0.35
+    energy_val = max(0.0, min(2.0, energy_val))
+
+    cut_mode_norm = str(cut_mode or "voronoi_seeded").strip().lower() or "voronoi_seeded"
+    split_side_norm = str(split_side or "auto").strip().lower() or "auto"
+    if split_side_norm not in ("auto", "target", "source"):
+        split_side_norm = "auto"
+
+    try:
+        csx_val = float(_eval_num_expr(cut_size_x, context, 0.0)) if (cut_size_x is not None and str(cut_size_x).strip() != "") else 0.0
+    except Exception:
+        csx_val = 0.0
+    try:
+        csy_val = float(_eval_num_expr(cut_size_y, context, 0.0)) if (cut_size_y is not None and str(cut_size_y).strip() != "") else 0.0
+    except Exception:
+        csy_val = 0.0
+    csx_val = max(0.0, csx_val)
+    csy_val = max(0.0, csy_val)
+    pat_str = str(cut_pattern_shape or "").strip()
+
+    cache_key = ("distort3", drawing, target_shape, s_px, cut_mode_norm, split_side_norm, round(csx_val, 4), round(csy_val, 4), pat_str)
+    cached_data = _distort_cache_get(cache_key)
+
+    if cached_data is None:
+        raw_A = _distort_parse_ass_sparse_beziers(drawing)
+        raw_B = _distort_parse_ass_sparse_beziers(target_shape)
+        if not raw_A or not raw_B:
+            return drawing
+
+        all_pts_A = [p for cnt in raw_A for b in cnt if b[0] == 'b' for p in (b[1], b[4])]
+        all_pts_B = [p for cnt in raw_B for b in cnt if b[0] == 'b' for p in (b[1], b[4])]
+        if not all_pts_A or not all_pts_B:
+            return drawing
+
+        min_xA, max_xA = min(p[0] for p in all_pts_A), max(p[0] for p in all_pts_A)
+        min_yA, max_yA = min(p[1] for p in all_pts_A), max(p[1] for p in all_pts_A)
+        wA, hA = max(1.0, max_xA - min_xA), max(1.0, max_yA - min_yA)
+        cxA, cyA = (min_xA + max_xA) / 2.0, (min_yA + max_yA) / 2.0
+
+        min_xB, max_xB = min(p[0] for p in all_pts_B), max(p[0] for p in all_pts_B)
+        min_yB, max_yB = min(p[1] for p in all_pts_B), max(p[1] for p in all_pts_B)
+        wB, hB = max(1.0, max_xB - min_xB), max(1.0, max_yB - min_yB)
+        cxB, cyB = (min_xB + max_xB) / 2.0, (min_yB + max_yB) / 2.0
+
+        scale_x = wA / wB
+        scale_y = hA / hB
+
+        def transform_b_list(b_list):
+            res = []
+            for b in b_list:
+                if b[0] == 'm':
+                    res.append(('m', (cxA + (b[1][0] - cxB) * scale_x, cyA + (b[1][1] - cyB) * scale_y)))
+                elif b[0] == 'b':
+                    res.append((
+                        'b',
+                        (cxA + (b[1][0] - cxB) * scale_x, cyA + (b[1][1] - cyB) * scale_y),
+                        (cxA + (b[2][0] - cxB) * scale_x, cyA + (b[2][1] - cyB) * scale_y),
+                        (cxA + (b[3][0] - cxB) * scale_x, cyA + (b[3][1] - cyB) * scale_y),
+                        (cxA + (b[4][0] - cxB) * scale_x, cyA + (b[4][1] - cyB) * scale_y),
+                    ))
+            return res
+
+        scaled_raw_B = [transform_b_list(b_list) for b_list in raw_B]
+        islands_A = _distort_group_bezier_islands(raw_A)
+        islands_B = _distort_group_bezier_islands(scaled_raw_B)
+
+        nA = len(islands_A)
+        nB = len(islands_B)
+        if nA == 0 or nB == 0:
+            return drawing
+
+        if nA == 1 and nB == 1:
+            return _shape_distort(
+                drawing,
+                target_shape=target_shape,
+                t=t_val,
+                step_px=s_px,
+                anchor=anchor,
+                energy=energy_val,
+                interp_mode=interp_mode,
+                context=context,
+            )
+
+        if split_side_norm == "target" and nA > 1:
+            effective_side = "target"
+        elif split_side_norm == "source" and nB > 1:
+            effective_side = "source"
+        elif nA > nB:
+            effective_side = "target"
+        elif nB > nA:
+            effective_side = "source"
+        else:
+            effective_side = "match_only"
+
+        def match_centroids_greedy(centers_1, centers_2):
+            """Match two equal-sized centroid sets greedily by ascending Euclidean distance."""
+            cand = []
+            for i1, c1 in enumerate(centers_1):
+                for i2, c2 in enumerate(centers_2):
+                    d2 = (c1[0] - c2[0]) ** 2 + (c1[1] - c2[1]) ** 2
+                    cand.append((d2, i1, i2))
+            cand.sort(key=lambda item: item[0])
+            used_1 = set()
+            used_2 = set()
+            matched = []
+            for _, i1, i2 in cand:
+                if i1 not in used_1 and i2 not in used_2:
+                    used_1.add(i1)
+                    used_2.add(i2)
+                    matched.append((i1, i2))
+            return matched
+
+        def partition_with_engine(shape_str_norm, seed_centers):
+            """Cut shape_str_norm into len(seed_centers) regions using cut_mode_norm."""
+            from domain.clipper_engine import ClipperEngine
+            n_seeds = len(seed_centers)
+            if cut_mode_norm == "voronoi_seeded":
+                return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+
+            if cut_mode_norm == "path_segments":
+                target_segs = max(1, int(round(csx_val))) if csx_val > 0.0 else n_seeds
+                seg_pieces = ClipperEngine.partition_shape_path_segments(
+                    shape_str_norm,
+                    num_segments=target_segs,
+                    gap_px=csy_val,
+                )
+                if not seg_pieces:
+                    return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+                if len(seg_pieces) == n_seeds and csx_val <= 0.0:
+                    # Match geodesic segments to seeds by spatial proximity.
+                    seg_centers = []
+                    for sp in seg_pieces:
+                        sb = _distort_parse_ass_sparse_beziers(sp)
+                        si = _distort_group_bezier_islands(sb)
+                        seg_centers.append(si[0]['outer']['center'] if si else (0.0, 0.0))
+                    out_ordered = [""] * n_seeds
+                    for s_i, p_i in match_centroids_greedy(seed_centers, seg_centers):
+                        out_ordered[s_i] = seg_pieces[p_i]
+                    return out_ordered
+                pieces = []
+                for sp in seg_pieces:
+                    sb = _distort_parse_ass_sparse_beziers(sp)
+                    si = _distort_group_bezier_islands(sb)
+                    ctr = si[0]['outer']['center'] if si else (0.0, 0.0)
+                    pieces.append({"code": sp, "cx": ctr[0], "cy": ctr[1]})
+            else:
+                pieces = []
+                has_explicit_size = (csx_val > 0.0 or csy_val > 0.0)
+                if has_explicit_size:
+                    if cut_mode_norm in ("grid", "web"):
+                        cols_exp = max(1, int(round(csx_val))) if csx_val > 0.0 else 2
+                        rows_exp = max(1, int(round(csy_val))) if csy_val > 0.0 else (3 if cut_mode_norm == "web" else 2)
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            cols=cols_exp,
+                            rows=rows_exp,
+                            size_x=csx_val,
+                            size_y=csy_val,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                    else:
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            size_x=csx_val,
+                            size_y=csy_val,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                    pieces = [p for p in (cand_pieces or []) if p.get("code")]
+                else:
+                    aspect = wA / max(1.0, hA)
+                    base_cols = max(1, int(round(math.sqrt(n_seeds * aspect))))
+                    base_rows = max(1, int(math.ceil(n_seeds / float(base_cols))))
+                    for mult in (1.0, 1.5, 2.0, 3.0):
+                        cols_try = max(1, int(round(base_cols * mult)))
+                        rows_try = max(1, int(round(base_rows * mult)))
+                        if cols_try * rows_try < n_seeds:
+                            rows_try = max(rows_try, int(math.ceil(n_seeds / float(cols_try))))
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            cols=cols_try,
+                            rows=rows_try,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                        valid_pieces = [p for p in (cand_pieces or []) if p.get("code")]
+                        if len(valid_pieces) > len(pieces):
+                            pieces = valid_pieces
+                        if len(pieces) >= n_seeds:
+                            break
+
+            if not pieces:
+                return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+
+            m_cells = len(pieces)
+            cell_centers = [(float(p.get("cx", 0.0)), float(p.get("cy", 0.0))) for p in pieces]
+            assigned_buckets = [[] for _ in range(n_seeds)]
+
+            # Step 1: Assign closest unique cell to each seed (up to min(m_cells, n_seeds)).
+            dist_pairs = []
+            for s_idx, sc in enumerate(seed_centers):
+                for c_idx, cc in enumerate(cell_centers):
+                    d2 = (sc[0] - cc[0]) ** 2 + (sc[1] - cc[1]) ** 2
+                    dist_pairs.append((d2, s_idx, c_idx))
+            dist_pairs.sort(key=lambda item: item[0])
+            used_seeds = set()
+            used_cells = set()
+            for _, s_idx, c_idx in dist_pairs:
+                if s_idx not in used_seeds and c_idx not in used_cells:
+                    used_seeds.add(s_idx)
+                    used_cells.add(c_idx)
+                    assigned_buckets[s_idx].append(pieces[c_idx]["code"])
+
+            # Step 2: Merge any leftover cells (M > N) into their nearest seed bucket.
+            for c_idx in range(m_cells):
+                if c_idx in used_cells:
+                    continue
+                cc = cell_centers[c_idx]
+                best_s = min(
+                    range(n_seeds),
+                    key=lambda si: (seed_centers[si][0] - cc[0]) ** 2 + (seed_centers[si][1] - cc[1]) ** 2,
+                )
+                assigned_buckets[best_s].append(pieces[c_idx]["code"])
+
+            # Step 3: If M < N, assign each unassigned seed its nearest existing cell.
+            for s_idx in range(n_seeds):
+                if not assigned_buckets[s_idx]:
+                    sc = seed_centers[s_idx]
+                    best_c = min(
+                        range(m_cells),
+                        key=lambda ci: (cell_centers[ci][0] - sc[0]) ** 2 + (cell_centers[ci][1] - sc[1]) ** 2,
+                    )
+                    assigned_buckets[s_idx].append(pieces[best_c]["code"])
+
+            merged = []
+            for bucket in assigned_buckets:
+                if len(bucket) == 1:
+                    merged.append(bucket[0])
+                elif len(bucket) > 1:
+                    merged_str = ClipperEngine.merge_multiple_shapes(bucket)
+                    merged.append(merged_str if merged_str else " ".join(bucket))
+                else:
+                    merged.append("")
+            return merged
+
+        pairs = []
+        if effective_side == "match_only":
+            centers_A = [isl['outer']['center'] for isl in islands_A]
+            centers_B = [isl['outer']['center'] for isl in islands_B]
+            for i_A, j_B in match_centroids_greedy(centers_A, centers_B):
+                _distort_append_island_pair(pairs, islands_A[i_A], islands_B[j_B])
+        else:
+            cutting_target = (effective_side == "target")
+            seed_islands = islands_A if cutting_target else islands_B
+            cut_raw = scaled_raw_B if cutting_target else raw_A
+            cut_islands_ref = islands_B if cutting_target else islands_A
+
+            shape_to_cut_str = _distort_beziers_to_assdraw(cut_raw)
+            seed_centers = [isl['outer']['center'] for isl in seed_islands]
+            part_strings = partition_with_engine(shape_to_cut_str, seed_centers)
+
+            for s_idx, seed_isl in enumerate(seed_islands):
+                part_str = part_strings[s_idx] if s_idx < len(part_strings) else ""
+                part_beziers = _distort_parse_ass_sparse_beziers(part_str) if part_str else []
+                part_islands = _distort_group_bezier_islands(part_beziers) if part_beziers else []
+
+                if not part_islands:
+                    # Graceful collapse/emergence toward nearest contour vertex of the cut shape.
+                    s_cx, s_cy = seed_isl['outer']['center']
+                    nearest_ref = min(
+                        cut_islands_ref,
+                        key=lambda ri: (ri['outer']['center'][0] - s_cx) ** 2 + (ri['outer']['center'][1] - s_cy) ** 2,
+                    )
+                    fallback_pt = _distort_closest_point_on_outline(nearest_ref, (s_cx, s_cy))
+                    s_outer = _distort_ensure_bezier_winding(seed_isl['outer']['beziers'], should_be_cw=True)
+                    eq_s = [b for b in s_outer if b[0] == 'b']
+                    if eq_s:
+                        coll = [('b', fallback_pt, fallback_pt, fallback_pt, fallback_pt) for _ in range(len(eq_s))]
+                        if cutting_target:
+                            pairs.append(('collapsing_island', True, eq_s, coll))
+                        else:
+                            pairs.append(('emerging_island', True, coll, eq_s))
+                    continue
+
+                # Largest sub-fragment is paired 1-to-1 with the seed island.
+                part_islands.sort(key=lambda pi: abs(pi['outer']['area']), reverse=True)
+                primary_part = part_islands[0]
+                if cutting_target:
+                    _distort_append_island_pair(pairs, seed_isl, primary_part)
+                else:
+                    _distort_append_island_pair(pairs, primary_part, seed_isl)
+
+                # Any secondary fragments produced in the same cell emerge/collapse from nearest seed edge.
+                for extra_part in part_islands[1:]:
+                    ex_cx, ex_cy = extra_part['outer']['center']
+                    anchor_pt = _distort_closest_point_on_outline(seed_isl, (ex_cx, ex_cy))
+                    ex_outer = _distort_ensure_bezier_winding(extra_part['outer']['beziers'], should_be_cw=True)
+                    eq_ex = [b for b in ex_outer if b[0] == 'b']
+                    if eq_ex:
+                        coll_ex = [('b', anchor_pt, anchor_pt, anchor_pt, anchor_pt) for _ in range(len(eq_ex))]
+                        if cutting_target:
+                            pairs.append(('emerging_island', True, coll_ex, eq_ex))
+                        else:
+                            pairs.append(('collapsing_island', True, eq_ex, coll_ex))
+                    for ex_hole in extra_part.get('holes', []):
+                        h_b = _distort_ensure_bezier_winding(ex_hole['beziers'], should_be_cw=False)
+                        eq_h = [b for b in h_b if b[0] == 'b']
+                        if eq_h:
+                            coll_h = [('b', anchor_pt, anchor_pt, anchor_pt, anchor_pt) for _ in range(len(eq_h))]
+                            if cutting_target:
+                                pairs.append(('emerging_hole', False, coll_h, eq_h))
+                            else:
+                                pairs.append(('collapsing_hole', False, eq_h, coll_h))
+
+        cached_data = {
+            'pairs': pairs,
+            's_px': s_px,
+            'bbox_A': (cxA, cyA, wA, hA),
+            'bbox_B': (cxB, cyB, wB, hB),
+            'is_partition': True,
+        }
+        _distort_cache_put(cache_key, cached_data)
+
+    from domain.distort_interpolators import normalize_interp_mode, eval_distort_mode
+    interp_mode_norm = normalize_interp_mode(interp_mode)
+    if interp_mode_norm != "linear":
+        return eval_distort_mode(interp_mode_norm, cache_key, cached_data, drawing, t_val, s_px, energy_val, anchor, context)
+    return _distort_eval_cached_pairs(cached_data, drawing, t_val, s_px, energy_val, anchor, context)
+
+
+def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center", energy=0.35, interp_mode="linear", context=None, **kwargs):
     """
     Deforms an ASS vector drawing toward the morphological contour of a target shape (vector morphing).
 
@@ -2292,7 +3175,7 @@ def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center"
     anchor_str = str(anchor or "center").strip().lower()
 
     cache_key = (drawing, target_shape, s_px)
-    cached_data = _SHAPE_DISTORT_CONTOUR_CACHE.get(cache_key)
+    cached_data = _distort_cache_get(cache_key)
 
     if cached_data is None:
         def parse_ass_sparse_beziers(draw_str):
@@ -2664,9 +3547,12 @@ def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center"
             'bbox_A': (cxA, cyA, wA, hA),
             'bbox_B': (cxB, cyB, wB, hB)
         }
-        if len(_SHAPE_DISTORT_CONTOUR_CACHE) > 512:
-            _SHAPE_DISTORT_CONTOUR_CACHE.clear()
-        _SHAPE_DISTORT_CONTOUR_CACHE[cache_key] = cached_data
+        _distort_cache_put(cache_key, cached_data)
+
+    from domain.distort_interpolators import normalize_interp_mode, eval_distort_mode
+    interp_mode_norm = normalize_interp_mode(interp_mode)
+    if interp_mode_norm != "linear":
+        return eval_distort_mode(interp_mode_norm, cache_key, cached_data, drawing, t_val, s_px, energy_val, anchor, context)
 
     bbox_A = cached_data.get('bbox_A')
     bbox_B = cached_data.get('bbox_B')
@@ -2825,17 +3711,18 @@ _SHAPE_TRANSFORM_CACHE = OrderedDict()
 _MAX_SHAPE_TRANSFORM_CACHE = 512
 
 
-def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, inflate_mode="circle", anchor="center", angle_x=0.0, angle_y=0.0, radius=10.0, corner_mode="round", curve=None, bend_t=1.0, axis="x", target_shape="", mid_shape="", step_px=0.0, **kwargs):
+def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, inflate_mode="circle", anchor="center", angle_x=0.0, angle_y=0.0, radius=10.0, corner_mode="round", curve=None, bend_t=1.0, axis="x", target_shape="", mid_shape="", step_px=0.0, cut_mode="voronoi_seeded", split_side="auto", cut_size_x=0.0, cut_size_y=0.0, cut_pattern_shape="", interp_mode="linear", **kwargs):
     """
     Unified entry point for advanced non-native ASS geometric transformations.
 
-    Dispatches input drawings across 6 specialised geometric manipulation algorithms:
+    Dispatches input drawings across 7 specialised geometric manipulation algorithms:
     - 'Inflate': Radial spherification or bulging towards circular or elliptical bounds.
     - 'Skew': 2D angular planar shearing along X and Y axes with singularity protection.
     - 'Round Corners': Polyhedral vertex filleting via cubic Bézier curves, chamfers, or miters.
     - 'Flexor': Non-linear bending along parametric circular arcs or arbitrary ASSdraw splines.
     - 'Distort': Continuous 2-shape vector morphing with analytical C1 preservation or equidistant resampling.
     - 'Distort2': 3-stage piecewise vector morphing traversing source -> intermediate -> target geometry.
+    - 'Distort3': Bidirectional multi-engine partition morphing splitting source or target across islands.
 
     Args:
         context (dict): Node evaluation context containing active line/syllable metrics.
@@ -2874,7 +3761,8 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
     if anchor_norm == "absolute" and isinstance(context, dict):
         px_c, py_c = resolve_unit_origin(context)
         pos_key = (round(px_c, 3), round(py_c, 3))
-    v_factor_key = round(float(context.get("video_x_correct_factor", 1.0)), 6) if isinstance(context, dict) else 1.0
+    from domain.source_metadata import get_video_x_correct_factor
+    v_factor_key = round(get_video_x_correct_factor(context), 6)
 
     def _cache_get(ck):
         if ck is None:
@@ -2948,7 +3836,68 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
                 return (tags_prefix + hit) if hit else tags_prefix.strip()
         res = _shape_flexor(raw_shp, curve=c_curve, t=b_t, bend=b_bend, axis=ax, anchor=anchor, context=context)
         return _cache_put(ck, res)
+    elif mode_clean == "distort3":
+        from domain.distort_interpolators import normalize_interp_mode
+        tgt = target_shape if target_shape else kwargs.get("target_shape", "")
+        tgt = resolve_shape_value(tgt, context)
+        t_morph = t if (t is not None and str(t).strip() != "") else kwargs.pop("t", 1.0)
+        s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", 0.0)
+        e_val = kwargs.pop("energy", 0.35)
+        cm_val = str(cut_mode if cut_mode else kwargs.pop("cut_mode", "voronoi_seeded")).strip().lower() or "voronoi_seeded"
+        ss_val = str(split_side if split_side else kwargs.pop("split_side", "auto")).strip().lower() or "auto"
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
+        csx_in = cut_size_x if (cut_size_x is not None and str(cut_size_x).strip() != "") else kwargs.pop("cut_size_x", 0.0)
+        csy_in = cut_size_y if (cut_size_y is not None and str(cut_size_y).strip() != "") else kwargs.pop("cut_size_y", 0.0)
+        pat_in = cut_pattern_shape if cut_pattern_shape else kwargs.pop("cut_pattern_shape", "")
+        pat_in = resolve_shape_value(pat_in, context) if str(pat_in or "").strip() else ""
+        ck = None
+        if (
+            not kwargs
+            and isinstance(t_morph, (int, float))
+            and isinstance(s_px, (int, float))
+            and isinstance(e_val, (int, float))
+            and isinstance(csx_in, (int, float))
+            and isinstance(csy_in, (int, float))
+        ):
+            ck = (
+                "distort3",
+                raw_shp,
+                str(tgt),
+                anchor_norm,
+                pos_key,
+                v_factor_key,
+                round(float(t_morph), 6),
+                round(float(s_px), 6),
+                round(float(e_val), 6),
+                cm_val,
+                ss_val,
+                im_val,
+                round(float(csx_in), 4),
+                round(float(csy_in), 4),
+                str(pat_in),
+            )
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
+        res = _shape_distort_partition(
+            raw_shp,
+            target_shape=tgt,
+            t=t_morph,
+            step_px=s_px,
+            anchor=anchor,
+            energy=e_val,
+            cut_mode=cm_val,
+            split_side=ss_val,
+            cut_size_x=csx_in,
+            cut_size_y=csy_in,
+            cut_pattern_shape=pat_in,
+            interp_mode=im_val,
+            context=context,
+            **kwargs,
+        )
+        return _cache_put(ck, res)
     elif "distort2" in mode_clean or "distort 2" in mode_clean or "distort_2" in mode_clean:
+        from domain.distort_interpolators import normalize_interp_mode
         mid = mid_shape if mid_shape else kwargs.get("mid_shape", kwargs.get("shape_mid", kwargs.get("shape2", "")))
         mid = resolve_shape_value(mid, context)
 
@@ -2970,43 +3919,46 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
         t_num = max(0.0, min(1.0, t_num))
         s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", kwargs.pop("step", 0.0))
         e_val = kwargs.pop("energy", kwargs.pop("fluidez", kwargs.pop("fluidity", 0.35)))
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
         ck = None
         if not kwargs and isinstance(s_px, (int, float)) and isinstance(e_val, (int, float)):
-            ck = ("distort2", raw_shp, str(mid), str(tgt), anchor_norm, pos_key, v_factor_key, round(t_num, 6), round(float(s_px), 6), round(float(e_val), 6))
+            ck = ("distort2", raw_shp, str(mid), str(tgt), anchor_norm, pos_key, v_factor_key, round(t_num, 6), round(float(s_px), 6), round(float(e_val), 6), im_val)
             hit = _cache_get(ck)
             if hit is not None:
                 return (tags_prefix + hit) if hit else tags_prefix.strip()
 
         if not mid:
-            res = _shape_distort(raw_shp, target_shape=tgt, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
+            res = _shape_distort(raw_shp, target_shape=tgt, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
             return _cache_put(ck, res)
 
         if not tgt:
-            res = _shape_distort(raw_shp, target_shape=mid, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
+            res = _shape_distort(raw_shp, target_shape=mid, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
             return _cache_put(ck, res)
 
         if t_num <= 0.5:
             t_local = t_num * 2.0
-            res = _shape_distort(raw_shp, target_shape=mid, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
+            res = _shape_distort(raw_shp, target_shape=mid, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
             return _cache_put(ck, res)
         else:
             t_local = (t_num - 0.5) * 2.0
-            res = _shape_distort(mid, target_shape=tgt, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
+            res = _shape_distort(mid, target_shape=tgt, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
             return _cache_put(ck, res)
 
     elif "distort" in mode_clean or "deform" in mode_clean or "morph" in mode_clean:
+        from domain.distort_interpolators import normalize_interp_mode
         tgt = target_shape if target_shape else kwargs.get("target_shape", "")
         tgt = resolve_shape_value(tgt, context)
         t_morph = t if (t is not None and str(t).strip() != "") else kwargs.pop("t", 1.0)
         s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", kwargs.pop("step", 0.0))
         e_val = kwargs.pop("energy", kwargs.pop("fluidez", kwargs.pop("fluidity", 0.35)))
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
         ck = None
         if not kwargs and isinstance(t_morph, (int, float)) and isinstance(s_px, (int, float)) and isinstance(e_val, (int, float)):
-            ck = ("distort", raw_shp, str(tgt), anchor_norm, pos_key, v_factor_key, round(float(t_morph), 6), round(float(s_px), 6), round(float(e_val), 6))
+            ck = ("distort", raw_shp, str(tgt), anchor_norm, pos_key, v_factor_key, round(float(t_morph), 6), round(float(s_px), 6), round(float(e_val), 6), im_val)
             hit = _cache_get(ck)
             if hit is not None:
                 return (tags_prefix + hit) if hit else tags_prefix.strip()
-        res = _shape_distort(raw_shp, target_shape=tgt, t=t_morph, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
+        res = _shape_distort(raw_shp, target_shape=tgt, t=t_morph, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
         return _cache_put(ck, res)
 
     return tags_prefix + raw_shp if tags_prefix else raw_shp
@@ -4030,7 +4982,8 @@ def eval_shapes_lib_node(context=None, **kwargs):
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get("video_x_correct_factor", 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     if abs(v_factor - 1.0) > 1e-5 and v_factor > 0:
@@ -6266,7 +7219,8 @@ def _finish_multi_pieces(pieces, anchor="center", tags="", context=None, return_
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -8402,5 +9356,337 @@ def shape_clipper_node(
 
 NODE_REGISTRY["Shape/Clipper"] = shape_clipper_node
 NODE_REGISTRY["Clipper"] = shape_clipper_node
+
+
+_REVEAL_SUBJECT_CACHE = OrderedDict()
+_REVEAL_SUBJECT_CACHE_MAX = 128
+_ADDITIVE_REVEAL_MODES = frozenset({"ink_drops", "noise_dissolve", "halftone", "blocks", "voronoi", "brush_path"})
+_SMOOTH_EDGE_STYLES = frozenset({"wave", "jagged", "brush", "burn"})
+
+
+def shape_reveal_node(
+    context=None,
+    shape="",
+    progress=1.0,
+    mode="wipe",
+    angle=0.0,
+    edge_style="clean",
+    amplitude=12.0,
+    frequency=0.08,
+    subdivs=0,
+    seed=1,
+    order="normal",
+    anchor="center",
+    out_mode="clip",
+    action="draw",
+    path_mode="onepath",
+    subpath_offset=0.0,
+    guide_path="",
+    iris_shape="",
+    slats=6,
+    stagger=0.35,
+    drops=8,
+    cols=12,
+    rows=8,
+    bias=0.4,
+    dot_shape="circle",
+    cells=24,
+    brush_width=24,
+    island_mode="step",
+    output_slot=None,
+    need_mask=True,
+    need_edge=True,
+    **kwargs,
+):
+    """Evaluate the stateless Shape/Reveal node for progressive filled-shape reveals.
+
+    Generates a reveal mask polygon and an active-front edge polyline in subject-shape
+    coordinate space via ``domain.reveal_engines.generate_reveal_mask``, then projects
+    all three outputs (``Output``, ``Mask Shape``, ``Edge Path``) into the canonical
+    geometric anchor frame (``center``, ``origin``, ``relative``, ``absolute``).
+
+    Args:
+        context: Active DAG evaluation context dictionary.
+        shape: Source ASSDraw geometry, ``shape.<name>`` preset, or text string.
+        progress: Normalized progress in ``[0.0, 1.0]`` (Type A expression).
+        mode: Canonical reveal engine identifier (default: ``"wipe"``).
+        angle: Directional sweep angle in degrees.
+        edge_style: Edge profile identifier (``clean``, ``wave``, ``zigzag``, ``jagged``,
+            ``brush``, ``burn``, ``pixel_steps``).
+        amplitude: Edge pattern size / displacement in pixels.
+        frequency: Spatial frequency along the reveal front.
+        subdivs: Subdivision count along the active front.
+        seed: Deterministic integer seed for organic/stochastic profiles.
+        order: Contextual order enum for the active engine.
+        anchor: Geometric anchor (``center``, ``origin``, ``relative``, ``absolute``).
+        out_mode: Output emission mode (``clip``, ``iclip``, ``shape``).
+        action: Reveal direction (``draw`` = 0%->100%, ``erase`` = 100%->0%).
+        guide_path: Optional guide path ASSDraw string for ``brush_path`` mode.
+        iris_shape: Optional custom iris ASSDraw string for ``shaped_iris`` mode.
+        slats: Number of strips for ``blinds`` mode.
+        stagger: Strip delay stagger for ``blinds`` mode.
+        drops: Drop count for ``ink_drops`` mode.
+        cols: Grid columns for ``noise_dissolve``, ``halftone``, ``blocks``.
+        rows: Grid rows for ``noise_dissolve``, ``halftone``, ``blocks``.
+        bias: Directional gradient bias for ``noise_dissolve`` and ``halftone``.
+        dot_shape: Dot primitive (``circle``, ``diamond``, ``square``) for ``halftone``.
+        cells: Voronoi cell count for ``voronoi`` mode.
+        brush_width: Stroke width in pixels for ``brush_path`` mode.
+        island_mode: Island progression mode (``step`` or ``progressive``) for ``islands``.
+        output_slot: Optional output index (0=Output, 1=Mask Shape, 2=Edge Path).
+        **kwargs: Additional ignored keyword arguments.
+
+    Returns:
+        tuple[str, str, str] | str: ``(output_str, mask_shape_str, edge_path_str)``,
+        or the single indexed string when ``output_slot`` is specified.
+    """
+    from domain.clipper_engine import ClipperEngine
+    from domain.engine.context import _eval_num_expr
+    from domain.reveal_engines import (
+        REVEAL_ANCHORS,
+        generate_reveal_mask,
+        polys_to_assdraw,
+    )
+
+    def _empty_result():
+        if output_slot is not None:
+            return ""
+        return ("", "", "")
+
+    raw_shape = resolve_shape_value(shape, context)
+    if not raw_shape or not str(raw_shape).strip():
+        return _empty_result()
+
+    source_tags, clean_shape = split_shape_and_tags(raw_shape)
+    if not clean_shape:
+        return _empty_result()
+
+    subj_entry = _REVEAL_SUBJECT_CACHE.get(clean_shape)
+    if subj_entry is not None:
+        _REVEAL_SUBJECT_CACHE.move_to_end(clean_shape)
+        ref_bbox = subj_entry["bbox"]
+    else:
+        ref_bbox = get_drawing_bbox(clean_shape)
+        if ref_bbox is None:
+            return _empty_result()
+        subj_entry = {"bbox": ref_bbox, "subj_paths": None}
+        _REVEAL_SUBJECT_CACHE[clean_shape] = subj_entry
+        if len(_REVEAL_SUBJECT_CACHE) > _REVEAL_SUBJECT_CACHE_MAX:
+            _REVEAL_SUBJECT_CACHE.popitem(last=False)
+
+    def _safe_float(val, default):
+        if val is None or str(val).strip() == "":
+            return float(default)
+        try:
+            return float(val)
+        except Exception:
+            return float(_eval_num_expr(val, context, default=float(default)))
+
+    def _safe_int(val, default):
+        return int(round(_safe_float(val, default)))
+
+    prog_val = max(0.0, min(1.0, _safe_float(progress, 1.0)))
+    angle_val = _safe_float(angle, 0.0)
+    amp_val = _safe_float(amplitude, 12.0)
+    freq_val = _safe_float(frequency, 0.08)
+    subdivs_val = max(0, _safe_int(subdivs, 0))
+    seed_val = _safe_int(seed, 1)
+
+    mode_clean = str(mode or "wipe").strip().lower()
+    edge_clean = str(edge_style or "clean").strip().lower()
+    order_clean = str(order or "normal").strip().lower()
+    anchor_clean = str(anchor or "center").strip().lower()
+    if anchor_clean not in REVEAL_ANCHORS:
+        anchor_clean = "center"
+    out_mode_clean = str(out_mode or "clip").strip().lower()
+    action_clean = str(action or "draw").strip().lower()
+    path_mode_clean = str(path_mode or "onepath").strip().lower()
+    if path_mode_clean not in ("onepath", "subpaths"):
+        path_mode_clean = "onepath"
+    subpath_offset_val = _safe_float(subpath_offset, 0.0)
+    dot_shape_clean = str(dot_shape or "circle").strip().lower()
+    t_eff = (1.0 - prog_val) if action_clean == "erase" else prog_val
+
+    raw_iris_input = str(iris_shape or "").strip()
+    resolved_iris = ""
+    if raw_iris_input and mode_clean == "shaped_iris":
+        _ri = resolve_shape_value(raw_iris_input, context)
+        if _ri:
+            _, resolved_iris = split_shape_and_tags(_ri)
+
+    raw_guide_input = str(guide_path or "").strip()
+    resolved_guide = ""
+    if raw_guide_input and mode_clean == "brush_path":
+        _rg = resolve_shape_value(raw_guide_input, context)
+        if _rg:
+            _, resolved_guide = split_shape_and_tags(_rg)
+
+    is_subpaths = (path_mode_clean == "subpaths")
+    skip_union = bool(
+        is_subpaths
+        or (
+            out_mode_clean == "shape"
+            and edge_clean == "clean"
+            and not need_mask
+            and not need_edge
+            and mode_clean in _ADDITIVE_REVEAL_MODES
+        )
+    )
+
+    mask_polys, edge_paths = generate_reveal_mask(
+        mode=mode_clean,
+        bbox=ref_bbox,
+        progress=prog_val,
+        action=action_clean,
+        angle=angle_val,
+        edge_style=edge_clean,
+        amplitude=amp_val,
+        frequency=freq_val,
+        subdivs=subdivs_val,
+        seed=seed_val,
+        order=order_clean,
+        slats=max(1, _safe_int(slats, 6)),
+        stagger=_safe_float(stagger, 0.35),
+        drops=max(1, _safe_int(drops, 8)),
+        cols=max(1, _safe_int(cols, 12)),
+        rows=max(1, _safe_int(rows, 8)),
+        bias=_safe_float(bias, 0.4),
+        dot_shape=dot_shape_clean,
+        cells=max(1, _safe_int(cells, 24)),
+        brush_width=_safe_float(brush_width, 24.0),
+        island_mode=str(island_mode or "step").strip().lower(),
+        guide_path=resolved_guide,
+        iris_shape=resolved_iris,
+        clean_shape=clean_shape,
+        skip_union=skip_union,
+        subpath_offset=subpath_offset_val if is_subpaths else None,
+    )
+
+    # Direct anchor translation offset (avoids string parse/tokenize round-trips)
+    min_x, min_y, max_x, max_y = (
+        float(ref_bbox[0]), float(ref_bbox[1]), float(ref_bbox[2]), float(ref_bbox[3])
+    )
+    pos_x, pos_y = resolve_unit_origin(context)
+    if anchor_clean == "origin":
+        anchor_dx, anchor_dy = -min_x, -min_y
+    elif anchor_clean == "absolute":
+        anchor_dx, anchor_dy = pos_x, pos_y
+    elif anchor_clean == "relative":
+        anchor_dx, anchor_dy = 0.0, 0.0
+    else:  # "center"
+        anchor_dx, anchor_dy = -0.5 * (min_x + max_x), -0.5 * (min_y + max_y)
+
+    # Emit cubic Bezier curves by default (subdivs == 0) for curved reveal profiles
+    use_bezier = False
+    if subdivs_val <= 0:
+        if mode_clean in ("radial", "clock"):
+            use_bezier = edge_clean not in ("zigzag", "pixel_steps")
+        elif mode_clean in ("ink_drops", "brush_path"):
+            use_bezier = edge_clean not in ("zigzag", "pixel_steps")
+        elif mode_clean == "halftone":
+            use_bezier = (dot_shape_clean == "circle" and edge_clean not in ("zigzag", "pixel_steps")) or (
+                edge_clean in _SMOOTH_EDGE_STYLES
+            )
+        elif mode_clean == "islands":
+            use_bezier = str(island_mode or "step").strip().lower() == "progressive" and edge_clean in _SMOOTH_EDGE_STYLES
+        else:
+            use_bezier = edge_clean in _SMOOTH_EDGE_STYLES
+
+    anchored_mask = (
+        polys_to_assdraw(mask_polys, close=True, use_bezier=use_bezier, offset_x=anchor_dx, offset_y=anchor_dy)
+        if (need_mask and mask_polys)
+        else ""
+    )
+    anchored_edge = (
+        polys_to_assdraw(edge_paths, close=False, use_bezier=use_bezier, offset_x=anchor_dx, offset_y=anchor_dy)
+        if (need_edge and edge_paths)
+        else ""
+    )
+
+    if out_mode_clean == "shape":
+        if t_eff <= 0.0 or not mask_polys:
+            output_str = ""
+        elif t_eff >= 1.0 and not is_subpaths:
+            anchored_full = apply_geometric_anchor(
+                clean_shape, anchor=anchor_clean, context=context, ref_bbox=ref_bbox
+            )
+            output_str = (source_tags + anchored_full) if source_tags else anchored_full
+        else:
+            import pyclipper
+
+            scale = 10000.0
+            inv_scale = 1.0 / scale
+            subj_paths = subj_entry["subj_paths"]
+            if subj_paths is None:
+                subj_contours = ClipperEngine.parse_assdraw(clean_shape)
+                subj_paths = ClipperEngine.clean_subject_paths(subj_contours, scale=scale) if subj_contours else []
+                subj_entry["subj_paths"] = subj_paths
+
+            clip_paths = []
+            for poly in mask_polys:
+                if poly and len(poly) >= 3:
+                    ip = [(int(round(px * scale)), int(round(py * scale))) for px, py in poly]
+                    if len(ip) >= 3 and abs(pyclipper.Area(ip)) >= 1.0:
+                        clip_paths.append(ip)
+
+            if subj_paths and clip_paths:
+                cut_polys = []
+                if is_subpaths:
+                    # Intersect each mask polygon independently so overlapping subpaths emit separate m commands
+                    for cp in clip_paths:
+                        pc = pyclipper.Pyclipper()
+                        pc.AddPaths(subj_paths, pyclipper.PT_SUBJECT, True)
+                        pc.AddPath(cp, pyclipper.PT_CLIP, True)
+                        sol = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, pyclipper.PFT_NONZERO)
+                        if sol:
+                            for path in sol:
+                                if len(path) >= 3:
+                                    cut_polys.append([(pt[0] * inv_scale, pt[1] * inv_scale) for pt in path])
+                else:
+                    pc = pyclipper.Pyclipper()
+                    pc.AddPaths(subj_paths, pyclipper.PT_SUBJECT, True)
+                    pc.AddPaths(clip_paths, pyclipper.PT_CLIP, True)
+                    clip_fill = pyclipper.PFT_NONZERO if skip_union else pyclipper.PFT_EVENODD
+                    sol = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, clip_fill)
+                    if sol:
+                        cut_polys = [
+                            [(pt[0] * inv_scale, pt[1] * inv_scale) for pt in path]
+                            for path in sol
+                            if len(path) >= 3
+                        ]
+                if cut_polys:
+                    anchored_cut = polys_to_assdraw(
+                        cut_polys, close=True, use_bezier=False, offset_x=anchor_dx, offset_y=anchor_dy
+                    )
+                    output_str = (source_tags + anchored_cut) if (source_tags and anchored_cut) else anchored_cut
+                else:
+                    output_str = ""
+            else:
+                output_str = ""
+    else:
+        is_iclip = out_mode_clean == "iclip"
+        if t_eff <= 0.0 or not mask_polys:
+            output_str = "\\iclip(0,0,0,0)" if is_iclip else "\\clip(0,0,0,0)"
+        else:
+            clip_dx = anchor_dx if anchor_clean == "absolute" else (anchor_dx + pos_x)
+            clip_dy = anchor_dy if anchor_clean == "absolute" else (anchor_dy + pos_y)
+            clip_geom = polys_to_assdraw(
+                mask_polys, close=True, use_bezier=use_bezier, offset_x=clip_dx, offset_y=clip_dy
+            )
+            if not clip_geom:
+                output_str = "\\iclip(0,0,0,0)" if is_iclip else "\\clip(0,0,0,0)"
+            else:
+                output_str = ClipperEngine.format_clip_tag(clip_geom, is_iclip=is_iclip, braces=False)
+
+    res = (output_str, anchored_mask, anchored_edge)
+    if output_slot is not None:
+        idx = int(output_slot)
+        if 0 <= idx < len(res):
+            return res[idx]
+        return res[0]
+    return res
+
+
+NODE_REGISTRY["Shape/Reveal"] = shape_reveal_node
 
 
