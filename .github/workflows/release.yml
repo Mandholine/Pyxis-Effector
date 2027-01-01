@@ -85,10 +85,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config nasm libass-dev zlib1g-dev
 
-      - name: Install native build dependencies (macOS)
-        if: startsWith(matrix.platform, 'macos')
+      - name: Install native build dependencies (macOS ARM64)
+        if: matrix.platform == 'macos-arm64'
         run: |
           brew install pkg-config nasm libass
+
+      - name: Install native build dependencies (macOS Intel x64 via MacPorts)
+        if: matrix.platform == 'macos-x64'
+        run: |
+          if ! command -v port >/dev/null 2>&1; then
+            MACOS_VER="$(sw_vers -productVersion | cut -d. -f1)"
+            case "$MACOS_VER" in
+              15) OS_NAME="Sequoia" ;;
+              14) OS_NAME="Sonoma" ;;
+              13) OS_NAME="Ventura" ;;
+              *) echo "Unsupported macOS version for MacPorts bootstrap: $MACOS_VER"; exit 1 ;;
+            esac
+            PKG_URL="$(curl -fsSL https://api.github.com/repos/macports/macports-base/releases/latest \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name'].endswith('-${MACOS_VER}-${OS_NAME}.pkg')))")"
+            echo "Downloading MacPorts from $PKG_URL"
+            curl -fsSL "$PKG_URL" -o /tmp/macports.pkg
+            sudo installer -pkg /tmp/macports.pkg -target /
+            rm -f /tmp/macports.pkg
+          fi
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          sudo port selfupdate
+          sudo port install -N pkgconfig nasm libass
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig" >> "$GITHUB_ENV"
 
       - name: Build standalone release package
         env:
