@@ -137,28 +137,30 @@ class FontVectorEngine:
             cls._ft_face_cache.clear()
 
     @classmethod
-    def _get_freetype_face(cls, font_path: str, font_size: float):
+    def _get_freetype_face(cls, font_path: str, font_size: float, face_index: int = 0):
         """Returns a cached FreeType Face configured for ASS cell-height 26.6 size."""
         import freetype
         from infrastructure.font_engine import read_sfnt_ass_scale
 
-        entry = cls._ft_face_cache.get(font_path)
+        idx = max(0, int(face_index))
+        cache_key = (font_path, idx)
+        entry = cls._ft_face_cache.get(cache_key)
         if entry is not None:
             face, ass_scale, last_sz = entry
             target_sz = int(round(float(font_size) * ass_scale * 64.0))
-            cls._ft_face_cache.move_to_end(font_path)
+            cls._ft_face_cache.move_to_end(cache_key)
             if last_sz != target_sz:
                 face.set_char_size(target_sz)
-                cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
+                cls._ft_face_cache[cache_key] = (face, ass_scale, target_sz)
             return face
 
-        face = freetype.Face(font_path)
-        ass_scale = read_sfnt_ass_scale(font_path)
+        face = freetype.Face(font_path, index=idx)
+        ass_scale = read_sfnt_ass_scale(font_path, face_index=idx)
         target_sz = int(round(float(font_size) * ass_scale * 64.0))
         face.set_char_size(target_sz)
         while len(cls._ft_face_cache) >= cls.MAX_FT_FACE_CACHE:
             cls._ft_face_cache.popitem(last=False)
-        cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
+        cls._ft_face_cache[cache_key] = (face, ass_scale, target_sz)
         return face
 
     @classmethod
@@ -605,17 +607,17 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
             return cls._cache[cache_key]
 
         res_metrics: Optional[FontVectorMetrics] = None
-        override_path = FontEngine._get_gdi_collision_override_path(font_name, b_val, i_val) if platform.system() == "Windows" else None
-        if override_path:
+        override_target = FontEngine._get_gdi_collision_override_face(font_name, b_val, i_val) if platform.system() == "Windows" else None
+        if override_target is not None:
             try:
                 res_metrics = cls._text_to_shape_freetype(
                     text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor,
-                    kerning=kern_val, font_path_override=override_path,
+                    kerning=kern_val, font_path_override=override_target[0], face_index_override=override_target[1],
                 )
             except Exception as e:
                 print(f"[FontVectorEngine Collision FreeType Warning] {e}")
 
-        if (not res_metrics or not res_metrics.shape or res_metrics.shape == "m 0 0") and platform.system() == "Windows" and not override_path:
+        if (not res_metrics or not res_metrics.shape or res_metrics.shape == "m 0 0") and platform.system() == "Windows" and override_target is None:
             try:
                 res_metrics = cls._text_to_shape_gdi(
                     text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor, kerning=kern_val
@@ -626,7 +628,8 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
         if not res_metrics or not res_metrics.shape or res_metrics.shape == "m 0 0":
             try:
                 res_metrics = cls._text_to_shape_freetype(
-                    text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor
+                    text_str, font_name, fs_val, b_val, i_val, sc_val, sc_x_val, sc_y_val, sp_val, anchor_val, v_factor,
+                    kerning=kern_val,
                 )
             except Exception as e:
                 print(f"[FontVectorEngine FreeType Warning] {e}")
@@ -981,9 +984,11 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
         video_x_correct_factor: float = 1.0,
         kerning: bool = False,
         font_path_override: Optional[str] = None,
+        face_index_override: Optional[int] = None,
     ) -> FontVectorMetrics:
         """
-        Extracts vector outlines via FreeType outline decomposition and constructs ASSdraw commands ('m ... l ... b ...').
+        Extracts vector outlines via HarfBuzz shaping (when spacing==0) and FreeType outline decomposition,
+        constructing ASSdraw commands ('m ... l ... b ...').
 
         Converts quadratic TrueType curves to cubic Bézier via degree elevation (_conic_to_cubic),
         inverts the Y-axis to match ASS/GDI downward orientation, computes typographic vs ink
@@ -995,10 +1000,15 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
             return FontVectorMetrics()
 
         font_path = font_path_override
+        face_index = max(0, int(face_index_override or 0))
         if not font_path:
             try:
-                from infrastructure.font_resolver import resolve_font_file
-                font_path = resolve_font_file(font_name, bold=bold, italic=italic)
+                from infrastructure.font_resolver import resolve_font_identity
+
+                ident = resolve_font_identity(font_name, bold=bold, italic=italic)
+                if ident is not None and ident.file_path:
+                    font_path = ident.file_path
+                    face_index = max(0, int(ident.face_index))
             except Exception:
                 font_path = None
 
@@ -1017,40 +1027,44 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
         cur_cursor_x = 0.0
         sp_64 = float(spacing) * 64.0
 
+        shaped_glyphs = None
+        if abs(spacing) < 1e-4 and len(text_w) > 1:
+            try:
+                from infrastructure.font_shaper import shape_text_harfbuzz
+
+                shaped_glyphs = shape_text_harfbuzz(
+                    font_path, face_index, font_size, text_w, kerning=kerning
+                )
+            except Exception:
+                shaped_glyphs = None
+
         with cls._ft_lock:
             try:
-                face = cls._get_freetype_face(font_path, font_size)
+                face = cls._get_freetype_face(font_path, font_size, face_index=face_index)
             except Exception:
                 return FontVectorMetrics()
 
             # Use SFNT OS/2 usWinAscent/usWinDescent cell metrics to match libass and Win32 GDI vertically
             from infrastructure.font_engine import read_sfnt_ass_metrics
 
-            _, asc_ratio, desc_ratio = read_sfnt_ass_metrics(font_path)
+            _, asc_ratio, desc_ratio = read_sfnt_ass_metrics(font_path, face_index=face_index)
             ft_height = float(font_size) * 64.0
             asc = float(font_size) * asc_ratio * 64.0
             ft_descender = float(font_size) * desc_ratio * 64.0
+            load_flags = freetype.FT_LOAD_NO_BITMAP | freetype.FT_LOAD_NO_HINTING
 
-            for idx, ch in enumerate(text_w):
-                try:
-                    face.load_char(ch, freetype.FT_LOAD_NO_BITMAP | freetype.FT_LOAD_NO_HINTING)
-                except Exception:
-                    continue
-
-                outline = face.glyph.outline
-                glyph_start_x = cur_cursor_x
-
+            def _emit_outline(outline, ox: float, oy: float) -> None:
                 def move_to(a, ctx):
-                    x = a.x + glyph_start_x
-                    y = asc - a.y
+                    x = a.x + ox
+                    y = asc - (a.y + oy)
                     all_points_x.append(x)
                     all_points_y.append(y)
                     cur_pos[0], cur_pos[1] = x, y
                     commands.append(('m', (x, y)))
 
                 def line_to(a, ctx):
-                    x = a.x + glyph_start_x
-                    y = asc - a.y
+                    x = a.x + ox
+                    y = asc - (a.y + oy)
                     all_points_x.append(x)
                     all_points_y.append(y)
                     cur_pos[0], cur_pos[1] = x, y
@@ -1058,8 +1072,8 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
 
                 def conic_to(a, b, ctx):
                     p0 = (cur_pos[0], cur_pos[1])
-                    p1 = (a.x + glyph_start_x, asc - a.y)
-                    p2 = (b.x + glyph_start_x, asc - b.y)
+                    p1 = (a.x + ox, asc - (a.y + oy))
+                    p2 = (b.x + ox, asc - (b.y + oy))
                     all_points_x.extend([p1[0], p2[0]])
                     all_points_y.extend([p1[1], p2[1]])
                     c1, c2, c3 = cls._conic_to_cubic(p0, p1, p2)
@@ -1067,9 +1081,9 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
                     commands.append(('b', (c1, c2, c3)))
 
                 def cubic_to(a, b, c, ctx):
-                    p1 = (a.x + glyph_start_x, asc - a.y)
-                    p2 = (b.x + glyph_start_x, asc - b.y)
-                    p3 = (c.x + glyph_start_x, asc - c.y)
+                    p1 = (a.x + ox, asc - (a.y + oy))
+                    p2 = (b.x + ox, asc - (b.y + oy))
+                    p3 = (c.x + ox, asc - (c.y + oy))
                     all_points_x.extend([p1[0], p2[0], p3[0]])
                     all_points_y.extend([p1[1], p2[1], p3[1]])
                     cur_pos[0], cur_pos[1] = p3[0], p3[1]
@@ -1080,11 +1094,30 @@ styled text and prevents double scaling. Geometric tags such as `\\frz`, `\\fax`
                 except Exception:
                     pass
 
-                adv_64 = float(face.glyph.metrics.horiAdvance)
-                if idx < len(text_w) - 1:
-                    cur_cursor_x += adv_64 + sp_64
-                else:
-                    cur_cursor_x += adv_64
+            if shaped_glyphs:
+                for g in shaped_glyphs:
+                    gid = int(g["gid"])
+                    x_off = float(g["x_offset_64"])
+                    y_off = float(g["y_offset_64"])
+                    x_adv = float(g["x_advance_64"])
+                    try:
+                        face.load_glyph(gid, load_flags)
+                        _emit_outline(face.glyph.outline, cur_cursor_x + x_off, y_off)
+                    except Exception:
+                        pass
+                    cur_cursor_x += x_adv
+            else:
+                for idx, ch in enumerate(text_w):
+                    try:
+                        face.load_char(ch, load_flags)
+                    except Exception:
+                        continue
+                    _emit_outline(face.glyph.outline, cur_cursor_x, 0.0)
+                    adv_64 = float(face.glyph.metrics.horiAdvance)
+                    if idx < len(text_w) - 1:
+                        cur_cursor_x += adv_64 + sp_64
+                    else:
+                        cur_cursor_x += adv_64
 
         scale_factor_x = (1.0 / 64.0) * float(scale) * (float(scale_x) / 100.0) * float(video_x_correct_factor)
         scale_factor_y = (1.0 / 64.0) * float(scale) * (float(scale_y) / 100.0)

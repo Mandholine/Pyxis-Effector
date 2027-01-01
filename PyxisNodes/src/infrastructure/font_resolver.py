@@ -54,13 +54,37 @@ _CACHE_SCHEMA_VERSION = 4
 _FC_BIN_RESOLVED: bool = False
 _FC_BIN_PATH: Optional[str] = None
 
-_ORIGIN_PRIORITY = {
-    "gdi": 0,
-    "fontconfig": 1,
-    "registry": 2,
-    "filesystem": 3,
-    "user_cache": 4,
-}
+def _build_origin_priority() -> Dict[str, int]:
+    """Builds origin priority table giving rank 0 to the active platform's native libass backend."""
+    if sys.platform == "win32":
+        return {
+            "gdi": 0,
+            "fontconfig": 1,
+            "coretext": 1,
+            "registry": 2,
+            "filesystem": 3,
+            "user_cache": 4,
+        }
+    if sys.platform == "darwin":
+        return {
+            "coretext": 0,
+            "fontconfig": 1,
+            "gdi": 1,
+            "registry": 2,
+            "filesystem": 3,
+            "user_cache": 4,
+        }
+    return {
+        "fontconfig": 0,
+        "coretext": 1,
+        "gdi": 1,
+        "registry": 2,
+        "filesystem": 3,
+        "user_cache": 4,
+    }
+
+
+_ORIGIN_PRIORITY = _build_origin_priority()
 
 
 def font_search_dirs() -> List[str]:
@@ -113,8 +137,8 @@ def _classify_source_origin(full_path: str) -> str:
     return "filesystem"
 
 
-def _fc_match(font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
-    """Queries Fontconfig via `fc-match` command line utility if installed."""
+def _fc_match(font_name: str, bold: bool = False, italic: bool = False) -> Optional[Dict[str, object]]:
+    """Queries Fontconfig via `fc-match` returning file path, face index, PostScript name, and full name."""
     global _FC_BIN_RESOLVED, _FC_BIN_PATH
     if not _FC_BIN_RESOLVED:
         _FC_BIN_PATH = shutil.which("fc-match")
@@ -135,7 +159,7 @@ def _fc_match(font_name: str, bold: bool = False, italic: bool = False) -> Optio
     try:
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
         res = subprocess.run(
-            [fc_bin, "-f", "%{file}\\n", pattern],
+            [fc_bin, "-f", "%{file}\\t%{index}\\t%{postscriptname}\\t%{fullname}\\n", pattern],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
@@ -145,13 +169,71 @@ def _fc_match(font_name: str, bold: bool = False, italic: bool = False) -> Optio
             creationflags=creationflags,
         )
         if res.returncode == 0:
-            out_path = res.stdout.strip().split("\n")[0].strip()
-            if out_path and os.path.isfile(out_path):
-                return out_path
+            raw_line = res.stdout.strip().split("\n")[0].strip()
+            if not raw_line:
+                return None
+            parts = raw_line.split("\t")
+            out_path = parts[0].strip()
+            if not out_path or not os.path.isfile(out_path):
+                return None
+            face_index = 0
+            if len(parts) > 1 and parts[1].strip():
+                try:
+                    face_index = max(0, int(parts[1].strip()))
+                except ValueError:
+                    face_index = 0
+            postscript_name = parts[2].strip() if len(parts) > 2 else ""
+            full_name = parts[3].strip() if len(parts) > 3 else ""
+            return {
+                "file_path": out_path,
+                "face_index": face_index,
+                "postscript_name": postscript_name,
+                "full_name": full_name,
+            }
     except Exception:
         pass
 
     return None
+
+
+def _coretext_match(font_name: str, bold: bool = False, italic: bool = False) -> Optional[Dict[str, object]]:
+    """Queries macOS CoreText for the physical font file and PostScript name matching libass."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        from infrastructure._coretext_resolver import resolve_coretext_font
+
+        res = resolve_coretext_font(font_name, bold=bold, italic=italic)
+        if not res:
+            return None
+        file_path, ps_name = res
+        if not file_path or not os.path.isfile(file_path):
+            return None
+
+        face_index = 0
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext in (".ttc", ".otc") and ps_name:
+            try:
+                with open(file_path, "rb") as fh:
+                    header_bytes = fh.read(256)
+                face_count = get_ttc_face_count(header_bytes)
+            except OSError:
+                face_count = 1
+            ps_lower = ps_name.strip().lower()
+            for idx in range(max(1, face_count)):
+                hdr = extract_font_header_identity(file_path, face_index=idx, source_origin="coretext")
+                if hdr is not None and hdr.postscript_name.strip().lower() == ps_lower:
+                    face_index = idx
+                    break
+
+        return {
+            "file_path": file_path,
+            "face_index": face_index,
+            "postscript_name": ps_name,
+            "full_name": "",
+        }
+    except Exception:
+        return None
 
 
 def _get_disk_cache_path() -> str:
@@ -693,9 +775,23 @@ def resolve_font_candidates(
     candidates: List[FontIdentity] = []
     with _LOCK:
         if include_system_dirs:
+            ct_res = _coretext_match(font_str, bold=bold, italic=italic) if sys.platform == "darwin" else None
+            if ct_res and os.path.isfile(str(ct_res["file_path"])):
+                ct_ident = extract_font_identity(
+                    str(ct_res["file_path"]),
+                    face_index=int(ct_res.get("face_index", 0) or 0),
+                    source_origin="coretext",
+                )
+                if ct_ident is not None:
+                    candidates.append(ct_ident)
+
             fc_res = _fc_match(font_str, bold=bold, italic=italic)
-            if fc_res and os.path.isfile(fc_res):
-                fc_ident = extract_font_identity(fc_res, source_origin="fontconfig")
+            if fc_res and os.path.isfile(str(fc_res["file_path"])):
+                fc_ident = extract_font_identity(
+                    str(fc_res["file_path"]),
+                    face_index=int(fc_res.get("face_index", 0) or 0),
+                    source_origin="fontconfig",
+                )
                 if fc_ident is not None:
                     candidates.append(fc_ident)
 
