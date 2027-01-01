@@ -71,6 +71,15 @@ class DocsService:
         )
         title_pattern = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 
+        def _clean_search_text(md_text: str) -> str:
+            """Strip Markdown syntax into compact plain text for client-side body search."""
+            text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", md_text)
+            text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+            text = re.sub(r"```[\s\S]*?```", " ", text)
+            text = re.sub(r"[#*_`>|~]+", " ", text)
+            text = re.sub(r"\s+", " ", text)
+            return text.strip()
+
         for fname in files:
             if not fname.lower().endswith(".md"):
                 continue
@@ -87,12 +96,16 @@ class DocsService:
             m_title = title_pattern.search(content)
             chapter_title = m_title.group(1).strip() if m_title else os.path.splitext(fname)[0]
 
+            matches = list(node_pattern.finditer(content))
             chapter_nodes: List[Dict[str, Any]] = []
-            for match in node_pattern.finditer(content):
+            for idx_m, match in enumerate(matches):
                 num_idx = int(match.group(1))
                 canonical_type = match.group(2).strip()
                 label = match.group(3).strip() if match.group(3) else ""
                 anchor = f"node-{canonical_type.lower().replace('/', '-').replace(' ', '-')}"
+                section_start = match.start()
+                section_end = matches[idx_m + 1].start() if idx_m + 1 < len(matches) else len(content)
+                node_search_text = _clean_search_text(content[section_start:section_end])
 
                 node_entry = {
                     "type": canonical_type,
@@ -104,10 +117,11 @@ class DocsService:
                     "anchor": anchor,
                     "title": f"{num_idx}. {canonical_type}" + (f" ({label})" if label else ""),
                     "file": fname,
+                    "search_text": node_search_text,
                 }
                 chapter_nodes.append(node_entry)
                 node_map[canonical_type.lower()] = {
-                    **node_entry,
+                    **{k: v for k, v in node_entry.items() if k != "search_text"},
                     "chapter_file": fname,
                     "chapter_title": chapter_title,
                 }
@@ -122,6 +136,7 @@ class DocsService:
                     "title": chapter_title,
                     "node_count": len(chapter_nodes),
                     "nodes": chapter_nodes,
+                    "search_text": _clean_search_text(content),
                 }
             )
 

@@ -36,6 +36,9 @@
                 node.properties.inputs_count = 2;
             }
 
+            const _canvasKit = window.PyxisUICanvasKit;
+            const _lifecycle = window.PyxisUINodeLifecycle;
+
             node.widgets_up = true;
 
             function updateCodigoScriptInputs() {
@@ -158,12 +161,12 @@
                         if (p === "script" || p === "language" || p === "inputs_count" || p === "outputs_count") continue;
                         const val = String(node.properties[p] || "");
                         if (val.length > 0) {
-                            const tw = getExactTextWidth(val, "bold 11px Consolas, monospace");
+                            const tw = _canvasKit.getExactTextWidth(val, "bold 11px Consolas, monospace");
                             if (tw > text_req_w) text_req_w = tw;
                         }
                     }
                 }
-                const right_space = getNodeRightReserve(node);
+                const right_space = _canvasKit.getNodeRightReserve(node);
                 const boxW = Math.max(65, Math.ceil(text_req_w + 28));
                 const contentH = 34 + count * 23 + 52;
                 return [Math.max(base_w, 22 + boxW + right_space), contentH];
@@ -201,18 +204,15 @@
                 const langBadgeX = nodeW - langBadgeW - 8;
                 const langBadgeY = -25;
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = isPython ? "#8b5cf6" : "#10b981";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(langBadgeX, langBadgeY, langBadgeW, langBadgeH, 10);
-                else ctx.rect(langBadgeX, langBadgeY, langBadgeW, langBadgeH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isPython ? "#c084fc" : "#a7f3d0";
-                ctx.textAlign = "center";
-                ctx.fillText(lang, langBadgeX + langBadgeW / 2, langBadgeY + 14);
+                _canvasKit.drawHeaderBadge(ctx, { x: langBadgeX, y: langBadgeY, w: langBadgeW, h: langBadgeH }, lang, {
+                    bg: "rgba(18, 22, 31, 0.85)",
+                    border: isPython ? "#8b5cf6" : "#10b981",
+                    textColor: isPython ? "#c084fc" : "#a7f3d0",
+                    font: "bold 10px monospace",
+                    lineWidth: 1.2,
+                    radius: 10,
+                    baselineY: langBadgeY + 14
+                });
 
                 // Check syntax on initial render if not done
                 if (this.has_syntax_error === undefined) {
@@ -270,9 +270,7 @@
                 const btnMinusX = centerX + 4;
 
                 ctx.fillStyle = "#1e293b";
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnPlusX, btnY, btnW, btnH, 4);
-                else ctx.rect(btnPlusX, btnY, btnW, btnH);
+                _canvasKit.traceRoundedRect(ctx, btnPlusX, btnY, btnW, btnH, 4);
                 ctx.fill();
                 ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
                 ctx.lineWidth = 1;
@@ -285,9 +283,7 @@
 
                 const canMinus = count > 1;
                 ctx.fillStyle = canMinus ? "#1e293b" : "#0f172a";
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnMinusX, btnY, btnW, btnH, 4);
-                else ctx.rect(btnMinusX, btnY, btnW, btnH);
+                _canvasKit.traceRoundedRect(ctx, btnMinusX, btnY, btnW, btnH, 4);
                 ctx.fill();
                 ctx.strokeStyle = canMinus ? "rgba(255, 255, 255, 0.25)" : "rgba(255, 255, 255, 0.1)";
                 ctx.lineWidth = 1;
@@ -320,9 +316,7 @@
                 const editorBtnH = 22;
 
                 ctx.fillStyle = "#2563EB";
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(editorBtnX, editorBtnY, editorBtnW, editorBtnH, 5);
-                else ctx.rect(editorBtnX, editorBtnY, editorBtnW, editorBtnH);
+                _canvasKit.traceRoundedRect(ctx, editorBtnX, editorBtnY, editorBtnW, editorBtnH, 5);
                 ctx.fill();
 
                 ctx.font = "bold 11px sans-serif";
@@ -354,8 +348,7 @@
                     const check = validatePyxisScriptSyntax(this.properties.script, nextLang);
                     this.has_syntax_error = !check.valid;
                     this.syntax_error_msg = check.error;
-                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                    _lifecycle.commitNodeState(this, { resize: false, saveDelay: 50 });
                     return true;
                 }
 
@@ -369,9 +362,7 @@
                     pos[1] >= btnY && pos[1] <= btnY + btnH) {
                     this.properties.inputs_count = count + 1;
                     updateCodigoScriptInputs();
-                    if (this.computeSize) this.size = this.computeSize();
-                    if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                    _lifecycle.commitNodeState(this, { saveDelay: 50 });
                     return true;
                 }
 
@@ -380,9 +371,7 @@
                     if (count > 1) {
                         this.properties.inputs_count = count - 1;
                         updateCodigoScriptInputs();
-                        if (this.computeSize) this.size = this.computeSize();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        _lifecycle.commitNodeState(this, { saveDelay: 50 });
                     }
                     return true;
                 }
@@ -536,7 +525,8 @@
                         { caption: "syl.text_stripped", value: "syl.text_stripped", meta: "syl (str)", docHTML: "<b>syl.text_stripped</b>: Syllable text without inline tags", score: 980 },
                         { caption: "syl.text_spacestripped", value: "syl.text_spacestripped", meta: "syl (str)", docHTML: "<b>syl.text_spacestripped</b>: Syllable text without whitespace", score: 970 },
                         { caption: "syl.i", value: "syl.i", meta: "syl (int)", docHTML: "<b>syl.i</b>: Syllable index in the line (1-based)", score: 1000 },
-                        { caption: "syl.n", value: "syl.n", meta: "syl (int)", docHTML: "<b>syl.n</b>: Total number of syllables in the line", score: 1000 },
+                        { caption: "syl.n", value: "syl.n", meta: "syl (int)", docHTML: "<b>syl.n</b>: Total number of syllables (in active line, or current word in word mode)", score: 1000 },
+                        { caption: "syl.cn", value: "syl.cn", meta: "syl (int)", docHTML: "<b>syl.cn</b>: Total visible (non-blank) syllables", score: 980 },
                         { caption: "syl.duration", value: "syl.duration", meta: "syl (int)", docHTML: "<b>syl.duration</b>: Syllable duration in milliseconds", score: 1000 },
                         { caption: "syl.dur", value: "syl.dur", meta: "syl (int)", docHTML: "<b>syl.dur</b>: Alias of syl.duration (ms)", score: 990 },
                         { caption: "syl.start_time", value: "syl.start_time", meta: "syl (int)", docHTML: "<b>syl.start_time</b>: Absolute start time in ms", score: 1000 },
@@ -590,7 +580,8 @@
                         { caption: "char.text", value: "char.text", meta: "char (str)", docHTML: "<b>char.text</b>: Text of current character", score: 1000 },
                         { caption: "char.text_stripped", value: "char.text_stripped", meta: "char (str)", docHTML: "<b>char.text_stripped</b>: Character text without inline tags", score: 980 },
                         { caption: "char.i", value: "char.i", meta: "char (int)", docHTML: "<b>char.i</b>: Character index in line/syllable (1-based)", score: 1000 },
-                        { caption: "char.n", value: "char.n", meta: "char (int)", docHTML: "<b>char.n</b>: Total number of characters", score: 1000 },
+                        { caption: "char.n", value: "char.n", meta: "char (int)", docHTML: "<b>char.n</b>: Total number of characters (line in line/char mode, current word/syl in word/syl mode)", score: 1000 },
+                        { caption: "char.cn", value: "char.cn", meta: "char (int)", docHTML: "<b>char.cn</b>: Total visible (non-blank) characters", score: 980 },
                         { caption: "char.duration", value: "char.duration", meta: "char (int)", docHTML: "<b>char.duration</b>: Character duration in milliseconds", score: 1000 },
                         { caption: "char.dur", value: "char.dur", meta: "char (int)", docHTML: "<b>char.dur</b>: Alias of char.duration", score: 990 },
                         { caption: "char.start_time", value: "char.start_time", meta: "char (int)", docHTML: "<b>char.start_time</b>: Character absolute start time in ms", score: 1000 },
@@ -619,7 +610,14 @@
                         { caption: "word.text", value: "word.text", meta: "word (str)", docHTML: "<b>word.text</b>: Clean text of the current word", score: 1000 },
                         { caption: "word.text_stripped", value: "word.text_stripped", meta: "word (str)", docHTML: "<b>word.text_stripped</b>: Word text without inline tags", score: 980 },
                         { caption: "word.i", value: "word.i", meta: "word (int)", docHTML: "<b>word.i</b>: Word index in line (1-based)", score: 1000 },
-                        { caption: "word.n", value: "word.n", meta: "word (int)", docHTML: "<b>word.n</b>: Total number of words in line", score: 1000 },
+                        { caption: "word.n", value: "word.n", meta: "word (int)", docHTML: "<b>word.n</b>: Total number of words in line (also available as summary in line mode)", score: 1000 },
+                        { caption: "word.cn", value: "word.cn", meta: "word (int)", docHTML: "<b>word.cn</b>: Total visible (non-blank) words in line", score: 980 },
+                        { caption: "word.syls", value: "word.syls", meta: "word (list)", docHTML: "<b>word.syls</b>: Ordered syllables of the word; supports [idx] and ['n'] for last", score: 970 },
+                        { caption: "word.chars", value: "word.chars", meta: "word (list)", docHTML: "<b>word.chars</b>: Characters of the word; supports [idx] and ['n'] for last", score: 970 },
+                        { caption: "syl.chars", value: "syl.chars", meta: "syl (list)", docHTML: "<b>syl.chars</b>: Characters of the syllable; supports [idx] and ['n'] for last", score: 960 },
+                        { caption: "l.syls", value: "l.syls", meta: "line (list)", docHTML: "<b>l.syls</b>: All syllables in the line; supports [idx] and ['n'] for last", score: 960 },
+                        { caption: "l.words", value: "l.words", meta: "line (list)", docHTML: "<b>l.words</b>: All words in the line; supports [idx] and ['n'] for last", score: 960 },
+                        { caption: "l.chars", value: "l.chars", meta: "line (list)", docHTML: "<b>l.chars</b>: All characters in the line; supports [idx] and ['n'] for last", score: 960 },
                         { caption: "word.duration", value: "word.duration", meta: "word (int)", docHTML: "<b>word.duration</b>: Word duration in milliseconds", score: 1000 },
                         { caption: "word.dur", value: "word.dur", meta: "word (int)", docHTML: "<b>word.dur</b>: Alias of word.duration", score: 990 },
                         { caption: "word.start_time", value: "word.start_time", meta: "word (int)", docHTML: "<b>word.start_time</b>: Absolute start time in ms", score: 1000 },
@@ -757,7 +755,21 @@
                         { caption: "ry", value: "ry", meta: "var (float)", docHTML: "<b>ry</b>: Accumulated vertical offset", score: 950 },
                         { caption: "fd", value: "fd", meta: "var (float)", docHTML: "<b>fd</b>: Frame duration in milliseconds", score: 950 },
                         { caption: "frame_dur", value: "frame_dur", meta: "var (float)", docHTML: "<b>frame_dur</b>: Frame duration in milliseconds (e.g. 41.7ms)", score: 950 },
+                        { caption: "frame_start_time", value: "frame_start_time", meta: "time (ms)", docHTML: "<b>frame_start_time</b>: Current FBF frame start time in ms (preserved if st is overridden)", score: 950 },
+                        { caption: "frame_end_time", value: "frame_end_time", meta: "time (ms)", docHTML: "<b>frame_end_time</b>: Current FBF frame end time in ms (preserved if et is overridden)", score: 950 },
                         { caption: "fps", value: "fps", meta: "var (float)", docHTML: "<b>fps</b>: Video frames per second", score: 950 },
+                        { caption: "meta.res_x", value: "meta.res_x", meta: "meta (int)", docHTML: "<b>meta.res_x</b>: Canonical script horizontal resolution (PlayResX)", score: 2000 },
+                        { caption: "meta.res_y", value: "meta.res_y", meta: "meta (int)", docHTML: "<b>meta.res_y</b>: Canonical script vertical resolution (PlayResY)", score: 2000 },
+                        { caption: "meta.width", value: "meta.width", meta: "meta (int)", docHTML: "<b>meta.width</b>: Alias for meta.res_x", score: 2000 },
+                        { caption: "meta.height", value: "meta.height", meta: "meta (int)", docHTML: "<b>meta.height</b>: Alias for meta.res_y", score: 2000 },
+                        { caption: "meta.fps", value: "meta.fps", meta: "meta (float)", docHTML: "<b>meta.fps</b>: Immutable video framerate (fps), immune to FBF overrides", score: 2000 },
+                        { caption: "meta.frame_dur", value: "meta.frame_dur", meta: "meta (float)", docHTML: "<b>meta.frame_dur</b>: Immutable video frame duration in ms (immune to FBF/Animation step overrides)", score: 2000 },
+                        { caption: "meta.fd", value: "meta.fd", meta: "meta (float)", docHTML: "<b>meta.fd</b>: Short alias for meta.frame_dur (immutable video frame duration in ms)", score: 2000 },
+                        { caption: "meta.video_x_correct_factor", value: "meta.video_x_correct_factor", meta: "meta (float)", docHTML: "<b>meta.video_x_correct_factor</b>: Horizontal anamorphic correction factor (PlayRes AR / DAR)", score: 2000 },
+                        { caption: "meta.storage_x", value: "meta.storage_x", meta: "meta (int)", docHTML: "<b>meta.storage_x</b>: Encoded video width in pixels (storage_x)", score: 2000 },
+                        { caption: "meta.storage_y", value: "meta.storage_y", meta: "meta (int)", docHTML: "<b>meta.storage_y</b>: Encoded video height in pixels (storage_y)", score: 2000 },
+                        { caption: "meta.par", value: "meta.par", meta: "meta (float)", docHTML: "<b>meta.par</b>: Pixel Aspect Ratio of the active video stream", score: 2000 },
+                        { caption: "meta.aspect_ratio", value: "meta.aspect_ratio", meta: "meta (float)", docHTML: "<b>meta.aspect_ratio</b>: Effective Display Aspect Ratio (DAR)", score: 2000 },
                         { caption: "ratio", value: "ratio", meta: "var (float)", docHTML: "<b>ratio</b>: Video aspect ratio or scaling factor", score: 950 },
                         { caption: "ini", value: "ini", meta: "var (float)", docHTML: "<b>ini</b>: Initial time reference offset", score: 950 },
                         { caption: "pos_x", value: "pos_x", meta: "var (float)", docHTML: "<b>pos_x</b>: Primary horizontal position", score: 950 },
@@ -779,6 +791,8 @@
                         // --- 10. Iterators (Slicer, Loop, Array) ---
                         { caption: "s_i", value: "s_i", meta: "slicer (int)", docHTML: "<b>s_i</b>: Active Slicer piece index (1-based)", score: 1000 },
                         { caption: "s_n", value: "s_n", meta: "slicer (int)", docHTML: "<b>s_n</b>: Total Slicer piece count", score: 1000 },
+                        { caption: "s_x", value: "s_x", meta: "slicer (float)", docHTML: "<b>s_x</b>: Active Slicer piece X position (screen-space)", score: 990 },
+                        { caption: "s_y", value: "s_y", meta: "slicer (float)", docHTML: "<b>s_y</b>: Active Slicer piece Y position (screen-space)", score: 990 },
                         { caption: "slice_i", value: "slice_i", meta: "slicer (int)", docHTML: "<b>slice_i</b>: Alias of s_i", score: 980 },
                         { caption: "slice_n", value: "slice_n", meta: "slicer (int)", docHTML: "<b>slice_n</b>: Alias of s_n", score: 980 },
                         { caption: "slicer_loop_count", value: "slicer_loop_count", meta: "slicer (int)", docHTML: "<b>slicer_loop_count</b>: Total pieces processed in the active Slicer loop", score: 970 },
@@ -790,6 +804,8 @@
                         { caption: "an_max", value: "an_max", meta: "anim (int)", docHTML: "<b>an_max</b>: Alias of an_n (total Animation frames)", score: 980 },
                         { caption: "d_i", value: "d_i", meta: "divide (int)", docHTML: "<b>d_i</b>: Active Shape/Union &amp; Divide piece index (1-based)", score: 980 },
                         { caption: "d_n", value: "d_n", meta: "divide (int)", docHTML: "<b>d_n</b>: Total Shape/Union &amp; Divide piece count", score: 980 },
+                        { caption: "d_x", value: "d_x", meta: "divide (float)", docHTML: "<b>d_x</b>: Active Shape/Union &amp; Divide piece X position (screen-space)", score: 970 },
+                        { caption: "d_y", value: "d_y", meta: "divide (float)", docHTML: "<b>d_y</b>: Active Shape/Union &amp; Divide piece Y position (screen-space)", score: 970 },
                         { caption: "d_max", value: "d_max", meta: "divide (int)", docHTML: "<b>d_max</b>: Alias of d_n (total divided shapes)", score: 960 },
                         { caption: "divide_loop_count", value: "divide_loop_count", meta: "divide (int)", docHTML: "<b>divide_loop_count</b>: Active sub-loop iteration count for divided contours", score: 960 },
                         { caption: "b_i", value: "b_i", meta: "borders (int)", docHTML: "<b>b_i</b>: Active Concentric Borders ring index (1-based)", score: 980 },
@@ -807,13 +823,21 @@
                         { caption: "row", value: "row", meta: "grid (int)", docHTML: "<b>row</b>: Spatial row index in slicer/mesh", score: 950 },
                         { caption: "a_i", value: "a_i", meta: "array (int)", docHTML: "<b>a_i</b>: Active Array/Particle element index", score: 950 },
                         { caption: "a_n", value: "a_n", meta: "array (int)", docHTML: "<b>a_n</b>: Total Array/Particle elements count", score: 950 },
+                        { caption: "a_x", value: "a_x", meta: "array (float)", docHTML: "<b>a_x</b>: Active Shape/Array element X position (screen-space)", score: 970 },
+                        { caption: "a_y", value: "a_y", meta: "array (float)", docHTML: "<b>a_y</b>: Active Shape/Array element Y position (screen-space)", score: 970 },
                         { caption: "sa_loop_count", value: "sa_loop_count", meta: "array (int)", docHTML: "<b>sa_loop_count</b>: Active sub-loop iteration count for Shape/Array", score: 950 },
                         { caption: "p_i", value: "p_i", meta: "particle (int)", docHTML: "<b>p_i</b>: Active Particle/Pixel element index (1-based)", score: 960 },
                         { caption: "p_n", value: "p_n", meta: "particle (int)", docHTML: "<b>p_n</b>: Total Particle/Pixel elements count", score: 960 },
+                        { caption: "p_x", value: "p_x", meta: "particle (float)", docHTML: "<b>p_x</b>: Active Particle element X position (screen-space)", score: 970 },
+                        { caption: "p_y", value: "p_y", meta: "particle (float)", docHTML: "<b>p_y</b>: Active Particle element Y position (screen-space)", score: 970 },
                         { caption: "tp_i", value: "tp_i", meta: "path (int)", docHTML: "<b>tp_i</b>: Active Text on Path glyph index (1-based)", score: 960 },
                         { caption: "tp_n", value: "tp_n", meta: "path (int)", docHTML: "<b>tp_n</b>: Total Text on Path glyph count", score: 960 },
+                        { caption: "tp_x", value: "tp_x", meta: "path (float)", docHTML: "<b>tp_x</b>: Active Text on Path glyph X position (screen-space)", score: 970 },
+                        { caption: "tp_y", value: "tp_y", meta: "path (float)", docHTML: "<b>tp_y</b>: Active Text on Path glyph Y position (screen-space)", score: 970 },
                         { caption: "ip_i", value: "ip_i", meta: "pixel (int)", docHTML: "<b>ip_i</b>: Active IMG to pixels cell index (1-based)", score: 960 },
                         { caption: "ip_n", value: "ip_n", meta: "pixel (int)", docHTML: "<b>ip_n</b>: Total IMG to pixels cells count", score: 960 },
+                        { caption: "ip_x", value: "ip_x", meta: "pixel (float)", docHTML: "<b>ip_x</b>: Active IMG to pixels cell X position (screen-space)", score: 970 },
+                        { caption: "ip_y", value: "ip_y", meta: "pixel (float)", docHTML: "<b>ip_y</b>: Active IMG to pixels cell Y position (screen-space)", score: 970 },
                         { caption: "bu_i", value: "bu_i", meta: "builder (int)", docHTML: "<b>bu_i</b>: Active Builder block index (1-based)", score: 1100 },
                         { caption: "bu_n", value: "bu_n", meta: "builder (int)", docHTML: "<b>bu_n</b>: Total Builder block count", score: 1100 },
                         { caption: "max_bu", value: "max_bu", meta: "builder (int)", docHTML: "<b>max_bu</b>: Alias of bu_n (total Builder blocks)", score: 1100 },
@@ -925,17 +949,7 @@
                         { caption: "random_alpha", snippet: "random_alpha()", meta: "tag (fn)", docHTML: "<b>random_alpha()</b>: Generates random ASS alpha hex (&HAA&)", score: 920 },
 
                         // --- 18. Shape Generators & Shape Presets ---
-                        { caption: "shape_star", snippet: "shape_star()", meta: "shape (fn)", docHTML: "<b>shape_star()</b>: Five-pointed star ASS vector path", score: 920 },
-                        { caption: "shape_heart", snippet: "shape_heart()", meta: "shape (fn)", docHTML: "<b>shape_heart()</b>: Heart ASS vector path", score: 920 },
-                        { caption: "shape_circle", snippet: "shape_circle()", meta: "shape (fn)", docHTML: "<b>shape_circle()</b>: Perfect circle ASS vector path", score: 920 },
-                        { caption: "shape_square", snippet: "shape_square()", meta: "shape (fn)", docHTML: "<b>shape_square()</b>: Square ASS vector path", score: 920 },
-                        { caption: "shape_triangle", snippet: "shape_triangle()", meta: "shape (fn)", docHTML: "<b>shape_triangle()</b>: Triangle ASS vector path", score: 920 },
-                        { caption: "shape_rhombus", snippet: "shape_rhombus()", meta: "shape (fn)", docHTML: "<b>shape_rhombus()</b>: Diamond / rhombus ASS vector path", score: 910 },
-                        { caption: "shape_rounded_corners", snippet: "shape_rounded_corners()", meta: "shape (fn)", docHTML: "<b>shape_rounded_corners()</b>: Rounded rectangle ASS vector path", score: 910 },
-                        { caption: "shape_pentagon", snippet: "shape_pentagon()", meta: "shape (fn)", docHTML: "<b>shape_pentagon()</b>: Regular pentagon ASS vector path", score: 910 },
-                        { caption: "shape_hexagon", snippet: "shape_hexagon()", meta: "shape (fn)", docHTML: "<b>shape_hexagon()</b>: Regular hexagon ASS vector path", score: 910 },
-                        { caption: "shape_octagon", snippet: "shape_octagon()", meta: "shape (fn)", docHTML: "<b>shape_octagon()</b>: Regular octagon ASS vector path", score: 910 },
-                        { caption: "resolve_shape", snippet: "resolve_shape('${1:star}')", meta: "shape (fn)", docHTML: "<b>resolve_shape(name)</b>: Resolves named vector preset into ASS drawing", score: 920 },
+                        { caption: "resolve_shape", snippet: "resolve_shape('shape.${1:star}')", meta: "shape (fn)", docHTML: "<b>resolve_shape('shape.&lt;name&gt;')</b>: Resolves canonical (0, 0)-centred vector preset into ASS drawing", score: 920 },
 
                         // --- 19. Stochastic Functions & Scoped Random ---
                         { caption: "R", snippet: "R(${1:min}, ${2:max})", meta: "math", docHTML: "<b>R(min, max)</b>: Deterministic random integer per unit", score: 910 },
@@ -1013,12 +1027,19 @@
                         { caption: "shape_filter", snippet: "shape_filter(None, filter_type=\"${1:flatten}\")", meta: "node (fn)", docHTML: "<b>shape_filter(...)</b>: Applies vector geometry filters to shapes", score: 885 },
                         { caption: "shape_manipulator", snippet: "shape_manipulator(None, mode=\"${1:center}\")", meta: "node (fn)", docHTML: "<b>shape_manipulator(...)</b>: Centres, normalizes, or transforms shape bounds", score: 885 },
                         { caption: "shape_multi", snippet: "shape_multi(None)", meta: "node (fn)", docHTML: "<b>shape_multi(...)</b>: Combines or iterates multi-part vector shapes", score: 885 },
+                        { caption: "shape_reveal_node", snippet: "shape_reveal_node(None, shape=${1:shp}, progress=${2:0.5}, mode=\"${3:wipe}\", edge_style=\"${4:clean}\", out_mode=\"${5:clip}\")", meta: "node (fn)", docHTML: "<b>shape_reveal_node(...)</b>: Stateless progressive reveal returning (Output, Mask Shape, Edge Path)", score: 885 },
                         { caption: "shape_stroke_node", snippet: "shape_stroke_node(None, width=${1:2.0})", meta: "node (fn)", docHTML: "<b>shape_stroke_node(...)</b>: Converts a vector path into a stroked outline polygon", score: 885 },
                         { caption: "shape_transform", snippet: "shape_transform(None, scale_x=${1:100}, scale_y=${2:100})", meta: "node (fn)", docHTML: "<b>shape_transform(...)</b>: Applies 2D affine/nonlinear transforms to shapes", score: 885 },
                         { caption: "shape_union_divide_node", snippet: "shape_union_divide_node(None, mode=\"${1:divide}\")", meta: "node (fn)", docHTML: "<b>shape_union_divide_node(...)</b>: Splits or merges vector sub-contours", score: 885 },
                         { caption: "shape_walker_node", snippet: "shape_walker_node(None, progress=${1:0.5})", meta: "node (fn)", docHTML: "<b>shape_walker_node(...)</b>: Samples position/tangent along a vector path", score: 885 },
                         { caption: "text_on_path_node", snippet: "text_on_path_node(None, progress=${1:0.0})", meta: "node (fn)", docHTML: "<b>text_on_path_node(...)</b>: Places glyphs along a vector contour", score: 885 },
-                        { caption: "move_text", snippet: "move_text(None, mode=\"${1:linear}\", text=\"${2}\", initial_pos=\"${3:0, 0}\", timings=[\"${4:0, fx.dur, 1.0}\"], xs=[\"${5:0}\"], ys=[\"${6:0}\"])", meta: "node (fn)", docHTML: "<b>move_text(context, mode, text, initial_pos, timings, xs, ys, ...)</b>: Displaces text or vector shapes across expandable keyframe steps, trajectories, jitter, or shadow channels", score: 925 },
+                        { caption: "move_text", snippet: "move_text(None, mode=\"${1:advanced}\", text=\"${2}\", path_data=\"${3}\", start_time=\"${4:0}\")", meta: "node (fn)", docHTML: "<b>move_text(context, mode, input_interpret, path_sample_mode, order, text, path_data, ...)</b>: Displaces text or vector shapes across advanced path/coordinate keyframes, trajectories, or jitter intervals", score: 925 },
+                        { caption: "mt_i", value: "mt_i", meta: "movetext (int)", docHTML: "<b>mt_i</b>: Current 1-based segment index inside Functions/Move by Return (1..mt_n)", score: 1050 },
+                        { caption: "mt_n", value: "mt_n", meta: "movetext (int)", docHTML: "<b>mt_n</b>: Total number of segments inside Functions/Move by Return", score: 1050 },
+                        { caption: "mtg_i", value: "mtg_i", meta: "movetag (int)", docHTML: "<b>mtg_i</b>: Current 1-based segment index inside Functions/Move by Tags (1..mtg_n)", score: 1050 },
+                        { caption: "mtg_n", value: "mtg_n", meta: "movetag (int)", docHTML: "<b>mtg_n</b>: Total number of segments inside Functions/Move by Tags", score: 1050 },
+                        { caption: "sh_i", value: "sh_i", meta: "moveshadtrick (int)", docHTML: "<b>sh_i</b>: Current 1-based segment index inside Functions/Move by Shadtrick (1..sh_n)", score: 1050 },
+                        { caption: "sh_n", value: "sh_n", meta: "moveshadtrick (int)", docHTML: "<b>sh_n</b>: Total number of segments inside Functions/Move by Shadtrick", score: 1050 },
                         { caption: "eval_shapes_lib_node", snippet: "eval_shapes_lib_node(None, shape_name=\"${1:star}\", size=${2:50})", meta: "node (fn)", docHTML: "<b>eval_shapes_lib_node(...)</b>: Generates scaled preset vector drawings", score: 885 },
                         { caption: "eval_math_node", snippet: "eval_math_node(None, category=\"${1:numeric}\", operation=\"${2:round}\")", meta: "node (fn)", docHTML: "<b>eval_math_node(None, category, operation, **kwargs)</b>: Canonical <code>ke.math</code> engine across 5 categories (<code>numeric</code>, <code>sequence</code>, <code>geometry</code>, <code>algebra</code>, <code>data</code>)", score: 885 },
                         { caption: "eval_text_node", snippet: "eval_text_node(None)", meta: "node (fn)", docHTML: "<b>eval_text_node(...)</b>: Evaluates template text strings inside node context", score: 880 },
@@ -1184,6 +1205,29 @@
                                     meta: "shape (preset)",
                                     docHTML: "<b>shape." + p + "</b>: Pyxis canonical ASS vector preset",
                                     score: 2200
+                                });
+                            });
+                        } else if (obj === "meta") {
+                            [
+                                ["res_x", "int", "Canonical script horizontal resolution (PlayResX)"],
+                                ["res_y", "int", "Canonical script vertical resolution (PlayResY)"],
+                                ["width", "int", "Alias for meta.res_x"],
+                                ["height", "int", "Alias for meta.res_y"],
+                                ["storage_x", "int", "Encoded video width in pixels"],
+                                ["storage_y", "int", "Encoded video height in pixels"],
+                                ["par", "float", "Pixel Aspect Ratio of the active video stream"],
+                                ["aspect_ratio", "float", "Effective Display Aspect Ratio (DAR)"],
+                                ["fps", "float", "Immutable video framerate (fps), immune to FBF overrides"],
+                                ["frame_dur", "float", "Immutable video frame duration in ms (immune to FBF/Animation step overrides)"],
+                                ["fd", "float", "Short alias for meta.frame_dur (ms)"],
+                                ["video_x_correct_factor", "float", "Horizontal anamorphic correction factor (PlayRes AR / DAR)"]
+                            ].forEach(([p, typ, desc]) => {
+                                completions.push({
+                                    caption: "meta." + p,
+                                    value: "meta." + p,
+                                    meta: "meta (" + typ + ")",
+                                    docHTML: "<b>meta." + p + "</b>: " + desc,
+                                    score: 2000
                                 });
                             });
                         } else if (obj === "styleref") {
@@ -1888,8 +1932,12 @@
                 if (node.computeSize) node.size = node.computeSize();
                 if (node.graph && node.graph.setDirtyCanvas) node.graph.setDirtyCanvas(true, true);
                 if (LGraphCanvas.active_canvas && LGraphCanvas.active_canvas.setDirtyCanvas) LGraphCanvas.active_canvas.setDirtyCanvas(true, true);
-                if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
-                if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("code-editor-save");
+                if (window.PyxisUINodeLifecycle && typeof window.PyxisUINodeLifecycle.commitNodeState === "function") {
+                    window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, dirty: false, undoTag: "code-editor-save", saveDelay: 50 });
+                } else {
+                    if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                    if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("code-editor-save");
+                }
             }
             closeCodigoScriptModal();
         }

@@ -17,7 +17,7 @@
 script_name        = "Pyxis Node Engine"
 script_description = "Visual Node-Based Karaoke Automation"
 script_author      = "Pyxis Dev Team"
-script_version     = "1.1.8"
+script_version     = "1.1.9"
 script_namespace   = "pyxis.NodeEngine"
 
 -- [SELF SCRIPT PATH]
@@ -69,6 +69,9 @@ if IS_WINDOWS then
         uint32_t GetCurrentProcessId(void);
         bool AllowSetForegroundWindow(uint32_t dwProcessId);
         bool CreateDirectoryA(const char* lpPathName, void* lpSecurityAttributes);
+        int MultiByteToWideChar(uint32_t CodePage, uint32_t dwFlags, const char* lpMultiByteStr, int cbMultiByte, uint16_t* lpWideCharStr, int cchWideChar);
+        int CloseHandle(void* hObject);
+        uint32_t GetLastError(void);
 
         void* InternetOpenA(const char* lpszAgent, uint32_t dwAccessType, const char* lpszProxy, const char* lpszProxyBypass, uint32_t dwFlags);
         void* InternetConnectA(void* hInternet, const char* lpszServerName, uint16_t nServerPort, const char* lpszUsername, const char* lpszPassword, uint32_t dwService, uint32_t dwFlags, uintptr_t dwContext);
@@ -77,6 +80,48 @@ if IS_WINDOWS then
         bool InternetReadFile(void* hFile, void* lpBuffer, uint32_t dwNumberOfBytesToRead, uint32_t* lpdwNumberOfBytesRead);
         bool InternetCloseHandle(void* hInternet);
     ]]
+    pcall(ffi.cdef, [[
+        typedef struct _PYXIS_STARTUPINFOW {
+            uint32_t cb;
+            uint16_t* lpReserved;
+            uint16_t* lpDesktop;
+            uint16_t* lpTitle;
+            uint32_t dwX;
+            uint32_t dwY;
+            uint32_t dwXSize;
+            uint32_t dwYSize;
+            uint32_t dwXCountChars;
+            uint32_t dwYCountChars;
+            uint32_t dwFillAttribute;
+            uint32_t dwFlags;
+            uint16_t wShowWindow;
+            uint16_t cbReserved2;
+            uint8_t* lpReserved2;
+            void* hStdInput;
+            void* hStdOutput;
+            void* hStdError;
+        } PYXIS_STARTUPINFOW;
+
+        typedef struct _PYXIS_PROCESS_INFORMATION {
+            void* hProcess;
+            void* hThread;
+            uint32_t dwProcessId;
+            uint32_t dwThreadId;
+        } PYXIS_PROCESS_INFORMATION;
+
+        int CreateProcessW(
+            const uint16_t* lpApplicationName,
+            uint16_t* lpCommandLine,
+            void* lpProcessAttributes,
+            void* lpThreadAttributes,
+            int bInheritHandles,
+            uint32_t dwCreationFlags,
+            void* lpEnvironment,
+            const uint16_t* lpCurrentDirectory,
+            PYXIS_STARTUPINFOW* lpStartupInfo,
+            PYXIS_PROCESS_INFORMATION* lpProcessInformation
+        );
+    ]])
     kernel32 = ffi.load("kernel32")
     shell32 = ffi.load("shell32")
     pcall(function() user32 = ffi.load("user32") end)
@@ -101,6 +146,76 @@ local function get_process_id()
         return tonumber(kernel32.GetCurrentProcessId()) or 0
     end
     return tonumber(ffi.C.getpid()) or 0
+end
+
+local function utf8_to_wide(str)
+    if not (IS_WINDOWS and kernel32 and str and str ~= "") then
+        return nil
+    end
+    local wlen = kernel32.MultiByteToWideChar(65001, 0, str, -1, nil, 0)
+    if wlen <= 0 then
+        return nil
+    end
+    local buf = ffi.new("uint16_t[?]", wlen)
+    if kernel32.MultiByteToWideChar(65001, 0, str, -1, buf, wlen) <= 0 then
+        return nil
+    end
+    return buf
+end
+
+local function launch_windows_process(cmd, params, work_dir)
+    if not (IS_WINDOWS and kernel32) then
+        return false, 0
+    end
+    -- Quote paths containing spaces or directory separators; bare names resolve via PATH.
+    local quoted_cmd = cmd
+    if cmd:find('[%s\\/]') and not (cmd:sub(1, 1) == '"' and cmd:sub(-1) == '"') then
+        quoted_cmd = '"' .. cmd .. '"'
+    end
+    local full_cmdline = quoted_cmd .. " " .. params
+    local w_cmdline = utf8_to_wide(full_cmdline)
+    local w_workdir = work_dir and utf8_to_wide(work_dir) or nil
+
+    local err_code = 0
+    if w_cmdline then
+        local si = ffi.new("PYXIS_STARTUPINFOW")
+        si.cb = ffi.sizeof("PYXIS_STARTUPINFOW")
+        -- STARTF_USESHOWWINDOW (0x00000001) | STARTF_FORCEOFFFEEDBACK (0x00000080)
+        si.dwFlags = 0x00000081
+        si.wShowWindow = 1 -- SW_SHOWNORMAL
+
+        local pi = ffi.new("PYXIS_PROCESS_INFORMATION")
+        -- NORMAL_PRIORITY_CLASS (0x00000020) | CREATE_NEW_PROCESS_GROUP (0x00000200) | CREATE_DEFAULT_ERROR_MODE (0x04000000)
+        local creation_flags = 0x04000220
+        local ok = kernel32.CreateProcessW(
+            nil,            -- lpApplicationName: NULL enables PATH lookup and .exe resolution
+            w_cmdline,      -- lpCommandLine: writable UTF-16 buffer
+            nil,            -- lpProcessAttributes
+            nil,            -- lpThreadAttributes
+            0,              -- bInheritHandles: FALSE
+            creation_flags, -- dwCreationFlags: independent process group and normal priority
+            nil,            -- lpEnvironment: inherit environment
+            w_workdir,      -- lpCurrentDirectory
+            si,
+            pi
+        )
+        if ok ~= 0 then
+            if pi.hThread ~= nil then kernel32.CloseHandle(pi.hThread) end
+            if pi.hProcess ~= nil then kernel32.CloseHandle(pi.hProcess) end
+            return true, 0
+        end
+        err_code = tonumber(kernel32.GetLastError()) or 0
+    end
+
+    -- Last-resort fallback to ShellExecuteA for edge cases such as App Paths or UAC elevation.
+    if shell32 and shell32.ShellExecuteA then
+        local se_res = shell32.ShellExecuteA(nil, "open", cmd, params, work_dir, 1)
+        if se_res > 32 then
+            return true, 0
+        end
+        return false, tonumber(se_res) or err_code
+    end
+    return false, err_code
 end
 
 local function shell_quote(s)
@@ -827,13 +942,13 @@ function launch_Pyxis(subs, sel, act)
                 end
             end
 
-            local launch_result = shell32.ShellExecuteA(nil, "open", python_cmd, params, Pyxis_dir, 1)
-            if launch_result <= 32 then
+            local launched, err_code = launch_windows_process(python_cmd, params, Pyxis_dir)
+            if not launched then
                 python_cmd = "python"
-                launch_result = shell32.ShellExecuteA(nil, "open", python_cmd, params, Pyxis_dir, 1)
+                launched, err_code = launch_windows_process(python_cmd, params, Pyxis_dir)
             end
-            if launch_result <= 32 then
-                aegisub.debug.out("Error launching Python (" .. tostring(python_cmd) .. "). Error code: " .. tostring(launch_result) .. "\n")
+            if not launched then
+                aegisub.debug.out("Error launching Python (" .. tostring(python_cmd) .. "). Error code: " .. tostring(err_code) .. "\n")
                 pcall(os.remove, lock_file)
                 return
             end

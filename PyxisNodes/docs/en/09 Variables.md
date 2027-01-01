@@ -16,7 +16,7 @@ In the Pyxis graph, contextual data flows hierarchically through each iteration 
 ```
 +─────────────────────────────────────────────────────────────────────────────+
 |                         GLOBAL / PROJECT ENVIRONMENT                        |
-|  meta.res_x, meta.res_y, frame_dur, default_audio_source, video_fps         |
+|  meta.res_x, meta.res_y, meta.fps, meta.frame_dur, meta.source_kind, ...      |
 +──────────────────────────────────────┬──────────────────────────────────────+
                                        │
                                        ▼
@@ -327,22 +327,26 @@ Provide direct, decoupled, and optimsied access to metrics of the current active
 | `val_mid` | `float` | Temporal midpoint of the active unit: $t_{\text{start}} + \frac{t_{\text{dur}}}{2}$. |
 | `val_i`, `val_n` | `int` | Ordinal index and total unit count of the active element. |
 
-#### 1.4.7. Inter-Line Temporal Synchronisation (`sync.*`)
-The `sync` subsystem calculates the temporal gap or offset with adjacent dialogue lines in milliseconds, enabling anticipation animations prior to line start or seamless collision-free transitions:
+#### 1.4.7. Inter-Line Temporal Synchronisation (`sync.*` and `sync(...)`)
+The `sync` subsystem calculates the temporal gap or offset with adjacent dialogue lines in milliseconds, enabling anticipation animations prior to line start or seamless collision-free transitions. It can be used as an **attribute** (`sync.next`), as a **function** (`sync(direction, mode, max_gap)`), or directly as a number in expressions:
 
-| Variable | Type | Search Criterion and Description |
+| Variable / Call | Type | Search Criterion and Description |
 | :--- | :---: | :--- |
-| `sync.next` / `sync.prev` | `float` | Temporal gap in milliseconds to the next or previous line according to standard chronological order (capped at `max_gap`, 2000 ms by default). |
+| `sync.next` / `sync.prev` | `float` | Temporal gap in milliseconds to the next or previous line according to standard chronological order (uncapped unless you pass `max_gap` in the functional form). |
 | `sync.order_next`, `sync.order_prev` | `float` | Gap to the immediately contiguous line in the physical line order of the ASS file. |
 | `sync.style_next`, `sync.style_prev` | `float` | Gap to the next or previous line sharing **the same typographical style**. |
 | `sync.actor_next`, `sync.actor_prev` | `float` | Gap to the next or previous line sharing **the same actor / character**. |
 | `sync.effect_next`, `sync.effect_prev` | `float` | Gap to the next or previous line sharing **the same effect field**. |
 | `sync.layer_next`, `sync.layer_prev` | `float` | Gap to the next or previous line located on **the same ASS layer**. |
+| `sync(direction="next", mode="order", max_gap=None)` | `float` | Functional call allowing you to specify direction (`"next"`, `"prev"`), filter (`"order"`, `"style"`, `"actor"`, `"effect"`, `"layer"`), and an optional `max_gap` ceiling in milliseconds (`None` applies no cap). |
+
+Compound attribute names are flexible: e.g. `sync.prev_actor`, `sync.style`, `sync.p`, or `sync.n` automatically resolve the direction and filter mode.
 
 > [!NOTE]
-> **Sign Interpretation in `sync`:**
-> * A **positive value ($> 0$)** indicates a pause or silence between both lines (e.g. $+850\text{ ms}$).
-> * A **negative value ($< 0$)** indicates that both dialogue lines overlap simultaneously in time (*overlap*).
+> **Sign Interpretation in `sync` and Relationship to `Time/Synced`:**
+> * A **positive value (> 0)** indicates a pause or silence between both lines (e.g. `+850 ms`).
+> * A **negative value (< 0)** indicates that both dialogue lines overlap simultaneously in time (*overlap*).
+> * If you only need to extend end times or wire an extra gap directly between nodes, use **`Time/Synced`**. Use `sync.*` or `sync(...)` when driving tags, durations, or conditions from `Define Vars`, expressions, or `Script Code`.
 
 #### 1.4.8. Integrated Timers and Modifiers (`time.*`)
 Enable computing sequential animation delays and phases directly from expressions or via `Sys Var`:
@@ -372,14 +376,28 @@ The `shape` namespace (`ShapePresetsNamespace`) exposes the 80 canonical `Shape/
 | **Flowers (`Flowers`)** | `shape.flower1t` to `shape.flower29t` | 29 |
 | **Geometry (`Geometry`)** | `shape.crystal17`, `shape.geometric10`, `shape.diagonal13r`, `shape.diagonal13l` | 4 |
 
-#### 1.4.10. Project Metadata (`meta.`) and Context Shapes
+#### 1.4.10. Project Metadata (`meta.*`) and Context Shapes
+The `meta` namespace exposes read-only information from the active script and video (unlike `frame_dur`/`fd`, it stays unchanged inside `FBF` or `Animation` loops):
+
 | Variable | Type | Description |
 | :--- | :---: | :--- |
-| `meta.res_x`, `meta.res_y` | `int` | Script rendering resolution (`PlayResX`, `PlayResY`, e.g. `1280`, `720` or `1920`, `1080`). |
+| `meta.res_x` (`meta.width`), `meta.res_y` (`meta.height`) | `int` | Script rendering resolution (`PlayResX`, `PlayResY`, e.g. `1280`, `720` or `1920`, `1080`). |
+| `meta.storage_x`, `meta.storage_y` | `int` | Storage resolution of the original video in pixels. |
+| `meta.fps` | `float` | True framerate of the video in frames per second (e.g. `23.976`). |
+| `meta.frame_dur` (`meta.fd`, `meta.frame_dur_ms`) | `float` | True duration of one video frame in milliseconds (e.g. `41.708`). |
+| `meta.par` | `float` | Pixel aspect ratio (`PAR`) of the video. |
+| `meta.aspect_ratio` | `float` | Display aspect ratio (`DAR`) of the project. |
+| `meta.video_ar` | `float` | Native aspect ratio of the video file. |
+| `meta.video_pos` | `float` | Reference video timestamp in the project. |
+| `meta.video_x_correct_factor` | `float` | Horizontal correction factor for anamorphic video. |
+| `meta.scaled_border_and_shadow` | `bool` | Whether `ScaledBorderAndShadow` is enabled in the ASS header. |
+| `meta.ycbcr_matrix` | `str` | YCbCr colour matrix declared in the ASS script header. |
+| `meta.is_dummy_video`, `meta.is_dummy_audio` | `bool` | Whether a dummy video or audio placeholder is active (no real media file loaded). |
+| `meta.source_kind` | `str` | Active evaluation source (`"aegisub"`, `"generation"`, `"preview"`, `"preview_base"`). |
 | `shape.width`, `shape.height` | `float` | Bounding box pixel width and height of the evaluated vector path in context. |
 | `shape.left`, `shape.right` | `float` | Minimum and maximum horizontal extents of the vector path. |
 | `shape.top`, `shape.bottom` | `float` | Minimum and maximum vertical extents of the vector path. |
-| `shape.center_x`, `shape.center_y` | `float` | Geometric centroid of the vector path: $(\frac{\text{left} + \text{right}}{2}, \frac{\text{top} + \text{bottom}}{2})$. |
+| `shape.center_x`, `shape.center_y` | `float` | Geometric centroid of the vector path (midpoint between its edges). |
 
 #### 1.4.11. Visual Ink Metrics (`ink.`, `l.ink.`, `syl.ink.`, `char.ink.`, `word.ink.`)
 Unlike standard typographical metrics (which compute the typographical bounding box including side-bearings and font ascender/descender margins), the **Ink Metrics** subsystem computes the actual vector contours of the rendered glyphs (*visual ink bounds*):

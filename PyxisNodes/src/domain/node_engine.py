@@ -79,6 +79,13 @@ from domain.engine.context import (
     clear_eval_expr_cache,
 )
 from domain.engine.handlers import default_node_registry, evaluate_registered_custom_node
+from domain.source_metadata import (
+    DEFAULT_FRAME_DUR_MS,
+    DEFAULT_RES_X,
+    DEFAULT_RES_Y,
+    DEFAULT_VIDEO_X_CORRECT_FACTOR,
+    SourceMetadata,
+)
 
 _PROFILER_ENABLED =False 
 _GLOBAL_ACTIVE_EXECUTOR =None 
@@ -89,6 +96,281 @@ _PERSISTENT_POOL_WORKERS =0
 _PERSISTENT_POOL_COUNTER =None 
 _PERSISTENT_POOL_CANCEL =None 
 _PERSISTENT_POOL_LOCK =threading .RLock ()
+
+
+_SUBLOOP_VOLATILE_VARS = frozenset({
+    "s_i", "s_n", "s_max", "s_x", "s_y", "slice_i", "slice_n", "slice_max", "col", "row",
+    "d_i", "d_n", "d_max", "d_x", "d_y", "divide_i", "divide_n", "divide_max",
+    "b_i", "b_n", "b_max", "ring_i", "ring_n", "ring_max",
+    "a_i", "a_n", "a_max", "a_x", "a_y", "array_i", "array_n", "array_max",
+    "m_i", "m_n", "m_max", "multi_i", "multi_n", "multi_max",
+    "p_i", "p_n", "p_max", "p_x", "p_y", "particle_i", "particle_n", "particle_max",
+    "tp_i", "tp_n", "tp_max", "tp_x", "tp_y", "text_p_i", "text_p_n", "text_p_max",
+    "ip_i", "ip_n", "ip_max", "ip_x", "ip_y", "total_pixels",
+    "c_i", "c_n", "c_max", "clip_i", "clip_n", "clip_max", "c_col", "c_row",
+    "an_i", "an_n", "an_max",
+    "bu_i", "bu_n", "max_bu",
+    "mt_i", "mt_n",
+    "mtg_i", "mtg_n",
+    "sh_i", "sh_n",
+    "fx", "fx_i", "fx_n", "fx_st", "fx_et", "fx_dur", "fx_pos_x", "fx_pos_y",
+    "x", "y", "pos_x", "pos_y", "org_x", "org_y", "return_raw",
+    "recall", "remember", "random", "randint", "uniform", "choice",
+})
+_UNSCOPED_RND_CALL_RE = re.compile(r"(?<![.\w])R(?:s|c|cs|d|ds|m|ms|r|step|2d|bool|color|col|e|fake)?\s*\(")
+_IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_DEFVARS_SUBLOOP_SENSITIVE_CACHE: Dict[Tuple[str, bool], bool] = {}
+
+
+def _is_defvars_subloop_sensitive(vars_str, parent_has_j=True):
+    """Return True if a Define Vars block may produce different values across sub-loop iterations."""
+    cache_key = (vars_str, bool(parent_has_j))
+    cached = _DEFVARS_SUBLOOP_SENSITIVE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    sensitive = False
+    parsed_stmts = _get_parsed_defvars_statements(vars_str if isinstance(vars_str, str) else str(vars_str))
+    for is_assign, _key, _targets, val_expr, _val_expr_safe in parsed_stmts:
+        if not is_assign:
+            sensitive = True
+            break
+        if _UNSCOPED_RND_CALL_RE.search(val_expr):
+            sensitive = True
+            break
+        tokens = set(_IDENT_TOKEN_RE.findall(val_expr))
+        if tokens & _SUBLOOP_VOLATILE_VARS:
+            sensitive = True
+            break
+        if not parent_has_j and ("j" in tokens or "maxj" in tokens):
+            sensitive = True
+            break
+
+    if len(_DEFVARS_SUBLOOP_SENSITIVE_CACHE) >= 512:
+        _DEFVARS_SUBLOOP_SENSITIVE_CACHE.clear()
+    _DEFVARS_SUBLOOP_SENSITIVE_CACHE[cache_key] = sensitive
+    return sensitive
+
+
+_LINE_INVARIANT_ROOTS = frozenset({
+    "l", "line", "styleref",
+    "True", "False", "None",
+    "int", "float", "str", "abs", "min", "max", "round", "len", "bool", "math",
+})
+_RANDOM_OR_STATEFUL_TOKENS = frozenset({
+    "R", "Rs", "Rc", "Rcs", "Rd", "Rds", "Rm", "Rms", "Rr", "Rstep",
+    "R2d", "Rbool", "Rcolor", "Rcol", "Re", "Rfake", "by",
+    "remember", "recall", "audio_rms", "audio_peak", "audio_band", "audio_fft",
+})
+_UNIT_AND_LOOP_TOKENS = frozenset({
+    "syl", "char", "word", "fx", "ink",
+    "j", "maxj", "i", "n", "st", "et", "dur", "duration", "start_time", "end_time",
+    "s_i", "s_n", "s_max", "s_x", "s_y", "slice_i", "slice_n", "slice_max",
+    "a_i", "a_n", "a_max", "a_x", "a_y", "array_i", "array_n", "array_max",
+    "p_i", "p_n", "p_max", "p_x", "p_y", "tp_i", "tp_n", "tp_max", "tp_x", "tp_y",
+    "ip_i", "ip_n", "ip_max", "ip_x", "ip_y",
+    "d_i", "d_n", "d_max", "d_x", "d_y", "divide_i", "divide_n", "divide_max",
+    "b_i", "b_n", "b_max", "ring_i", "ring_n", "ring_max",
+    "m_i", "m_n", "m_max", "multi_i", "multi_n", "multi_max",
+    "c_i", "c_n", "c_max", "clip_i", "clip_n", "clip_max", "c_col", "c_row",
+    "an_i", "an_n", "an_max", "bu_i", "bu_n", "max_bu",
+    "is_first", "is_last", "has_prev", "has_next", "prev", "next",
+})
+_EXPR_AST_ROOTS_CACHE = OrderedDict()
+_MAX_EXPR_AST_ROOTS_CACHE = 512
+
+
+def _extract_expr_ast_roots(expr_str):
+    """Parse an expression with Python AST and return its top-level loaded root names.
+
+    Args:
+        expr_str: Expression or condition string to inspect.
+
+    Returns:
+        tuple[bool, frozenset[str], str]: ``(parse_ok, root_names, error_reason)``.
+    """
+    raw = str(expr_str or "").strip()
+    if not raw:
+        return True, frozenset(), ""
+    cached = _EXPR_AST_ROOTS_CACHE.get(raw)
+    if cached is not None:
+        _EXPR_AST_ROOTS_CACHE.move_to_end(raw)
+        return cached
+
+    norm = raw.replace("~=", "!=")
+    import ast
+    try:
+        tree = ast.parse(norm, mode="eval")
+    except SyntaxError as exc:
+        res = (False, frozenset(), f"AST parse error ({exc.msg})")
+    except Exception as exc:
+        res = (False, frozenset(), f"AST inspection error ({exc})")
+    else:
+        roots = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                roots.add(node.id)
+        res = (True, frozenset(roots), "")
+
+    if len(_EXPR_AST_ROOTS_CACHE) >= _MAX_EXPR_AST_ROOTS_CACHE:
+        _EXPR_AST_ROOTS_CACHE.popitem(last=False)
+    _EXPR_AST_ROOTS_CACHE[raw] = res
+    return res
+
+
+def _is_expr_line_invariant(expr_str, subtitle_line_vars=None):
+    """Check conservatively whether an expression depends solely on line-level properties.
+
+    Args:
+        expr_str: Expression or condition string to inspect.
+        subtitle_line_vars: Optional set of valid subtitle identifier literals (styles/actors/effects).
+
+    Returns:
+        tuple[bool, str]: ``(is_line_invariant, reason_if_false)``.
+    """
+    raw = str(expr_str or "").strip()
+    if not raw:
+        return True, ""
+    if _UNSCOPED_RND_CALL_RE.search(raw):
+        return False, "contains unscoped random call"
+    ok, roots, err = _extract_expr_ast_roots(raw)
+    if not ok:
+        return False, err
+    if roots & _RANDOM_OR_STATEFUL_TOKENS:
+        return False, "contains random or stateful identifier"
+    if roots & _UNIT_AND_LOOP_TOKENS:
+        return False, "depends on unit or loop-scoped variable"
+    allowed = _LINE_INVARIANT_ROOTS | (subtitle_line_vars if subtitle_line_vars else frozenset())
+    unknown = roots - allowed
+    if unknown:
+        return False, f"references unresolved identifier(s): {', '.join(sorted(unknown))}"
+    return True, ""
+
+
+def _is_expr_invariant_to_vars(expr_str, forbidden_vars):
+    """Check conservatively whether an expression is independent of a set of loop/user variables.
+
+    Args:
+        expr_str: Expression string to inspect.
+        forbidden_vars: Set of variable names bound by intervening loop steps.
+
+    Returns:
+        tuple[bool, str]: ``(is_invariant, reason_if_false)``.
+    """
+    raw = str(expr_str or "").strip()
+    if not raw:
+        return True, ""
+    if _UNSCOPED_RND_CALL_RE.search(raw):
+        return False, "contains unscoped random call"
+    ok, roots, err = _extract_expr_ast_roots(raw)
+    if not ok:
+        return False, err
+    if roots & _RANDOM_OR_STATEFUL_TOKENS:
+        return False, "contains random or stateful identifier"
+    if forbidden_vars and (roots & forbidden_vars):
+        return False, f"depends on inner loop variable(s): {', '.join(sorted(roots & forbidden_vars))}"
+    return True, ""
+
+
+_INLINE_VAR_SKIP_PROPS = frozenset({
+    "mode", "sub_mode", "axis", "anchor", "order", "out_mode",
+    "join_mode", "cap_mode", "invert", "loop_mode", "apply_to",
+    "iterator", "blank_mode", "separator", "expression", "x_expr",
+    "y_expr", "condition", "variables", "code", "script", "var_name",
+    "lenguaje", "language", "shape_layout", "shape_split_mode",
+    "preset", "format", "formats", "category", "operation",
+})
+
+
+def _resolve_inline_input_value(raw_val, context, prop_name=""):
+    """Resolve user-defined variables and isolated '(expr)' references in disconnected inline inputs."""
+    if raw_val is None:
+        return ""
+    s_raw = str(raw_val)
+    s_val = s_raw.strip()
+    if not s_val or not isinstance(context, dict):
+        return s_raw
+
+    if prop_name:
+        clean_prop = _clean_key(prop_name)
+        if clean_prop in _INLINE_VAR_SKIP_PROPS:
+            return s_raw
+
+    user_vars = context.get("_user_defined_vars")
+    if isinstance(user_vars, (set, frozenset)) and s_val in user_vars and s_val in context:
+        resolved = context[s_val]
+        if resolved is not None and not callable(resolved):
+            res_str = str(resolved)
+            if res_str.strip().lower().startswith("shape."):
+                from domain.nodes.shape_nodes import resolve_shape_value
+                return resolve_shape_value(res_str, context)
+            return res_str
+
+    if "(" in s_val:
+        from domain.string_evaluator import _evaluate_single_ternary_expr
+        n = len(s_raw)
+        i = 0
+        in_quote = None
+        out_parts = []
+        changed = False
+        while i < n:
+            ch = s_raw[i]
+            if in_quote:
+                if ch == "\\" and i + 1 < n:
+                    out_parts.append(s_raw[i:i + 2])
+                    i += 2
+                    continue
+                if ch == in_quote:
+                    in_quote = None
+                out_parts.append(ch)
+                i += 1
+                continue
+            if ch in ('"', "'"):
+                in_quote = ch
+                out_parts.append(ch)
+                i += 1
+                continue
+            if ch == "(" and (i == 0 or not (s_raw[i - 1].isalnum() or s_raw[i - 1] in ("_", "\\"))):
+                depth = 1
+                j = i + 1
+                in_q = None
+                while j < n:
+                    cj = s_raw[j]
+                    if in_q:
+                        if cj == "\\" and j + 1 < n:
+                            j += 2
+                            continue
+                        if cj == in_q:
+                            in_q = None
+                    elif cj in ('"', "'"):
+                        in_q = cj
+                    elif cj == "(":
+                        depth += 1
+                    elif cj == ")":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    j += 1
+                if j < n and depth == 0:
+                    inner = s_raw[i + 1:j].strip()
+                    if inner:
+                        eval_out = _evaluate_single_ternary_expr(inner, context)
+                        if eval_out is not None:
+                            out_parts.append(eval_out)
+                            i = j + 1
+                            changed = True
+                            continue
+            out_parts.append(ch)
+            i += 1
+        if changed:
+            s_raw = "".join(out_parts)
+            s_val = s_raw.strip()
+
+    if s_val.lower().startswith("shape."):
+        from domain.nodes.shape_nodes import resolve_shape_value
+        return resolve_shape_value(s_val, context)
+
+    return s_raw
 
 
 def _is_spawn_platform ()->bool :
@@ -112,6 +394,48 @@ def _worker_init (line_counter ,cancel_flag ):
     global _WORKER_LINE_COUNTER ,_WORKER_CANCEL_FLAG 
     _WORKER_LINE_COUNTER =line_counter 
     _WORKER_CANCEL_FLAG =cancel_flag 
+
+
+def _get_default_worker_count() -> int:
+    """Return optimal worker count reserving one logical core for the UI/OS compositor."""
+    cores = os.cpu_count() or 1
+    if cores <= 1:
+        return 1
+    return max(1, cores - 1)
+
+
+def is_persistent_pool_warm(min_workers: int = 2) -> bool:
+    """Return True when the persistent ProcessPoolExecutor is alive and ready."""
+    with _PERSISTENT_POOL_LOCK:
+        if _PERSISTENT_POOL is None:
+            return False
+        if bool(getattr(_PERSISTENT_POOL, "_broken", False)):
+            return False
+        return (
+            _PERSISTENT_POOL_WORKERS >= min_workers
+            and _PERSISTENT_POOL_COUNTER is not None
+            and _PERSISTENT_POOL_CANCEL is not None
+        )
+
+
+def _worker_noop() -> bool:
+    """Lightweight worker probe used to pre-warm spawn child processes."""
+    return True
+
+
+def prewarm_persistent_pool(max_workers: Optional[int] = None) -> bool:
+    """Pre-warm the persistent ProcessPoolExecutor in background to eliminate first-run spawn latency."""
+    target_workers = int(max_workers) if max_workers is not None else _get_default_worker_count()
+    if target_workers <= 1:
+        return False
+    try:
+        pool, _, _ = _get_or_create_persistent_pool(target_workers)
+        futures = [pool.submit(_worker_noop) for _ in range(target_workers)]
+        for fut in futures:
+            fut.result(timeout=15.0)
+        return True
+    except Exception:
+        return False
 
 
 def _get_or_create_persistent_pool (max_workers :int ):
@@ -190,7 +514,16 @@ class GraphEngine:
     Coordinates graph traversal, node evaluation, unit data binding, loop chains,
     telemetry profiling, and ASS dialogue line generation across subtitle units.
     """
-    def __init__ (self ,graph_data =None ,rx =1280 ,ry =720 ,fd =41.708 ,default_audio_source ="", video_x_correct_factor =1.0 ):
+    def __init__ (
+        self ,
+        graph_data =None ,
+        rx =DEFAULT_RES_X ,
+        ry =DEFAULT_RES_Y ,
+        fd =DEFAULT_FRAME_DUR_MS ,
+        default_audio_source ="",
+        video_x_correct_factor =DEFAULT_VIDEO_X_CORRECT_FACTOR ,
+        source_metadata =None ,
+    ):
         """Initialise the GraphEngine with graph topology, project dimensions, and audio settings.
 
         Args:
@@ -200,6 +533,7 @@ class GraphEngine:
             fd: Frame duration in milliseconds (default 41.708 ms for 23.976 fps).
             default_audio_source: Path to audio file or media track used by audio nodes.
             video_x_correct_factor: Anamorphic horizontal aspect ratio correction factor (default 1.0).
+            source_metadata: Optional immutable SourceMetadata snapshot (SSOT for video/audio truth).
         """
         if graph_data is None :
             graph_data ={"nodes":[],"links":[]}
@@ -229,9 +563,30 @@ class GraphEngine:
                 if n_type in ("Variables/Memory", "Memory"):
                     self._leaf_side_effect_nodes.append((n_id, n, n_type))
         self .all_generated_lines =[]
-        self .rx ,self .ry ,self .fd =rx ,ry ,fd 
-        self .video_x_correct_factor = float(video_x_correct_factor) if video_x_correct_factor is not None else 1.0
-        self .default_audio_source =default_audio_source 
+        if isinstance(source_metadata, SourceMetadata):
+            self.source_metadata = source_metadata
+        else:
+            self.source_metadata = SourceMetadata.from_dict(
+                {
+                    "res_x": rx,
+                    "res_y": ry,
+                    "frame_dur": fd,
+                    "video_x_correct_factor": video_x_correct_factor,
+                    "default_audio_source": default_audio_source,
+                },
+                source_kind="generation",
+            )
+        self.rx = self.source_metadata.res_x
+        self.ry = self.source_metadata.res_y
+        self.fd = self.source_metadata.frame_dur_ms
+        self.video_x_correct_factor = self.source_metadata.video_x_correct_factor
+        self.default_audio_source = (
+            default_audio_source
+            or self.source_metadata.real_audio_file
+            or self.source_metadata.real_video_file
+            or (self.source_metadata.audio_file if not self.source_metadata.is_dummy_audio else "")
+            or (self.source_metadata.video_file if not self.source_metadata.is_dummy_video else "")
+        )
         self .is_cancelled =False 
         self ._cancel_check_counter =0 
         self .memory ={}
@@ -307,16 +662,16 @@ class GraphEngine:
                 if val != "":
                     return val
                 if "value" in inp_obj and inp_obj["value"] is not None and str(inp_obj["value"]).strip() != "":
-                    return str(inp_obj["value"])
+                    return _resolve_inline_input_value(inp_obj["value"], context, prop_name=clean_alias)
                 widget_obj = inp_obj.get("widget", {})
                 if isinstance(widget_obj, dict) and "value" in widget_obj and widget_obj["value"] is not None and str(widget_obj["value"]).strip() != "":
-                    return str(widget_obj["value"])
+                    return _resolve_inline_input_value(widget_obj["value"], context, prop_name=clean_alias)
 
         for alias in aliases:
             clean_alias = _clean_key(alias)
             prop_val = _get_prop_value(props, clean_alias, "")
             if prop_val != "":
-                return str(prop_val)
+                return _resolve_inline_input_value(prop_val, context, prop_name=clean_alias)
 
         return str(default_val)
 
@@ -361,23 +716,13 @@ class GraphEngine:
                     if p_name :
                         val =_get_prop_value (props ,p_name ,default ="")
                         if val !="":
-                            if str (val ).strip ().lower ().startswith ("shape."):
-                                from nodes .shape_nodes import resolve_shape_value 
-                                return resolve_shape_value (val ,context )
-                            return str (val )
+                            return _resolve_inline_input_value(val, context, prop_name=p_name)
                     if inp .get ('name'):
                         val =_get_prop_value (props ,inp .get ('name'),default ="")
                         if val !="":
-                            if str (val ).strip ().lower ().startswith ("shape."):
-                                from nodes .shape_nodes import resolve_shape_value 
-                                return resolve_shape_value (val ,context )
-                            return str (val )
+                            return _resolve_inline_input_value(val, context, prop_name=inp.get('name'))
                     if 'value'in inp and inp ['value']is not None and str (inp ['value']).strip ()!="":
-                        raw_val =str (inp ['value']).strip ()
-                        if raw_val .lower ().startswith ("shape."):
-                            from nodes .shape_nodes import resolve_shape_value 
-                            return resolve_shape_value (raw_val ,context )
-                        return raw_val 
+                        return _resolve_inline_input_value(str(inp['value']).strip(), context, prop_name=p_name or "") 
             return ""
         inputs =target_node .get ('inputs',[])
         if input_index <len (inputs ):
@@ -459,6 +804,7 @@ class GraphEngine:
             Mutated and synchronised context dictionary.
         """
         context ['active_unit']=unit 
+        context ['source']=self .source_metadata 
         context ['default_audio_source']=self .default_audio_source 
         context ['video_x_correct_factor'] = getattr(self, 'video_x_correct_factor', context.get('video_x_correct_factor', 1.0))
         if unit :
@@ -553,6 +899,8 @@ class GraphEngine:
                 context ['fx_pos_y']=round (final_y ,3 )
                 context ['x']=final_x 
                 context ['y']=final_y 
+            context ['_base_unit_x']=float (final_x )
+            context ['_base_unit_y']=float (final_y )
 
             context ['val_left']=round (u_left ,3 )
             context ['val_center']=round (u_center ,3 )
@@ -834,12 +1182,16 @@ class GraphEngine:
         self._sync_output_timing_context(context, active_unit, st, et, line_st=line_st)
 
         tags_raw = "" if _is_empty_value(tags_raw) else str(tags_raw).strip()
+        if tags_raw.startswith("{") and tags_raw.endswith("}") and tags_raw.find("}") == len(tags_raw) - 1:
+            tags_raw = tags_raw[1:-1].strip()
         if tags_raw:
             try:
                 from domain.string_evaluator import eval_string_template
                 tags_raw = eval_string_template(tags_raw, context)
             except Exception:
                 pass
+            if tags_raw.startswith("{") and tags_raw.endswith("}") and tags_raw.find("}") == len(tags_raw) - 1:
+                tags_raw = tags_raw[1:-1].strip()
         return_connected = bool(context and context.get('_return_port_connected'))
         return_node_is_shape = bool(context and context.get('_return_node_is_shape'))
         if not return_connected:
@@ -855,6 +1207,10 @@ class GraphEngine:
                     return_raw = "".join(str(p) for p in parsed_json)
             except Exception:
                 pass
+
+        if return_raw and isinstance(return_raw, str) and return_raw.count("m 0 0 m 0 100") > 2:
+            from domain.nodes.text_nodes import merge_move_text_wrappers
+            return_raw = merge_move_text_wrappers(return_raw, context=context)
 
         leading_tags_list = []
         while return_raw and str(return_raw).lstrip().startswith("{"):
@@ -881,14 +1237,16 @@ class GraphEngine:
             return_raw = getattr(active_unit, 'text_stripped', getattr(active_unit, 'text', ''))
 
         mt_text_mode = bool(context and context.get("_move_text_wrapped") and not context.get("_move_text_is_shape"))
+        tags_for_p_check = re.sub(r"\\p1\}m\s+0\s+0\s+m\s+100\s+100\s*\{\\p0", "", tags_raw) if "m 0 0 m 100 100" in tags_raw else tags_raw
         is_shape_output = False if mt_text_mode else bool(
             (return_raw and (str(return_raw).lstrip().startswith(('m ', 'c ', 'l ', 'b ', 's ', 'p ')) or re.search(r'\bm\s+-?\d+', str(return_raw))))
             or (return_node_is_shape and return_connected)
-            or bool(re.search(r'\\p[1-9]', tags_raw))
+            or bool(re.search(r'\\p[1-9]', tags_for_p_check))
         )
 
         if is_shape_output:
-            last_block = tags_raw.rsplit('}', 1)[-1] if '}' in tags_raw else tags_raw
+            tail_str = tags_raw[:-1] if tags_raw.endswith('}') else tags_raw
+            last_block = tail_str.rsplit('{', 1)[-1] if '{' in tail_str else tail_str
             p_matches = re.findall(r'\\p(\d+)', last_block)
             if not (p_matches and int(p_matches[-1]) > 0):
                 tags_raw += r"\p1"
@@ -1046,6 +1404,55 @@ class GraphEngine:
         else:
             tags_raw = merge_ass_tags(return_tags_str="", port_tags_str=tags_raw, context=ctx)
 
+        if tags_raw and (ctx.get("_move_tag_pivot") or "m 0 0 m 100 100" in tags_raw):
+            from domain.engine.ass_tags import (
+                apply_move_tag_bias_to_pos_move,
+                merge_move_tag_wrappers,
+                reorder_move_tag_pivot_tags,
+            )
+            # Capture the user's intended alignment before Move by Tags' forced \an7 overwrites it.
+            # Strip one \an7 token (even if merge_ass_tags separated \an7 and \q2).
+            tags_no_pivot_an = re.sub(r"\\an7(?![0-9])", "", tags_raw, count=1)
+            explicit_an = re.findall(r"\\an([1-9])", tags_no_pivot_an)
+            if explicit_an:
+                intended_align = int(explicit_an[-1])
+            else:
+                try:
+                    raw_int_an = (
+                        ctx.get("fx_align", ctx.get("align", ctx.get("defvars_align", origin_align)))
+                        if ctx.get("align_overridden")
+                        else ctx.get("fx_align", ctx.get("align", origin_align))
+                    )
+                    intended_align = int(round(float(raw_int_an)))
+                    if intended_align < 1 or intended_align > 9:
+                        intended_align = origin_align
+                except Exception:
+                    intended_align = origin_align
+
+            align_dx = 0.0
+            if intended_align in (8, 5, 2):
+                align_dx = u_left - u_center
+            elif intended_align in (9, 6, 3):
+                align_dx = u_left - u_right
+
+            align_dy = 0.0
+            if intended_align in (4, 5, 6):
+                align_dy = u_top - u_middle
+            elif intended_align in (1, 2, 3):
+                align_dy = u_top - u_bottom
+
+            if tags_raw.count("m 0 0 m 100 100") >= 2:
+                tags_raw = merge_move_tag_wrappers(tags_raw, context=ctx)
+            tags_raw = reorder_move_tag_pivot_tags(tags_raw)
+            bias = ctx.get("_move_tag_bias")
+            bx = float(bias[0]) if isinstance(bias, (list, tuple)) and len(bias) == 2 else 0.0
+            by = float(bias[1]) if isinstance(bias, (list, tuple)) and len(bias) == 2 else 0.0
+            tags_raw = apply_move_tag_bias_to_pos_move(tags_raw, bx + align_dx, by + align_dy)
+
+        if tags_raw and tags_raw.count(r"\1a&HFF&\3a&HFF&\ko0") >= 2:
+            from domain.engine.ass_tags import merge_shadtrick_blocks
+            tags_raw = merge_shadtrick_blocks(tags_raw, context=ctx)
+
         return layer, st, et, tags_raw, return_raw 
 
     def trace_loop_chain (self ,output_node ):
@@ -1133,15 +1540,32 @@ class GraphEngine:
 
         return res_chain 
 
-    def _apply_set_vars_to_context(self, vars_str, context, active_unit=None):
-        """Execute multi-line variable definitions and assign results into the context dictionary.
-
-        Args:
-            vars_str: String containing newline- or semicolon-separated assignment expressions.
-            context: Active execution dictionary.
-            active_unit: Optional active subtitle unit instance.
-        """
+    def _apply_set_vars_to_context(self, vars_str, context, active_unit=None, node_id=None):
+        """Execute multi-line variable definitions and assign results into the context dictionary."""
+        if node_id and isinstance(context, dict):
+            had_prev = "_active_node_id" in context
+            prev_node_id = context.get("_active_node_id")
+            context["_active_node_id"] = node_id
+            try:
+                return _apply_set_vars_to_context_helper(vars_str, context, active_unit)
+            finally:
+                if had_prev:
+                    context["_active_node_id"] = prev_node_id
+                else:
+                    context.pop("_active_node_id", None)
         return _apply_set_vars_to_context_helper(vars_str, context, active_unit)
+
+    def _reapply_active_set_vars(self, context, active_unit=None, subloop_only=False, parent_has_j=True):
+        """Re-apply active Define Vars blocks stored as ``(node_id, vars_str)`` tuples."""
+        if not isinstance(context, dict):
+            return
+        active_vars = context.get("_active_set_vars")
+        if not active_vars:
+            return
+        for defvars_node_id, v_str in active_vars:
+            if subloop_only and not _is_defvars_subloop_sensitive(v_str, parent_has_j=parent_has_j):
+                continue
+            self._apply_set_vars_to_context(v_str, context, active_unit, node_id=defvars_node_id)
 
     def evaluate_data_node (self ,node_id ,context ,output_slot_index =0 ):
         """Evaluate a data node with optional performance profiling telemetry.
@@ -1154,26 +1578,34 @@ class GraphEngine:
         Returns:
             Evaluated data result (scalar, string, list, or shape).
         """
-        if context is not None and isinstance(context, dict):
+        is_dict_ctx = isinstance(context, dict)
+        had_prev = is_dict_ctx and ("_active_node_id" in context)
+        prev_node_id = context.get("_active_node_id") if had_prev else None
+        if is_dict_ctx:
             context["_active_node_id"] = node_id
-        if _PROFILER_ENABLED :
-            _t0 =time .perf_counter ()
-            res =self ._evaluate_data_node_body (node_id ,context ,output_slot_index )
-            _dur =time .perf_counter ()-_t0 
-            try :
-                from infrastructure.pyxis_profiler import PyxisProfiler 
-                prof =PyxisProfiler .get_active ()
-                if prof :
-                    prof .record_node_eval (node_id ,self .nodes [node_id ].get ('type',''),_dur )
-            except Exception :
-                pass 
-            return res 
-        return self ._evaluate_data_node_body (node_id ,context ,output_slot_index )
+        try:
+            if _PROFILER_ENABLED:
+                _t0 = time.perf_counter()
+                res = self._evaluate_data_node_body(node_id, context, output_slot_index)
+                _dur = time.perf_counter() - _t0
+                try:
+                    from infrastructure.pyxis_profiler import PyxisProfiler
+                    prof = PyxisProfiler.get_active()
+                    if prof:
+                        prof.record_node_eval(node_id, self.nodes[node_id].get('type', ''), _dur)
+                except Exception:
+                    pass
+                return res
+            return self._evaluate_data_node_body(node_id, context, output_slot_index)
+        finally:
+            if is_dict_ctx:
+                if had_prev:
+                    context["_active_node_id"] = prev_node_id
+                else:
+                    context.pop("_active_node_id", None)
 
     def _evaluate_data_node_body(self, node_id, context, output_slot_index=0):
         """Dispatch canonical data node evaluation via Strategy/Registry lookup."""
-        if context is not None and isinstance(context, dict):
-            context["_active_node_id"] = node_id
         node = self.nodes[node_id]
         node_type = node["type"]
         props = node.get("properties", {})
@@ -1217,10 +1649,15 @@ class GraphEngine:
         progress_tracker['current'] += 1
         curr = progress_tracker['current']
         total = max(1, progress_tracker.get('total', 1))
+        est_lines = int(progress_tracker.get('estimated_lines', 0) or 0)
 
         has_audio = getattr(self, '_has_audio_nodes', False)
         base_min_pct = 25 if has_audio else 5
-        pct = min(89, base_min_pct + int((curr / total) * (89 - base_min_pct)))
+        current_lines = len(self.all_generated_lines)
+        if est_lines > total:
+            pct = min(89, base_min_pct + int((current_lines / est_lines) * (89 - base_min_pct)))
+        else:
+            pct = min(89, base_min_pct + int((curr / total) * (89 - base_min_pct)))
 
         now = time.time()
         last_pct = progress_tracker.get('last_pct', 0)
@@ -1229,8 +1666,6 @@ class GraphEngine:
         if not t_start:
             progress_tracker['start_time'] = now
             t_start = now
-
-        current_lines = len(self.all_generated_lines)
         if (pct > last_pct and (now - last_time >= 0.02 or pct - last_pct >= 1)) or (now - last_time >= 0.05) or (current_lines > 0 and current_lines % 25 == 0) or total <= 30:
             progress_tracker['last_pct'] = pct
             progress_tracker['last_time'] = now
@@ -1304,6 +1739,15 @@ class GraphEngine:
 
         from domain.nodes.tag_nodes import eval_condition_bool
 
+        _subloop_var_re = re.compile(
+            r'\b(?:p_i|p_n|p_max|p_x|p_y|tp_i|tp_n|tp_max|tp_x|tp_y|'
+            r'ip_i|ip_n|ip_max|ip_x|ip_y|s_i|s_n|s_max|s_x|s_y|'
+            r'd_i|d_n|d_max|d_x|d_y|a_i|a_n|a_max|a_x|a_y|'
+            r'm_i|m_n|m_max|b_i|b_n|b_max|c_i|c_n|c_max|an_i|an_n|an_max|'
+            r'bu_i|bu_n|max_bu|particle_i|text_p_i|img_p_i|slice_i|divide_i|array_i|ring_i)\b|'
+            r'\bfx\.(?:pos_x|pos_y|x|y)\b'
+        )
+
         def _dfs(node_id, stage, coming_from_slot=None):
             if node_id is None or node_id in visited:
                 return
@@ -1317,31 +1761,36 @@ class GraphEngine:
             inputs_to_traverse = []
 
             # Dynamic conditional pruning for branching selector and conditioner nodes
-            if context is not None and ntype in ("Basics/Only", "Only", "Functions/Only"):
+            if context is not None and ntype == "Basics/Only":
                 props = node_obj.get("properties", {})
                 cond_raw = _get_prop_value(props, "condition", "True")
                 modo = str(_get_prop_value(props, "mode", "select")).lower().strip()
                 inputs_len = len(inputs) if isinstance(inputs, list) else 1
                 outputs_len = len(node_obj.get("outputs", [])) if isinstance(node_obj.get("outputs"), list) else 1
-                is_selector = (modo in ["select", "selector", "ternario", "ternary"]) or (inputs_len >= 2 and outputs_len <= 1)
+                is_selector = (modo == "select") or (inputs_len >= 2 and outputs_len <= 1)
 
-                try:
-                    is_true = eval_condition_bool(cond_raw, context)
-                except Exception:
-                    is_true = True
-
-                if is_selector:
-                    # In selector mode, only traverse the chosen active input branch
-                    active_inp_idx = 0 if is_true else 1
-                    if active_inp_idx < len(inputs):
-                        inputs_to_traverse = [inputs[active_inp_idx]]
+                # If condition references per-particle / subloop generator vars, do not
+                # prematurely prune upstream generators before entering their subloop.
+                if _subloop_var_re.search(str(cond_raw or "")):
+                    inputs_to_traverse = inputs
                 else:
-                    # In split/filter mode, check if the edge originates from the active output slot
-                    active_slot = 0 if is_true else 1
-                    if coming_from_slot is None or coming_from_slot == active_slot:
-                        if len(inputs) > 0:
-                            inputs_to_traverse = [inputs[0]]
-            elif context is not None and ntype in ("Functions/Conditioner", "Conditioner"):
+                    try:
+                        is_true = eval_condition_bool(cond_raw, context)
+                    except Exception:
+                        is_true = True
+
+                    if is_selector:
+                        # In selector mode, only traverse the chosen active input branch
+                        active_inp_idx = 0 if is_true else 1
+                        if active_inp_idx < len(inputs):
+                            inputs_to_traverse = [inputs[active_inp_idx]]
+                    else:
+                        # In split/filter mode, check if the edge originates from the active output slot
+                        active_slot = 0 if is_true else 1
+                        if coming_from_slot is None or coming_from_slot == active_slot:
+                            if len(inputs) > 0:
+                                inputs_to_traverse = [inputs[0]]
+            elif context is not None and ntype == "Functions/Conditioner":
                 props = node_obj.get("properties", {})
                 cond_raw = self.get_input_value(node_obj, 0, context)
                 if cond_raw == "":
@@ -1402,10 +1851,8 @@ class GraphEngine:
         """
         if context.get("_return_stage_resolved"):
             return
-        active_vars = context.get("_active_set_vars", [])
         if not context.get("_set_vars_applied"):
-            for v_str in active_vars:
-                self._apply_set_vars_to_context(v_str, context, active_unit)
+            self._reapply_active_set_vars(context, active_unit)
 
         is_ret_conn = self.is_port_connected(output_node, 5)
         context["_return_port_connected"] = is_ret_conn
@@ -1435,6 +1882,339 @@ class GraphEngine:
                 m_an = re.findall(r"\\an([1-9])", str(tags_probe))
                 if m_an:
                     context["an"] = int(m_an[-1])
+
+
+    def _log_early_abort_conservative(self, output_id, node_id, node_type, reason):
+        """Emit a deduplicated console diagnostic when early-abort resolves conservatively.
+
+        Args:
+            output_id: ID of the target System/Output node.
+            node_id: ID of the intervening node that caused uncertainty.
+            node_type: Canonical type name of the intervening node.
+            reason: Short English technical explanation of why early-abort could not prove emptiness/zero.
+        """
+        if not hasattr(self, "_early_abort_logged") or self._early_abort_logged is None:
+            self._early_abort_logged = set()
+        key = (output_id, node_id, reason)
+        if key in self._early_abort_logged:
+            return
+        self._early_abort_logged.add(key)
+        print(f"[Pyxis EarlyAbort] Conservative fallback on Output #{output_id}: node #{node_id} ({node_type}) - {reason}")
+
+    def _eval_maxloop_count_if_invariant(self, ml_item, context, output_id, line_only=False, forbidden_vars=None):
+        """Evaluate a MaxLoop node's iteration count if it is provably invariant to inner loops.
+
+        Args:
+            ml_item: Loop chain dictionary with ``type == 'maxloop'``.
+            context: Current execution context dictionary.
+            output_id: Target System/Output node ID for diagnostic logging.
+            line_only: When True, only line-level expressions may be evaluated.
+            forbidden_vars: Optional set of variable names not yet bound in ``context``.
+
+        Returns:
+            Optional[int]: Non-negative iteration count if provably invariant, or ``None`` if uncertain.
+        """
+        modo = str(ml_item.get("modo", ml_item.get("mode", "Normal"))).strip().lower()
+        is_fbf = ("fbf" in modo) or ("frame" in modo)
+        ml_node = ml_item.get("node")
+        ml_id = ml_node.get("id", ml_item.get("id", 0)) if isinstance(ml_node, dict) else ml_item.get("id", 0)
+        subtitle_vars = context.get("_subtitle_line_vars") if isinstance(context, dict) else None
+
+        if is_fbf:
+            if line_only:
+                line_obj = context.get("line") if isinstance(context, dict) else None
+                if line_obj is None:
+                    return None
+                if isinstance(ml_node, dict) and (self.is_port_connected(ml_node, 1) or self.is_port_connected(ml_node, 2)):
+                    self._log_early_abort_conservative(output_id, ml_id, "Loops/MaxLoop", "FBF start/end ports wired dynamically in line preflight")
+                    return None
+                raw_st = str(ml_item.get("start_time") or "").strip()
+                raw_et = str(ml_item.get("end_time") or "").strip()
+                if raw_st.lower() in ("start_time", "st", "") and raw_et.lower() in ("end_time", "et", ""):
+                    dur = float(getattr(line_obj, "end_time", 0.0)) - float(getattr(line_obj, "start_time", 0.0))
+                    return 0 if dur <= 0 else None
+            return None
+
+        raw_val = ml_item.get("val")
+        if isinstance(ml_node, dict) and self.is_port_connected(ml_node, 1):
+            inputs = ml_node.get("inputs", [])
+            lid = inputs[1].get("link") if len(inputs) > 1 and isinstance(inputs[1], dict) else None
+            lobj = self.links_by_id.get(lid) if lid is not None else None
+            src_node = self.nodes.get(lobj[1]) if lobj else None
+            if not src_node:
+                return 0
+            src_id = src_node.get("id", 0)
+            src_type = str(src_node.get("type", "")).strip()
+            src_props = src_node.get("properties", {}) or {}
+            if src_type in ("Basics/Number", "Basics/String"):
+                raw_val = src_props.get("value", "")
+                if _is_empty_value(raw_val) or not str(raw_val).strip():
+                    return 0
+            elif src_type == "Basics/Only":
+                cond_raw = _get_prop_value(src_props, "condition", "True")
+                ok_inv, reason = _is_expr_line_invariant(cond_raw, subtitle_vars) if line_only else _is_expr_invariant_to_vars(cond_raw, forbidden_vars)
+                if not ok_inv:
+                    if not line_only or "AST" in reason or "unresolved" in reason:
+                        self._log_early_abort_conservative(output_id, src_id, src_type, f"MaxLoop condition uncertain ({reason})")
+                    return None
+                try:
+                    from domain.nodes.tag_nodes import eval_condition_bool
+                    is_true = eval_condition_bool(cond_raw, context)
+                except Exception as exc:
+                    self._log_early_abort_conservative(output_id, src_id, src_type, f"MaxLoop condition evaluation failed ({exc})")
+                    return None
+                src_inputs = src_node.get("inputs", [])
+                active_idx = 0 if is_true else 1
+                branch_lid = src_inputs[active_idx].get("link") if active_idx < len(src_inputs) and isinstance(src_inputs[active_idx], dict) else None
+                if branch_lid is None:
+                    return 0
+                branch_lobj = self.links_by_id.get(branch_lid)
+                branch_node = self.nodes.get(branch_lobj[1]) if branch_lobj else None
+                if not branch_node:
+                    return 0
+                b_type = str(branch_node.get("type", "")).strip()
+                if b_type in ("Basics/Number", "Basics/String"):
+                    raw_val = (branch_node.get("properties", {}) or {}).get("value", "")
+                    if _is_empty_value(raw_val) or not str(raw_val).strip():
+                        return 0
+                else:
+                    self._log_early_abort_conservative(output_id, branch_node.get("id", 0), b_type, "unsupported node feeding MaxLoop via Only")
+                    return None
+            else:
+                self._log_early_abort_conservative(output_id, src_id, src_type, "unsupported node wired to MaxLoop iterations")
+                return None
+
+        raw_str = str(raw_val if raw_val is not None else "").strip()
+        if not raw_str:
+            return None
+        ok_inv, reason = _is_expr_line_invariant(raw_str, subtitle_vars) if line_only else _is_expr_invariant_to_vars(raw_str, forbidden_vars)
+        if not ok_inv:
+            if not line_only or "AST" in reason:
+                self._log_early_abort_conservative(output_id, ml_id, "Loops/MaxLoop", f"iterations expression uncertain ({reason})")
+            return None
+        try:
+            return int(float(_eval_num_expr(raw_str, context, 1)))
+        except Exception as exc:
+            self._log_early_abort_conservative(output_id, ml_id, "Loops/MaxLoop", f"iterations evaluation failed ({exc})")
+            return None
+
+    def _is_return_known_empty(self, output_node, context, line_only=False, active_unit=None):
+        """Determine conservatively whether Output.Return (port 5) is guaranteed to resolve empty/whitespace.
+
+        Inspects Output.Return through conditional selector nodes (``Basics/Only``,
+        ``Functions/Conditioner``) and static literal nodes (``Basics/String``, ``Basics/Number``).
+        Logs a deduplicated conservative fallback notice when an unknown/uncertain node or
+        evaluation error prevents static resolution.
+
+        Args:
+            output_node: Target ``System/Output`` node dictionary.
+            context: Active execution context dictionary.
+            line_only: When True, only evaluates line-invariant conditions.
+            active_unit: Optional active PyxisUnit when ``line_only=False``.
+
+        Returns:
+            bool: ``True`` only when Output.Return is proven empty/whitespace; ``False`` otherwise.
+        """
+        out_id = output_node.get("id", 0)
+        from domain.nodes.tag_nodes import eval_condition_bool
+        subtitle_vars = context.get("_subtitle_line_vars") if isinstance(context, dict) else None
+        is_ret_conn = self.is_port_connected(output_node, 5)
+
+        if not is_ret_conn:
+            if line_only:
+                return False
+            inline_ret = self.get_input_value(output_node, 5, context)
+            if not _is_empty_value(inline_ret):
+                return not str(inline_ret).strip()
+            unit_txt = getattr(active_unit, "text_stripped", "") if active_unit is not None else ""
+            return not str(unit_txt or "").strip()
+
+        inputs = output_node.get("inputs", [])
+        inp_5 = inputs[5] if len(inputs) > 5 and isinstance(inputs[5], dict) else None
+        lid = inp_5.get("link") if inp_5 else None
+        lobj = self.links_by_id.get(lid) if lid is not None else None
+        if not lobj:
+            return True
+
+        visited = set()
+
+        def _check_node(node_id, coming_from_slot=None):
+            if node_id in visited:
+                return False
+            visited.add(node_id)
+            node_obj = self.nodes.get(node_id)
+            if not node_obj:
+                return True
+            ntype = str(node_obj.get("type", "")).strip()
+            props = node_obj.get("properties", {}) or {}
+            n_inputs = node_obj.get("inputs", [])
+
+            if ntype == "Basics/Only":
+                cond_raw = _get_prop_value(props, "condition", "True")
+                # Defer subloop-dependent conditions until inside the upstream generator.
+                if re.search(
+                    r'\b(?:p_i|p_n|p_max|p_x|p_y|tp_i|tp_n|tp_max|tp_x|tp_y|'
+                    r'ip_i|ip_n|ip_max|ip_x|ip_y|s_i|s_n|s_max|s_x|s_y|'
+                    r'd_i|d_n|d_max|d_x|d_y|a_i|a_n|a_max|a_x|a_y|'
+                    r'm_i|m_n|m_max|b_i|b_n|b_max|c_i|c_n|c_max|an_i|an_n|an_max|'
+                    r'bu_i|bu_n|max_bu|particle_i|text_p_i|img_p_i|slice_i|divide_i|array_i|ring_i)\b|'
+                    r'\bfx\.(?:pos_x|pos_y|x|y)\b',
+                    str(cond_raw or ""),
+                ):
+                    return False
+                if line_only:
+                    ok_inv, reason = _is_expr_line_invariant(cond_raw, subtitle_vars)
+                    if not ok_inv:
+                        if "AST" in reason:
+                            self._log_early_abort_conservative(out_id, node_id, ntype, f"Return condition uncertain ({reason})")
+                        return False
+                try:
+                    is_true = eval_condition_bool(cond_raw, context)
+                except Exception as exc:
+                    self._log_early_abort_conservative(out_id, node_id, ntype, f"Return condition evaluation failed ({exc})")
+                    return False
+
+                mode = str(_get_prop_value(props, "mode", "select")).lower().strip()
+                outputs_len = len(node_obj.get("outputs", [])) if isinstance(node_obj.get("outputs"), list) else 1
+                is_selector = (mode == "select") or (len(n_inputs) >= 2 and outputs_len <= 1)
+                if is_selector:
+                    active_idx = 0 if is_true else 1
+                    b_lid = n_inputs[active_idx].get("link") if active_idx < len(n_inputs) and isinstance(n_inputs[active_idx], dict) else None
+                    if b_lid is None:
+                        return True
+                    b_lobj = self.links_by_id.get(b_lid)
+                    return _check_node(b_lobj[1], coming_from_slot=b_lobj[2]) if b_lobj else True
+                else:
+                    active_slot = 0 if is_true else 1
+                    if coming_from_slot is not None and coming_from_slot != active_slot:
+                        return True
+                    b_lid = n_inputs[0].get("link") if len(n_inputs) > 0 and isinstance(n_inputs[0], dict) else None
+                    if b_lid is None:
+                        return True
+                    b_lobj = self.links_by_id.get(b_lid)
+                    return _check_node(b_lobj[1], coming_from_slot=b_lobj[2]) if b_lobj else True
+
+            if ntype == "Functions/Conditioner":
+                if self.is_port_connected(node_obj, 0):
+                    if line_only:
+                        c_lid = n_inputs[0].get("link") if len(n_inputs) > 0 and isinstance(n_inputs[0], dict) else None
+                        c_lobj = self.links_by_id.get(c_lid) if c_lid is not None else None
+                        c_node = self.nodes.get(c_lobj[1]) if c_lobj else None
+                        c_id = c_node.get("id", node_id) if c_node else node_id
+                        c_type = str(c_node.get("type", ntype)) if c_node else ntype
+                        self._log_early_abort_conservative(out_id, c_id, c_type, "Conditioner condition port wired dynamically in line preflight")
+                        return False
+                    cond_raw = self.get_input_value(node_obj, 0, context)
+                else:
+                    cond_raw = _get_prop_value(props, "condition", "True")
+                    if line_only:
+                        ok_inv, reason = _is_expr_line_invariant(cond_raw, subtitle_vars)
+                        if not ok_inv:
+                            if "AST" in reason:
+                                self._log_early_abort_conservative(out_id, node_id, ntype, f"Conditioner condition uncertain ({reason})")
+                            return False
+                try:
+                    is_true = eval_condition_bool(cond_raw, context)
+                except Exception as exc:
+                    self._log_early_abort_conservative(out_id, node_id, ntype, f"Conditioner evaluation failed ({exc})")
+                    return False
+                active_idx = 1 if is_true else 2
+                prop_key = "if_true" if is_true else "if_false"
+                b_lid = n_inputs[active_idx].get("link") if active_idx < len(n_inputs) and isinstance(n_inputs[active_idx], dict) else None
+                if b_lid is not None:
+                    b_lobj = self.links_by_id.get(b_lid)
+                    return _check_node(b_lobj[1], coming_from_slot=b_lobj[2]) if b_lobj else True
+                inline_branch = props.get(prop_key, "")
+                return _is_empty_value(inline_branch) or not str(inline_branch).strip()
+
+            if ntype in ("Basics/String", "Basics/Number"):
+                raw_val = props.get("value", "")
+                return _is_empty_value(raw_val) or not str(raw_val).strip()
+
+            if ntype in ("System/Script Code", "Basics/Once"):
+                self._log_early_abort_conservative(out_id, node_id, ntype, "dynamic/stateful node in Return path requires full evaluation")
+                return False
+
+            if any(ntype.startswith(pfx) for pfx in ("Shape/", "Functions/", "Basics/", "Variables/", "Time/", "Audio/")):
+                return False
+
+            self._log_early_abort_conservative(out_id, node_id, ntype, "unrecognized node type in Return path")
+            return False
+
+        return _check_node(lobj[1], coming_from_slot=lobj[2])
+
+    def _should_abort_line_preflight(self, out_node, loop_chain, line_ctx):
+        """Return True if an entire line can be safely aborted for ``out_node`` before entering loops.
+
+        Aborts when:
+            1. Any line-invariant ``MaxLoop`` in ``loop_chain`` (top-level or nested) evaluates to ``<= 0``.
+            2. ``Output.Return`` is proven empty/whitespace at line level (e.g. ``Only`` in ``False``).
+
+        Args:
+            out_node: Target ``System/Output`` node dictionary.
+            loop_chain: Loop chain list returned by ``trace_loop_chain(out_node)``.
+            line_ctx: Minimal line-level context dictionary.
+
+        Returns:
+            bool: ``True`` if the line should be skipped completely, ``False`` otherwise.
+        """
+        out_id = out_node.get("id", 0)
+        for item in loop_chain:
+            if item.get("type") == "maxloop":
+                cnt = self._eval_maxloop_count_if_invariant(item, line_ctx, out_id, line_only=True)
+                if cnt is not None and cnt <= 0:
+                    return True
+        if self._is_return_known_empty(out_node, line_ctx, line_only=True):
+            return True
+        return False
+
+    def _has_zero_maxloop_ahead(self, rest_chain, context, output_id):
+        """Check whether any upcoming nested MaxLoop in ``rest_chain`` is already guaranteed to run 0 times.
+
+        Tracks variables introduced by intervening loop steps so only MaxLoops independent
+        of unbound inner variables are evaluated early.
+
+        Args:
+            rest_chain: Remaining loop chain steps below the current step.
+            context: Active execution context dictionary.
+            output_id: Target ``System/Output`` node ID for conservative fallback logging.
+
+        Returns:
+            bool: ``True`` if an upcoming nested MaxLoop is provably ``<= 0``, ``False`` otherwise.
+        """
+        forbidden = set()
+        for item in rest_chain:
+            itype = item.get("type")
+            if itype == "maxloop":
+                cnt = self._eval_maxloop_count_if_invariant(
+                    item, context, output_id, line_only=False, forbidden_vars=forbidden
+                )
+                if cnt is not None and cnt <= 0:
+                    return True
+                vname = str(item.get("var_name") or "j").strip() or "j"
+                forbidden.update({vname, vname + "_max", "j", "maxj", "fx_i", "fx_n"})
+                modo = str(item.get("modo", item.get("mode", "Normal"))).strip().lower()
+                if "fbf" in modo or "frame" in modo:
+                    forbidden.update({"st", "et", "start_time", "end_time", "frame_dur", "fd", "fx_start_time", "fx_end_time", "fx_dur"})
+            elif itype == "base":
+                forbidden.update({"syl", "char", "word", "i", "n", "is_first", "is_last", "has_prev", "has_next"})
+            elif itype == "set_vars":
+                vars_str = str(item.get("val") or "")
+                parsed_stmts = _get_parsed_defvars_statements(vars_str)
+                for is_assign, _k, targets, _val_e, _val_s in parsed_stmts:
+                    if is_assign and targets:
+                        forbidden.update(targets)
+                    else:
+                        return False
+            elif itype == "code_script":
+                node_obj = item.get("node") or {}
+                if any(r.get("type") == "maxloop" for r in rest_chain[rest_chain.index(item) + 1:]):
+                    self._log_early_abort_conservative(
+                        output_id, node_obj.get("id", 0), str(node_obj.get("type", "System/Script Code")),
+                        "Script Code precedes nested MaxLoop; deferring loop-count evaluation"
+                    )
+                return False
+        return False
 
 
     def _execute_subloops_recursive(
@@ -1573,9 +2353,12 @@ class GraphEngine:
                 iter_ctx["fx_n"] = gen_n
             iter_ctx["fx"] = FxContext(iter_ctx)
 
-            active_vars = iter_ctx.get("_active_set_vars", [])
-            for v_str in active_vars:
-                self._apply_set_vars_to_context(v_str, iter_ctx, active_unit)
+            self._reapply_active_set_vars(
+                iter_ctx,
+                active_unit,
+                subloop_only=True,
+                parent_has_j=("j" in context),
+            )
             iter_ctx["_set_vars_applied"] = True
 
             self._execute_subloops_recursive(
@@ -1630,10 +2413,8 @@ class GraphEngine:
         """
         props = output_node.get("properties", {})
 
-        active_vars = context.get("_active_set_vars", [])
         if not context.get("_set_vars_applied"):
-            for v_str in active_vars:
-                self._apply_set_vars_to_context(v_str, context, active_unit)
+            self._reapply_active_set_vars(context, active_unit)
 
         # Execute persistent memory side-effect nodes per leaf
         for n_id, n_obj, node_type in self._leaf_side_effect_nodes:
@@ -1700,8 +2481,16 @@ class GraphEngine:
             if isinstance(context, dict):
                 context.pop("_move_text_wrapped", None)
                 context.pop("_move_text_is_shape", None)
+                context.pop("_move_tag_bias", None)
+                context.pop("_move_tag_pivot", None)
+                context.pop("_move_tag_biases", None)
+                context.pop("_move_tag_y_floor", None)
+                context.pop("_move_tag_y_descent", None)
+                context.pop("_shadtrick_min_shads", None)
             is_ret_conn = self.is_port_connected(output_node, 5)
             context["_return_port_connected"] = is_ret_conn
+            context["_builder_consumed_output_tags"] = False
+            context["_builder_output_tags_eval"] = lambda _loop_ctx, _out=output_node: self._eval_output_tags_raw(_out, _loop_ctx)
             if is_ret_conn:
                 inp_5 = output_node.get("inputs", [])[5] if len(output_node.get("inputs", [])) > 5 else None
                 link_id = inp_5.get("link") if isinstance(inp_5, dict) else None
@@ -1742,14 +2531,14 @@ class GraphEngine:
                 layer_val = post_ret_layer
 
             # 3. Evaluate Tags, Queues, and Defaults
-            tags_str = self.get_input_value(output_node, 4, context)
-            if "an" not in context and tags_str:
-                m_an = re.findall(r"\\an([1-9])", str(tags_str))
-                if m_an:
-                    context["an"] = int(m_an[-1])
-            loop_tags = str(context.get("loop_tags") or context.get("script_tags") or "").strip()
-            if loop_tags:
-                tags_str = merge_ass_tags(tags_str, loop_tags, context=context) if tags_str else loop_tags
+            if context.get("_builder_consumed_output_tags"):
+                tags_str = ""
+            else:
+                tags_str = self._eval_output_tags_raw(output_node, context)
+                if "an" not in context and tags_str:
+                    m_an = re.findall(r"\\an([1-9])", str(tags_str))
+                    if m_an:
+                        context["an"] = int(m_an[-1])
 
             queue_id = self.get_input_value(output_node, 6, context)
             if _is_empty_value(queue_id):
@@ -1790,7 +2579,10 @@ class GraphEngine:
 
             ret_clean = str(return_str or "")
             mt_text_ret = bool(context.get("_move_text_wrapped") and not context.get("_move_text_is_shape"))
-            is_shape_return = False if mt_text_ret else (context.get("_return_node_is_shape") or (r"\p1" in (evaluated_tags or tags_clean)) or ret_clean.startswith(("m ", "c ", "l ", "b ", "s ", "p ")))
+            eval_tags_for_p = evaluated_tags or tags_clean
+            if "m 0 0 m 100 100" in eval_tags_for_p:
+                eval_tags_for_p = re.sub(r"\\p1\}m\s+0\s+0\s+m\s+100\s+100\s*\{\\p0", "", eval_tags_for_p)
+            is_shape_return = False if mt_text_ret else (context.get("_return_node_is_shape") or (r"\p1" in eval_tags_for_p) or ret_clean.startswith(("m ", "c ", "l ", "b ", "s ", "p ")))
             if not is_shape_return and ret_clean:
                 if "{" in ret_clean:
                     evaluated_ret = evaluate_ass_line_tag_blocks(ret_clean, context)
@@ -1807,8 +2599,12 @@ class GraphEngine:
             else:
                 evaluated_text = evaluated_ret
 
+            self._emit_seq_counter = getattr(self, "_emit_seq_counter", 0) + 1
             ass_line = {
                 "line_idx": line_idx,
+                "unit_idx": int(context.get("_unit_sort_idx", 0)),
+                "maxloop_idx": int(context.get("_sharded_maxloop_idx", 0)),
+                "seq_idx": self._emit_seq_counter,
                 "layer": layer,
                 "start_time": st,
                 "end_time": et,
@@ -1825,7 +2621,7 @@ class GraphEngine:
             self.all_generated_lines.append(ass_line)
 
             self._local_line_batch = getattr(self, "_local_line_batch", 0) + 1
-            if self._local_line_batch >= 25:
+            if self._local_line_batch >= 5:
                 if getattr(self, "shared_line_counter", None) is not None:
                     try:
                         with self.shared_line_counter.get_lock():
@@ -1845,7 +2641,24 @@ class GraphEngine:
                 if cancel_signal:
                     self.is_cancelled = True
         finally:
+            if isinstance(context, dict):
+                context.pop("_move_tag_bias", None)
+                context.pop("_move_tag_pivot", None)
+                context.pop("_move_tag_biases", None)
+                context.pop("_move_tag_y_floor", None)
+                context.pop("_move_tag_y_descent", None)
+                context.pop("_shadtrick_min_shads", None)
+                context.pop("_builder_output_tags_eval", None)
+                context.pop("_builder_consumed_output_tags", None)
             reset_active_fx_window(_fx_tok)
+
+    def _eval_output_tags_raw(self, output_node, eval_ctx):
+        """Evaluate Output.Tags (port 4) merged with active loop/script tags."""
+        tags_str = self.get_input_value(output_node, 4, eval_ctx)
+        loop_tags = str(eval_ctx.get("loop_tags") or eval_ctx.get("script_tags") or "").strip()
+        if loop_tags:
+            tags_str = merge_ass_tags(tags_str, loop_tags, context=eval_ctx) if tags_str else loop_tags
+        return tags_str
 
     def execute_loops_recursive (self ,chain ,context ,output_node ,active_unit =None ,check_cancel =None ,progress_tracker =None ,progress_callback =None ):
         """Recursively traverses and unrolls user-defined loop chains down to terminal sub-loop emission.
@@ -1921,8 +2734,11 @@ class GraphEngine:
             if not context .get ('pos_overridden'):
                 context ['fx_pos_x']=round (orig_x ,3 )
                 context ['fx_pos_y']=round (orig_y ,3 )
-            context ['_base_unit_x']=float (u_center )
-            context ['_base_unit_y']=float (u_middle )
+            context ['_base_unit_x']=float (orig_x )
+            context ['_base_unit_y']=float (orig_y )
+
+            if self._is_return_known_empty(output_node, context, line_only=False, active_unit=active_unit):
+                return
 
             layer_in = self.get_input_value(output_node, 1, context)
             st_in = self.get_input_value(output_node, 2, context)
@@ -1993,35 +2809,68 @@ class GraphEngine:
             base_type ,pyxis_line =current_loop ['val'],context ['line']
             preserve_tags = current_loop.get('preserve_tags', True)
             context['preserve_tags'] = preserve_tags
-            if base_type =="line":
-                self .bind_active_unit (context ,pyxis_line ,is_noblank =is_noblank ,output_node =output_node )
-                self .execute_loops_recursive (rest_chain ,context ,output_node ,pyxis_line ,check_cancel ,progress_tracker ,progress_callback )
-                self ._update_progress (progress_tracker ,progress_callback )
-            elif base_type in ["syl","word","char"]:
-                for unit in getattr (pyxis_line ,base_type +"s",[]):
-                    if self .is_cancelled :break 
-                    if is_noblank and (getattr (unit ,'is_blank',False )or not _has_visible_content (unit )):continue 
-                    if not _has_visible_content (unit ):continue 
-                    ctx =context .copy ()
+            unit_shard = getattr(self, "_active_unit_shard", None)
+            if isinstance(unit_shard, (tuple, list)) and len(unit_shard) == 2 and unit_shard[1] > 1:
+                shard_idx, shard_total = int(unit_shard[0]), int(unit_shard[1])
+            else:
+                shard_idx, shard_total = 0, 1
+
+            if base_type == "line":
+                if shard_total > 1 and shard_idx != 0:
+                    return
+                from domain.models import CollectionSummaryProxy
+                ctx = context.copy()
+                ctx['_unit_sort_idx'] = 1
+                ctx['syl'] = CollectionSummaryProxy(getattr(pyxis_line, 'syls', []), is_noblank=is_noblank, role='syl')
+                ctx['word'] = CollectionSummaryProxy(getattr(pyxis_line, 'words', []), is_noblank=is_noblank, role='word')
+                ctx['char'] = CollectionSummaryProxy(getattr(pyxis_line, 'chars', []), is_noblank=is_noblank, role='char')
+                self.bind_active_unit(ctx, pyxis_line, is_noblank=is_noblank, output_node=output_node)
+                self.execute_loops_recursive(rest_chain, ctx, output_node, pyxis_line, check_cancel, progress_tracker, progress_callback)
+                self._update_progress(progress_tracker, progress_callback)
+            elif base_type in ("syl", "word", "char"):
+                for unit_pos, unit in enumerate(getattr(pyxis_line, base_type + "s", []), 1):
+                    if self.is_cancelled:
+                        break
+                    if is_noblank and (getattr(unit, 'is_blank', False) or not _has_visible_content(unit)):
+                        continue
+                    if not _has_visible_content(unit):
+                        continue
+                    if shard_total > 1 and ((unit_pos - 1) % shard_total) != shard_idx:
+                        continue
+                    ctx = context.copy()
+                    ctx['_unit_sort_idx'] = unit_pos
                     ctx['preserve_tags'] = preserve_tags
-                    ctx [base_type ]=unit 
-                    if base_type =='char':
-                        if getattr (unit ,'syl',None ):ctx ['syl']=unit .syl 
-                        if getattr (unit ,'word',None ):
-                            ctx ['word']=unit .word 
-                        elif getattr (unit ,'syl',None )and getattr (unit .syl ,'word',None ):
-                            ctx ['word']=unit .syl .word 
-                    elif base_type =='syl':
-                        if getattr (unit ,'word',None ):
-                            ctx ['word']=unit .word 
-                        elif getattr (unit ,'chars',None )and len (unit .chars )>0 and getattr (unit .chars [0 ],'word',None ):
-                            ctx ['word']=unit .chars [0 ].word 
-                    elif base_type =='word':
-                        if getattr (unit ,'chars',None )and len (unit .chars )>0 and getattr (unit .chars [0 ],'syl',None ):
-                            ctx ['syl']=unit .chars [0 ].syl 
-                    self .bind_active_unit (ctx ,unit ,is_noblank =is_noblank ,output_node =output_node )
-                    self .execute_loops_recursive (rest_chain ,ctx ,output_node ,unit ,check_cancel ,progress_tracker ,progress_callback )
-                    self ._update_progress (progress_tracker ,progress_callback )
+                    ctx[base_type] = unit
+                    if base_type == 'char':
+                        if getattr(unit, 'syl', None):
+                            ctx['syl'] = unit.syl
+                        if getattr(unit, 'word', None):
+                            ctx['word'] = unit.word
+                        elif getattr(unit, 'syl', None) and getattr(unit.syl, 'word', None):
+                            ctx['word'] = unit.syl.word
+                    elif base_type == 'syl':
+                        from domain.models import CollectionSummaryProxy
+                        if getattr(unit, 'word', None):
+                            ctx['word'] = unit.word
+                        elif getattr(unit, 'chars', None) and len(unit.chars) > 0 and getattr(unit.chars[0], 'word', None):
+                            ctx['word'] = unit.chars[0].word
+                        ctx['char'] = CollectionSummaryProxy(getattr(unit, 'chars', []), is_noblank=is_noblank, role='char')
+                    elif base_type == 'word':
+                        from domain.models import CollectionSummaryProxy
+                        w_syls = getattr(unit, 'syls', None)
+                        if w_syls is None:
+                            seen_s = set()
+                            w_syls = []
+                            for _ch in getattr(unit, 'chars', []) or []:
+                                _s = getattr(_ch, 'syl', None)
+                                if _s is not None and id(_s) not in seen_s:
+                                    seen_s.add(id(_s))
+                                    w_syls.append(_s)
+                        ctx['syl'] = CollectionSummaryProxy(w_syls, is_noblank=is_noblank, role='syl')
+                        ctx['char'] = CollectionSummaryProxy(getattr(unit, 'chars', []), is_noblank=is_noblank, role='char')
+                    self.bind_active_unit(ctx, unit, is_noblank=is_noblank, output_node=output_node)
+                    self.execute_loops_recursive(rest_chain, ctx, output_node, unit, check_cancel, progress_tracker, progress_callback)
+                    self._update_progress(progress_tracker, progress_callback)
 
         elif current_loop ['type']=='maxloop':
             modo =str (current_loop .get ('modo',current_loop .get ('mode','Normal'))).strip ().lower ()
@@ -2076,9 +2925,24 @@ class GraphEngine:
                 if loop_count <= 0:
                     return
 
+                ml_shard = getattr(self, "_active_maxloop_shard", None)
+                use_ml_shard = (
+                    isinstance(ml_shard, (tuple, list))
+                    and len(ml_shard) == 2
+                    and int(ml_shard[1]) > 1
+                    and not context.get("_maxloop_shard_consumed", False)
+                )
+                ml_shard_idx = int(ml_shard[0]) if use_ml_shard else 0
+                ml_shard_total = int(ml_shard[1]) if use_ml_shard else 1
+
                 for i in range (1 ,loop_count +1 ):
+                    if use_ml_shard and ((i - 1) % ml_shard_total) != ml_shard_idx:
+                        continue
                     if self .is_cancelled :break 
                     ctx =context .copy ()
+                    if use_ml_shard:
+                        ctx["_maxloop_shard_consumed"] = True
+                        ctx["_sharded_maxloop_idx"] = i
                     ctx ['_explicit_loop_vars'] = set(ctx.get('_explicit_loop_vars', ())) | {var_name}
                     ctx [var_name ],ctx [var_name +'_max']=i ,loop_count 
                     ctx ['fx_i'],ctx ['fx_n']=i ,loop_count 
@@ -2125,8 +2989,13 @@ class GraphEngine:
                 raw_val = current_loop.get('val')
                 maxloop_node = current_loop.get('node')
                 if maxloop_node:
+                    is_iter_wired = self.is_port_connected(maxloop_node, 1)
                     conn_val = self.get_input_value(maxloop_node, 1, context)
-                    if conn_val is not None and str(conn_val).strip() != "":
+                    if is_iter_wired:
+                        if conn_val is None or str(conn_val).strip() == "":
+                            return
+                        raw_val = conn_val
+                    elif conn_val is not None and str(conn_val).strip() != "":
                         raw_val = conn_val
                 try :
                     loop_count =int (float (_eval_num_expr (raw_val ,context ,1 )))
@@ -2134,9 +3003,26 @@ class GraphEngine:
                     loop_count =1 
                 if loop_count <= 0:
                     return
+                if rest_chain and self._has_zero_maxloop_ahead(rest_chain, context, output_node.get("id", 0)):
+                    return
+                ml_shard = getattr(self, "_active_maxloop_shard", None)
+                use_ml_shard = (
+                    isinstance(ml_shard, (tuple, list))
+                    and len(ml_shard) == 2
+                    and int(ml_shard[1]) > 1
+                    and not context.get("_maxloop_shard_consumed", False)
+                )
+                ml_shard_idx = int(ml_shard[0]) if use_ml_shard else 0
+                ml_shard_total = int(ml_shard[1]) if use_ml_shard else 1
+
                 for i in range (1 ,loop_count +1 ):
+                    if use_ml_shard and ((i - 1) % ml_shard_total) != ml_shard_idx:
+                        continue
                     if self .is_cancelled :break 
                     ctx =context .copy ()
+                    if use_ml_shard:
+                        ctx["_maxloop_shard_consumed"] = True
+                        ctx["_sharded_maxloop_idx"] = i
                     ctx ['_explicit_loop_vars'] = set(ctx.get('_explicit_loop_vars', ())) | {var_name}
                     ctx [var_name ],ctx [var_name +'_max']=i ,loop_count 
                     ctx ['fx_i'],ctx ['fx_n']=i ,loop_count 
@@ -2155,10 +3041,11 @@ class GraphEngine:
                 ctx['_active_node_id'] = node_id_val
             vars_str =str (current_loop .get ('val')or '')
             active_vars = list(ctx.get('_active_set_vars', []))
-            if vars_str and vars_str not in active_vars:
-                active_vars.append(vars_str)
+            entry = (node_id_val, vars_str)
+            if vars_str and entry not in active_vars:
+                active_vars.append(entry)
             ctx['_active_set_vars'] = active_vars
-            self._apply_set_vars_to_context(vars_str, ctx, active_unit)
+            self._apply_set_vars_to_context(vars_str, ctx, active_unit, node_id=node_id_val)
             if ctx.get('st_overridden') or ctx.get('et_overridden'):
                 st_sync = quantize_ass_ms(ctx['defvars_st']) if ctx.get('st_overridden') else float(ctx.get('fx_start_time', ctx.get('unit_abs_start_time', 0.0)))
                 et_sync = quantize_ass_ms(ctx['defvars_et']) if ctx.get('et_overridden') else float(ctx.get('fx_end_time', ctx.get('unit_abs_end_time', 0.0)))
@@ -2382,6 +3269,7 @@ class GraphEngine:
                     return static_mult_cache [cache_key ]
 
                 target_u =sample_unit if sample_unit is not None else pyxis_line 
+                from domain.models import CollectionSummaryProxy
                 base_ctx ={
                     'line':pyxis_line ,
                     'l':pyxis_line ,
@@ -2393,6 +3281,15 @@ class GraphEngine:
                     '_explicit_loop_vars':explicit_loop_vars ,
                     '_scoped_rnd_cache':{},
                 }
+                if base_type == 'line':
+                    base_ctx['syl'] = CollectionSummaryProxy(getattr(pyxis_line, 'syls', []), is_noblank=is_noblank, role='syl')
+                    base_ctx['word'] = CollectionSummaryProxy(getattr(pyxis_line, 'words', []), is_noblank=is_noblank, role='word')
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(pyxis_line, 'chars', []), is_noblank=is_noblank, role='char')
+                elif base_type == 'word':
+                    base_ctx['syl'] = CollectionSummaryProxy(getattr(target_u, 'syls', []), is_noblank=is_noblank, role='syl')
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(target_u, 'chars', []), is_noblank=is_noblank, role='char')
+                elif base_type == 'syl':
+                    base_ctx['char'] = CollectionSummaryProxy(getattr(target_u, 'chars', []), is_noblank=is_noblank, role='char')
                 try :
                     self .bind_active_unit (base_ctx ,target_u ,is_noblank =is_noblank ,output_node =out_node )
                 except Exception :
@@ -2473,6 +3370,14 @@ class GraphEngine:
                 if norm_apply_to =="selected"and not pyxis_line .is_selected :continue 
                 if norm_apply_to =="style"and str (getattr (pyxis_line ,'style_name','')or '').strip ()not in selected_styles :continue 
 
+                preflight_ctx = {
+                    "line": pyxis_line,
+                    "l": pyxis_line,
+                    "styleref": getattr(pyxis_line, "styleref", None),
+                }
+                if self._should_abort_line_preflight(out_node, loop_chain, preflight_ctx):
+                    continue
+
                 active_input_line_ids .add (id (pyxis_line ))
 
                 if base_type in ['syl','char','word']:
@@ -2551,15 +3456,15 @@ class GraphEngine:
         bytes_per_line =220 if (has_potrace or has_slicer )else 145 
         estimated_size_kb =round ((total_estimated_lines *bytes_per_line )/1024.0 ,1 )
 
-        if total_estimated_lines <2000 :
+        if total_estimated_lines < 15000:
             complexity ="Baja"
             complexity_key ="low"
             complexity_color ="#34d399"
-        elif total_estimated_lines <15000 :
+        elif total_estimated_lines < 40000:
             complexity ="Normal"
             complexity_key ="normal"
             complexity_color ="#60a5fa"
-        elif total_estimated_lines <50000 :
+        elif total_estimated_lines < 80000:
             complexity ="Alta"
             complexity_key ="high"
             complexity_color ="#fbbf24"
@@ -2584,7 +3489,7 @@ class GraphEngine:
         "complexity":complexity ,
         "complexity_key":complexity_key ,
         "complexity_color":complexity_color ,
-        "is_heavy":total_estimated_lines >=30000 
+        "is_heavy":total_estimated_lines >= 60000
         }
 
     def _is_graph_temporally_cullable(self) -> bool:
@@ -2612,10 +3517,13 @@ class GraphEngine:
         return True
 
     def _resolve_target_output_nodes (self ):
-        """Return Output nodes targeted by ``self.target_output_id`` or all Output nodes."""
+        """Return Output nodes targeted by ``self.target_output_id`` or all enabled Output nodes."""
         all_output_nodes =[node for node in self .nodes .values ()if 'output'in str (node .get ('type','')).lower ()]
         if not (hasattr (self ,'target_output_id')and self .target_output_id is not None ):
-            return all_output_nodes 
+            return [
+                node for node in all_output_nodes
+                if bool((node.get("properties") or {}).get("enabled", True))
+            ]
 
         if isinstance (self .target_output_id ,(list ,tuple ,set )):
             raw_list =[]
@@ -2687,7 +3595,10 @@ class GraphEngine:
         allow_fallback_select_all=True,
         global_selected_styles=None,
         chunk_indices=None,
-        preview_time_window=None
+        preview_time_window=None,
+        unit_shard=None,
+        maxloop_shard=None,
+        estimated_lines=0,
     ):
         """Executes the graph evaluation pipeline deterministically in a single process or worker thread.
 
@@ -2716,28 +3627,31 @@ class GraphEngine:
         Returns:
             List of generated ASS line dictionaries appended to `self.all_generated_lines`.
         """
-        self .all_generated_lines =[]
-        self .is_cancelled =False 
-        from domain.particle_nodes import clear_particle_caches 
-        from domain.nodes.shape_nodes import clear_all_shape_caches 
-        if chunk_indices is None :
+        self.all_generated_lines = []
+        self.is_cancelled = False
+        self._emit_seq_counter = 0
+        self._active_unit_shard = unit_shard
+        self._active_maxloop_shard = maxloop_shard
+        self._early_abort_logged = set()
+        from domain.particle_nodes import clear_particle_caches
+        from domain.nodes.shape_nodes import clear_all_shape_caches
+        if chunk_indices is None and unit_shard is None and maxloop_shard is None:
             clear_particle_caches()
         clear_all_shape_caches()
 
-        output_nodes =self ._resolve_target_output_nodes ()
+        output_nodes = self._resolve_target_output_nodes()
 
-        def _get_node_sort_key (node ):
-            props =node .get ('properties',{})
-            q_ord =None 
-            for k in ['queue_order','order','Queue Order','Queue_Order']:
-                if k in props and not _is_empty_value (props [k ]):
-                    q_ord =props [k ]
-                    break 
-            return (_to_int_or_default (q_ord ,0 ),_to_int_or_default (node .get ('id',0 ),0 ))
+        def _get_node_sort_key(node):
+            props = node.get('properties', {})
+            q_ord = props.get('queue_order')
+            if _is_empty_value(q_ord):
+                q_ord = None
+            return (_to_int_or_default(q_ord, 0), _to_int_or_default(node.get('id', 0), 0))
 
         output_nodes =sorted (output_nodes ,key =_get_node_sort_key )
         self ._once_cache ={}
 
+        self._early_abort_logged = set()
         from domain.ass_parser import KaraokeProcessor 
         processor =KaraokeProcessor (self .rx ,self .ry ,self .fd ,video_x_correct_factor =getattr (self ,'video_x_correct_factor',1.0 ))
 
@@ -2838,7 +3752,13 @@ class GraphEngine:
         if total_work_units <1 :
             total_work_units =1 
 
-        progress_tracker ={'current':0 ,'total':total_work_units ,'last_pct':0 ,'last_time':0.0 }
+        progress_tracker = {
+            'current': 0,
+            'total': total_work_units,
+            'estimated_lines': int(estimated_lines or 0),
+            'last_pct': 0,
+            'last_time': 0.0,
+        }
 
         for out_node in output_nodes :
             if self .is_cancelled :break 
@@ -2862,9 +3782,17 @@ class GraphEngine:
                 if norm_apply_to =="style"and str (getattr (pyxis_line ,'style_name','')or '').strip ()not in selected_styles :continue 
                 if win_min is not None and (getattr(pyxis_line, 'end_time', 0.0) < win_min or getattr(pyxis_line, 'start_time', 0.0) > win_max):
                     continue 
+                line_preflight_ctx = {
+                    "line": pyxis_line,
+                    "l": pyxis_line,
+                    "styleref": getattr(pyxis_line, "styleref", None),
+                    "_subtitle_line_vars": subtitle_line_vars,
+                }
+                if self._should_abort_line_preflight(out_node, loop_chain, line_preflight_ctx):
+                    continue
                 self .execute_loops_recursive (
                 loop_chain ,
-                {'line':pyxis_line ,'processor':processor ,'all_lines':parsed_lines ,'selected_lines':selected_lines_list ,'target_lines':target_lines_list ,'_scoped_rnd_cache':{}, 'frame_dur': self.fd, 'fd': self.fd, 'video_x_correct_factor': getattr(self, 'video_x_correct_factor', getattr(processor, 'video_x_correct_factor', 1.0)), '_subtitle_line_vars': subtitle_line_vars},
+                {'line':pyxis_line ,'processor':processor ,'source':self.source_metadata ,'all_lines':parsed_lines ,'selected_lines':selected_lines_list ,'target_lines':target_lines_list ,'_scoped_rnd_cache':{}, 'frame_dur': self.fd, 'fd': self.fd, 'video_x_correct_factor': getattr(self, 'video_x_correct_factor', getattr(processor, 'video_x_correct_factor', 1.0)), '_subtitle_line_vars': subtitle_line_vars},
                 out_node ,
                 None ,
                 check_cancel_callback ,
@@ -2934,27 +3862,25 @@ class GraphEngine:
         self.all_generated_lines = []
         self.is_cancelled = False
 
-        if preview_time_window is not None:
-            if not self._is_graph_temporally_cullable():
-                preview_time_window = None
-            else:
-                use_multiprocessing = False 
+        is_stateless = self._is_graph_temporally_cullable()
+        if preview_time_window is not None and not is_stateless:
+            preview_time_window = None
 
-        cpu_cores =os .cpu_count ()or 1 
-        num_items =len (dialogue_items )
+        target_pool_workers = _get_default_worker_count()
+        num_items = len(dialogue_items)
 
-        from domain.particle_nodes import _GLOBAL_PARTICLE_PTS_CACHE ,_GLOBAL_PARTICLE_IMG_CACHE ,clear_particle_caches 
-        from domain.nodes.shape_nodes import clear_all_shape_caches 
-        clear_particle_caches ()
-        clear_all_shape_caches ()
+        from domain.particle_nodes import _GLOBAL_PARTICLE_PTS_CACHE, _GLOBAL_PARTICLE_IMG_CACHE, clear_particle_caches
+        from domain.nodes.shape_nodes import clear_all_shape_caches
+        clear_particle_caches()
+        clear_all_shape_caches()
 
-        for n_id ,n_obj in self .nodes .items ():
-            n_type =n_obj .get ('type','')
-            if any (k in n_type for k in ['IMG to pixels','Imagen a Partículas','Particles','Contorno']):
-                try :
-                    self .evaluate_data_node (n_id ,{'j':1 ,'i':1 })
-                except Exception :
-                    pass 
+        for n_id, n_obj in self.nodes.items():
+            n_type = n_obj.get('type', '')
+            if n_type in ("Functions/IMG to pixels", "Functions/Particles"):
+                try:
+                    self.evaluate_data_node(n_id, {'j': 1, 'i': 1})
+                except Exception:
+                    pass
 
         cached_particle_data =(_GLOBAL_PARTICLE_PTS_CACHE .copy (),_GLOBAL_PARTICLE_IMG_CACHE .copy ())
 
@@ -2992,125 +3918,214 @@ class GraphEngine:
         ]
         num_active = len(active_indices)
 
-        # Adaptive multiprocessing evaluation:
-        # Both Windows and macOS CPython use 'spawn' for child processes, introducing startup
-        # and IPC overhead. Keep lightweight workloads on the single-threaded path and reuse
-        # a persistent worker pool when parallel execution is worthwhile.
-        is_spawn =_is_spawn_platform ()
-        should_use_mp =use_multiprocessing and num_active >1 and cpu_cores >1 
-        est_info =None 
-        if should_use_mp and is_spawn :
-            if num_active <12 :
-                est_info =self .estimate_workload (
-                    non_comment_items ,
-                    styles ,
-                    allow_fallback_select_all =allow_fallback_select_all ,
-                    global_selected_styles =global_selected_styles ,
+        # 4-Level Adaptive Parallel Scheduler:
+        #   Level 0 (Direct): Trivial workloads or graphs with mutable cross-unit state (Memory/Once).
+        #   Level 1 (Line-sharded): Multiple active lines distributed round-robin (supports preview_time_window).
+        #   Level 2 (Unit-sharded): 1 to (W-1) heavy lines sharded across base units (char/syl/word) via unit_shard.
+        #   Level 3 (MaxLoop-sharded): 1 to (W-1) heavy lines with Main Loop=line sharded across MaxLoop/FBF iterations.
+        is_spawn = _is_spawn_platform()
+        pool_warm = is_persistent_pool_warm(min_workers=2)
+        est_info = None
+        est_lines_for_single = 0
+        execution_level = 0
+        max_workers = 1
+
+        if use_multiprocessing and target_pool_workers > 1 and num_active >= 1:
+            est_info = self.estimate_workload(
+                non_comment_items,
+                styles,
+                allow_fallback_select_all=allow_fallback_select_all,
+                global_selected_styles=global_selected_styles,
+            )
+            est_lines = int(est_info.get("estimated_lines", 0) or 0)
+            est_lines_for_single = est_lines
+            has_heavy = bool(
+                est_info.get("has_particles", False)
+                or est_info.get("has_slicer", False)
+                or any(
+                    str(n.get("type", "")) in ("Shape/Clipper", "Shape/IMG to Shape", "Shape/Union & Divide", "Shape/Stroke", "Functions/IMG to pixels")
+                    for n in self.nodes.values()
                 )
-                est_lines =est_info .get ("estimated_lines",0 )
-                has_heavy =est_info .get ("has_particles",False )or est_info .get ("has_slicer",False )
-                if est_lines <600 and not has_heavy :
-                    should_use_mp =False 
+            )
+            min_lines_threshold = 80 if (pool_warm or not is_spawn) else 450
+            min_active_threshold = 4 if (pool_warm or not is_spawn) else 10
+            worth_parallel = (est_lines >= min_lines_threshold) or has_heavy or (num_active >= min_active_threshold)
 
-        if should_use_mp :
-            stop_monitor =threading .Event ()
-            monitor_th =None 
-            aborted_or_failed =False 
-            try :
-                max_workers =min (cpu_cores ,num_active )
-                if is_spawn :
-                    if est_info is None :
-                        est_info =self .estimate_workload (
-                            non_comment_items ,
-                            styles ,
-                            allow_fallback_select_all =allow_fallback_select_all ,
-                            global_selected_styles =global_selected_styles ,
-                        )
-                    est_lines_cnt =est_info .get ("estimated_lines",100 )
-                    # Limit worker count to avoid excessive spawn overhead when workload per worker is trivial
-                    max_workers =min (max_workers ,max (2 ,est_lines_cnt //350 ))
+            if worth_parallel:
+                if num_active >= target_pool_workers:
+                    execution_level = 1
+                    max_workers = min(target_pool_workers, num_active)
+                elif is_stateless:
+                    has_sub_unit_loop = any(
+                        str(n.get("type", "")) == "Loops/Main Loop"
+                        and str((n.get("properties") or {}).get("iterator", "syl")).strip().lower() in ("char", "syl", "word")
+                        for n in self.nodes.values()
+                    )
+                    has_maxloop = any(
+                        str(n.get("type", "")) == "Loops/MaxLoop"
+                        for n in self.nodes.values()
+                    )
+                    if has_sub_unit_loop:
+                        execution_level = 2
+                        max_workers = target_pool_workers
+                    elif has_maxloop and est_lines >= 2:
+                        execution_level = 3
+                        max_workers = min(target_pool_workers, est_lines)
+                    elif num_active > 1:
+                        execution_level = 1
+                        max_workers = min(target_pool_workers, num_active)
+                elif num_active > 1:
+                    execution_level = 1
+                    max_workers = min(target_pool_workers, num_active)
 
-                font_resolve_seed ={}
-                if sys .platform !="win32"and isinstance (styles ,dict ):
-                    try :
-                        from infrastructure.font_resolver import resolve_font_file 
-                        seen_fonts =set ()
-                        for st_obj in styles .values ():
-                            if isinstance (st_obj ,dict ):
-                                fn_val =str (st_obj .get ("Fontname")or st_obj .get ("fontname")or "").strip ()
-                                b_raw =st_obj .get ("Bold")if "Bold"in st_obj else st_obj .get ("bold")
-                                it_raw =st_obj .get ("Italic")if "Italic"in st_obj else st_obj .get ("italic")
-                                b_flag =str (b_raw ).strip ().lower ()in ("1","-1","true")if not isinstance (b_raw ,bool )else b_raw 
-                                it_flag =str (it_raw ).strip ().lower ()in ("1","-1","true")if not isinstance (it_raw ,bool )else it_raw 
-                                if fn_val :
-                                    seen_fonts .add ((fn_val ,b_flag ,it_flag ))
-                                    seen_fonts .add ((fn_val ,False ,False ))
-                        seen_fonts .add (("Arial",False ,False ))
-                        for fn_val ,b_flag ,it_flag in seen_fonts :
-                            resolved_fp =resolve_font_file (fn_val ,bold =b_flag ,italic =it_flag )
-                            if resolved_fp :
-                                font_resolve_seed [(fn_val .lower (),b_flag ,it_flag )]=resolved_fp 
-                    except Exception :
-                        font_resolve_seed ={}
+        self._last_execution_level = execution_level
 
-                pool ,shared_line_counter ,shared_cancel_flag =_get_or_create_persistent_pool (max_workers )
-                self .shared_line_counter =shared_line_counter 
-                self .shared_cancel_flag =shared_cancel_flag 
+        if execution_level in (1, 2, 3):
+            stop_monitor = threading.Event()
+            monitor_th = None
+            aborted_or_failed = False
+            shared_cancel_flag = None
+            try:
+                font_resolve_seed = {}
+                if sys.platform != "win32" and isinstance(styles, dict):
+                    try:
+                        from infrastructure.font_resolver import resolve_font_file
+                        seen_fonts = set()
+                        for st_obj in styles.values():
+                            if isinstance(st_obj, dict):
+                                fn_val = str(st_obj.get("Fontname") or st_obj.get("fontname") or "").strip()
+                                b_raw = st_obj.get("Bold") if "Bold" in st_obj else st_obj.get("bold")
+                                it_raw = st_obj.get("Italic") if "Italic" in st_obj else st_obj.get("italic")
+                                b_flag = str(b_raw).strip().lower() in ("1", "-1", "true") if not isinstance(b_raw, bool) else b_raw
+                                it_flag = str(it_raw).strip().lower() in ("1", "-1", "true") if not isinstance(it_raw, bool) else it_raw
+                                if fn_val:
+                                    seen_fonts.add((fn_val, b_flag, it_flag))
+                                    seen_fonts.add((fn_val, False, False))
+                        seen_fonts.add(("Arial", False, False))
+                        for fn_val, b_flag, it_flag in seen_fonts:
+                            resolved_fp = resolve_font_file(fn_val, bold=b_flag, italic=it_flag)
+                            if resolved_fp:
+                                font_resolve_seed[(fn_val.lower(), b_flag, it_flag)] = resolved_fp
+                    except Exception:
+                        font_resolve_seed = {}
 
-                target_out =getattr (self ,'target_output_id',None )
-                payloads =[]
-                for w_idx in range (max_workers ):
-                    chunk_indices =set (active_indices [w_idx ::max_workers ])
-                    if not chunk_indices :
-                        continue 
-                    payloads .append ((
-                        getattr (self ,'raw_graph',{}),
-                        self .rx ,
-                        self .ry ,
-                        self .fd ,
-                        self .default_audio_source ,
-                        non_comment_items ,
-                        styles ,
-                        cached_particle_data ,
-                        target_out ,
-                        allow_fallback_select_all ,
-                        list (global_selected_styles ),
-                        chunk_indices ,
-                        getattr (self ,'video_x_correct_factor',1.0 ),
-                        font_resolve_seed ,
-                    ))
+                pool, shared_line_counter, shared_cancel_flag = _get_or_create_persistent_pool(max_workers)
+                self.shared_line_counter = shared_line_counter
+                self.shared_cancel_flag = shared_cancel_flag
 
-                if callable (progress_callback )or callable (check_cancel_callback ):
-                    if est_info is None :
-                        est_info =self .estimate_workload (non_comment_items ,styles ,allow_fallback_select_all =allow_fallback_select_all ,global_selected_styles =global_selected_styles )
-                    est_lines =max (10 ,est_info .get ('estimated_lines',100 ))
+                target_out = getattr(self, 'target_output_id', None)
+                payloads = []
+                if execution_level == 1:
+                    for w_idx in range(max_workers):
+                        chunk_indices = set(active_indices[w_idx::max_workers])
+                        if not chunk_indices:
+                            continue
+                        payloads.append({
+                            "graph_data": getattr(self, 'raw_graph', {}),
+                            "rx": self.rx,
+                            "ry": self.ry,
+                            "fd": self.fd,
+                            "default_audio_source": self.default_audio_source,
+                            "dialogue_items": non_comment_items,
+                            "styles": styles,
+                            "particle_caches": cached_particle_data,
+                            "target_output_id": target_out,
+                            "allow_fallback_select_all": allow_fallback_select_all,
+                            "global_selected_styles": list(global_selected_styles),
+                            "chunk_indices": chunk_indices,
+                            "unit_shard": None,
+                            "maxloop_shard": None,
+                            "preview_time_window": preview_time_window,
+                            "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
+                            "font_resolve_seed": font_resolve_seed,
+                        })
+                elif execution_level == 2:
+                    all_active_set = set(active_indices)
+                    for w_idx in range(max_workers):
+                        payloads.append({
+                            "graph_data": getattr(self, 'raw_graph', {}),
+                            "rx": self.rx,
+                            "ry": self.ry,
+                            "fd": self.fd,
+                            "default_audio_source": self.default_audio_source,
+                            "dialogue_items": non_comment_items,
+                            "styles": styles,
+                            "particle_caches": cached_particle_data,
+                            "target_output_id": target_out,
+                            "allow_fallback_select_all": allow_fallback_select_all,
+                            "global_selected_styles": list(global_selected_styles),
+                            "chunk_indices": all_active_set,
+                            "unit_shard": (w_idx, max_workers),
+                            "maxloop_shard": None,
+                            "preview_time_window": preview_time_window,
+                            "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
+                            "font_resolve_seed": font_resolve_seed,
+                        })
+                else:
+                    all_active_set = set(active_indices)
+                    for w_idx in range(max_workers):
+                        payloads.append({
+                            "graph_data": getattr(self, 'raw_graph', {}),
+                            "rx": self.rx,
+                            "ry": self.ry,
+                            "fd": self.fd,
+                            "default_audio_source": self.default_audio_source,
+                            "dialogue_items": non_comment_items,
+                            "styles": styles,
+                            "particle_caches": cached_particle_data,
+                            "target_output_id": target_out,
+                            "allow_fallback_select_all": allow_fallback_select_all,
+                            "global_selected_styles": list(global_selected_styles),
+                            "chunk_indices": all_active_set,
+                            "unit_shard": None,
+                            "maxloop_shard": (w_idx, max_workers),
+                            "preview_time_window": preview_time_window,
+                            "video_x_correct_factor": getattr(self, 'video_x_correct_factor', 1.0),
+                            "source_metadata": self.source_metadata,
+                            "font_resolve_seed": font_resolve_seed,
+                        })
 
-                    t_loop_start =time .perf_counter ()
+                if callable(progress_callback) or callable(check_cancel_callback):
+                    if est_info is None:
+                        est_info = self.estimate_workload(non_comment_items, styles, allow_fallback_select_all=allow_fallback_select_all, global_selected_styles=global_selected_styles)
+                    est_lines = max(10, est_info.get('estimated_lines', 100))
 
-                    def _monitor_progress_loop ():
-                        last_c =0 
-                        while not stop_monitor .is_set ():
-                            stop_monitor .wait (0.033 )
-                            if check_cancel_callback and check_cancel_callback ():
-                                shared_cancel_flag .value =True 
-                                self .is_cancelled =True 
-                            if self .is_cancelled :
-                                shared_cancel_flag .value =True 
+                    has_audio = getattr(self, '_has_audio_nodes', False)
+                    base_p = 25 if has_audio else 5
+                    if callable(progress_callback):
+                        progress_callback({
+                            "percent": base_p,
+                            "lines_generated": 0,
+                            "speed": 0,
+                            "phase": "Generating... 0 lines"
+                        })
 
-                            c_lines =shared_line_counter .value 
-                            t_now =time .perf_counter ()
-                            elapsed =max (0.001 ,t_now -t_loop_start )
-                            spd =int (c_lines /elapsed )if elapsed >0.05 else 0 
-                            has_audio =getattr (self ,'_has_audio_nodes',False )
-                            base_p =25 if has_audio else 5 
-                            pct =min (89 ,base_p +int ((89 -base_p )*(c_lines /est_lines )))
-                            if callable (progress_callback )and (c_lines !=last_c or c_lines >0 ):
-                                last_c =c_lines 
-                                progress_callback ({
-                                "percent":max (base_p ,pct ),
-                                "lines_generated":c_lines ,
-                                "speed":spd ,
-                                "phase":f"Generating... {c_lines :,} lines ({spd } l/s)"if spd >0 else f"Generating... {c_lines :,} lines"
+                    t_loop_start = time.perf_counter()
+
+                    def _monitor_progress_loop():
+                        last_c = 0
+                        while not stop_monitor.is_set():
+                            stop_monitor.wait(0.033)
+                            if check_cancel_callback and check_cancel_callback():
+                                shared_cancel_flag.value = True
+                                self.is_cancelled = True
+                            if self.is_cancelled:
+                                shared_cancel_flag.value = True
+
+                            c_lines = shared_line_counter.value
+                            t_now = time.perf_counter()
+                            elapsed = max(0.001, t_now - t_loop_start)
+                            spd = int(c_lines / elapsed) if elapsed > 0.05 else 0
+                            pct = min(89, base_p + int((89 - base_p) * (c_lines / est_lines)))
+                            if callable(progress_callback) and c_lines != last_c:
+                                last_c = c_lines
+                                progress_callback({
+                                    "percent": max(base_p, pct),
+                                    "lines_generated": c_lines,
+                                    "speed": spd,
+                                    "phase": f"Generating... {c_lines:,} lines ({spd} l/s)" if spd > 0 else f"Generating... {c_lines:,} lines"
                                 })
 
                     monitor_th =threading .Thread (target =_monitor_progress_loop ,daemon =True )
@@ -3130,9 +4145,13 @@ class GraphEngine:
                 global _GLOBAL_ACTIVE_EXECUTOR 
                 _GLOBAL_ACTIVE_EXECUTOR =pool 
 
-                future_map ={
-                    pool .submit (_process_line_chunk_worker ,p ):(i +1 ,len (p [11 ])if len (p )>=12 and p [11 ]is not None else len (p [5 ]),time .perf_counter ())
-                    for i ,p in enumerate (payloads )
+                future_map = {
+                    pool.submit(_process_line_chunk_worker, p): (
+                        i + 1,
+                        len(p["chunk_indices"]) if p.get("chunk_indices") is not None else len(p["dialogue_items"]),
+                        time.perf_counter(),
+                    )
+                    for i, p in enumerate(payloads)
                 }
 
                 for future in concurrent .futures .as_completed (future_map ):
@@ -3173,6 +4192,17 @@ class GraphEngine:
                 else :
                     _GLOBAL_ACTIVE_EXECUTOR =None 
         else :
+            if callable(progress_callback) and est_lines_for_single <= 0:
+                try:
+                    _est_single = self.estimate_workload(
+                        non_comment_items,
+                        styles,
+                        allow_fallback_select_all=allow_fallback_select_all,
+                        global_selected_styles=global_selected_styles,
+                    )
+                    est_lines_for_single = int(_est_single.get("estimated_lines", 0) or 0)
+                except Exception:
+                    est_lines_for_single = 0
             self.process_single(
                 dialogue_items,
                 styles,
@@ -3180,7 +4210,8 @@ class GraphEngine:
                 check_cancel_callback,
                 allow_fallback_select_all=allow_fallback_select_all,
                 global_selected_styles=global_selected_styles,
-                preview_time_window=preview_time_window
+                preview_time_window=preview_time_window,
+                estimated_lines=est_lines_for_single,
             )
 
         total_final_lines =len (self .all_generated_lines )
@@ -3227,7 +4258,16 @@ class GraphEngine:
             return (min_order, str(qid))
 
         for qid in sorted(queues.keys(), key=_get_queue_sort_key):
-            queue = sorted(queues[qid], key=lambda x: (_to_int_or_default(x.get('queue_order', 0), 0), _to_int_or_default(x.get('line_idx', 0), 0)))
+            queue = sorted(
+                queues[qid],
+                key=lambda x: (
+                    _to_int_or_default(x.get('queue_order', 0), 0),
+                    _to_int_or_default(x.get('line_idx', 0), 0),
+                    _to_int_or_default(x.get('unit_idx', 0), 0),
+                    _to_int_or_default(x.get('maxloop_idx', 0), 0),
+                    _to_int_or_default(x.get('seq_idx', 0), 0),
+                ),
+            )
             for line in queue:
                 st_val = format_time(int(round(line['start_time'])))
                 et_val = format_time(int(round(line['end_time'])))
@@ -3248,82 +4288,78 @@ class GraphEngine:
         return final_lines 
 
 
-def _process_line_chunk_worker (payload ):
+def _process_line_chunk_worker(payload: dict):
     """Module-level entrypoint executed by ProcessPoolExecutor child worker processes.
 
-    Worker Execution Protocol:
-        1. Deserialises the worker payload tuple containing graph topology, project video/frame parameters,
-           dialogue items, styles, and cached particle data.
-        2. Restores global particle cache dictionaries (`_GLOBAL_PARTICLE_PTS_CACHE`, `_GLOBAL_PARTICLE_IMG_CACHE`).
-        3. Instantiates an isolated worker-local `GraphEngine`.
-        4. Binds shared multiprocessing atomic synchronization pointers (`_WORKER_LINE_COUNTER`, `_WORKER_CANCEL_FLAG`).
-        5. Executes `process_single` strictly over the assigned subset of line indices (`chunk_indices`).
-        6. Returns the list of locally generated ASS line dictionaries back to the parent process.
-
-    Args:
-        payload: Tuple containing `(graph_data, rx, ry, fd, default_audio_source, all_dialogue_items,
-            styles, particle_caches, target_output_id, allow_fallback_select_all, global_selected_styles,
-            chunk_indices)`.
-
-    Returns:
-        List of generated line dictionaries for this chunk, or empty list on exception.
+    Accepts a single canonical dictionary payload containing graph topology, project
+    video/frame parameters, dialogue items, styles, cached particle data, line chunk
+    indices, optional unit sharding tuple (`unit_shard`), and optional viewport temporal
+    culling window (`preview_time_window`).
     """
-    try :
-        target_output_id =None 
-        allow_fallback_select_all =True 
-        global_selected_styles =None 
-        chunk_indices =None 
-        video_x_correct_factor =1.0 
+    try:
+        graph_data = payload["graph_data"]
+        rx = payload["rx"]
+        ry = payload["ry"]
+        fd = payload["fd"]
+        default_audio_source = payload["default_audio_source"]
+        all_dialogue_items = payload["dialogue_items"]
+        styles = payload["styles"]
+        particle_caches = payload["particle_caches"]
+        target_output_id = payload["target_output_id"]
+        allow_fallback_select_all = payload["allow_fallback_select_all"]
+        global_selected_styles = payload["global_selected_styles"]
+        chunk_indices = payload["chunk_indices"]
+        unit_shard = payload["unit_shard"]
+        maxloop_shard = payload.get("maxloop_shard")
+        preview_time_window = payload["preview_time_window"]
+        video_x_correct_factor = payload["video_x_correct_factor"]
+        source_metadata = payload.get("source_metadata")
+        font_resolve_seed = payload["font_resolve_seed"]
 
-        font_resolve_seed =None 
-        if len (payload )>=14 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches ,target_output_id ,allow_fallback_select_all ,global_selected_styles ,chunk_indices ,video_x_correct_factor ,font_resolve_seed =payload [:14 ]
-        elif len (payload )>=13 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches ,target_output_id ,allow_fallback_select_all ,global_selected_styles ,chunk_indices ,video_x_correct_factor =payload [:13 ]
-        elif len (payload )>=12 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches ,target_output_id ,allow_fallback_select_all ,global_selected_styles ,chunk_indices =payload [:12 ]
-        elif len (payload )>=11 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches ,target_output_id ,allow_fallback_select_all ,global_selected_styles =payload [:11 ]
-        elif len (payload )>=9 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches ,target_output_id =payload [:9 ]
-        elif len (payload )>=8 :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles ,particle_caches =payload [:8 ]
-        else :
-            graph_data ,rx ,ry ,fd ,default_audio_source ,all_dialogue_items ,styles =payload [:7 ]
+        if font_resolve_seed:
+            try:
+                from infrastructure.font_resolver import seed_resolve_cache
+                seed_resolve_cache(font_resolve_seed)
+            except Exception:
+                pass
 
-        if font_resolve_seed :
-            try :
-                from infrastructure.font_resolver import seed_resolve_cache 
-                seed_resolve_cache (font_resolve_seed )
-            except Exception :
-                pass 
+        from domain.particle_nodes import _GLOBAL_PARTICLE_PTS_CACHE, _GLOBAL_PARTICLE_IMG_CACHE
+        _GLOBAL_PARTICLE_PTS_CACHE.clear()
+        _GLOBAL_PARTICLE_IMG_CACHE.clear()
+        if particle_caches:
+            _GLOBAL_PARTICLE_PTS_CACHE.update(particle_caches[0])
+            _GLOBAL_PARTICLE_IMG_CACHE.update(particle_caches[1])
 
-        from domain.particle_nodes import _GLOBAL_PARTICLE_PTS_CACHE ,_GLOBAL_PARTICLE_IMG_CACHE 
-        _GLOBAL_PARTICLE_PTS_CACHE .clear ()
-        _GLOBAL_PARTICLE_IMG_CACHE .clear ()
-        if particle_caches :
-            _GLOBAL_PARTICLE_PTS_CACHE .update (particle_caches [0 ])
-            _GLOBAL_PARTICLE_IMG_CACHE .update (particle_caches [1 ])
-
-        worker_engine =GraphEngine (graph_data ,rx ,ry ,fd ,default_audio_source =default_audio_source ,video_x_correct_factor =video_x_correct_factor )
-        worker_engine .shared_line_counter =_WORKER_LINE_COUNTER 
-        worker_engine .shared_cancel_flag =_WORKER_CANCEL_FLAG 
-        if target_output_id is not None :
-            worker_engine .target_output_id =target_output_id 
-
-        def check_worker_cancelled ():
-            return bool (_WORKER_CANCEL_FLAG and _WORKER_CANCEL_FLAG .value )
-
-        worker_engine .process_single (
-        all_dialogue_items ,
-        styles ,
-        check_cancel_callback =check_worker_cancelled ,
-        allow_fallback_select_all =allow_fallback_select_all ,
-        global_selected_styles =global_selected_styles ,
-        chunk_indices =chunk_indices 
+        worker_engine = GraphEngine(
+            graph_data,
+            rx,
+            ry,
+            fd,
+            default_audio_source=default_audio_source,
+            video_x_correct_factor=video_x_correct_factor,
+            source_metadata=source_metadata,
         )
-        return worker_engine .all_generated_lines 
-    except Exception as e :
-        import traceback 
-        print (f"[Pyxis Worker Exception] {traceback .format_exc ()}",flush =True )
+        worker_engine.shared_line_counter = _WORKER_LINE_COUNTER
+        worker_engine.shared_cancel_flag = _WORKER_CANCEL_FLAG
+        if target_output_id is not None:
+            worker_engine.target_output_id = target_output_id
+
+        def check_worker_cancelled():
+            return bool(_WORKER_CANCEL_FLAG and _WORKER_CANCEL_FLAG.value)
+
+        worker_engine.process_single(
+            all_dialogue_items,
+            styles,
+            check_cancel_callback=check_worker_cancelled,
+            allow_fallback_select_all=allow_fallback_select_all,
+            global_selected_styles=global_selected_styles,
+            chunk_indices=chunk_indices,
+            preview_time_window=preview_time_window,
+            unit_shard=unit_shard,
+            maxloop_shard=maxloop_shard,
+        )
+        return worker_engine.all_generated_lines
+    except Exception:
+        import traceback
+        print(f"[Pyxis Worker Exception] {traceback.format_exc()}", flush=True)
         return []

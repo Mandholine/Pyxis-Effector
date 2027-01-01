@@ -77,6 +77,19 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
 
+/* Global anchor reset: remove default Chromium blue colour and underline */
+a,
+a:visited,
+a:active {
+    color: var(--doc-accent-bright, var(--accent-primary, #2dd4bf));
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: none;
+    filter: brightness(1.12);
+}
+
 :root, [data-theme="teal"] {
     --bg-canvas: #081116;
     --bg-topbar: rgba(12, 23, 29, 0.94);
@@ -1307,6 +1320,20 @@ body {
     transform: translateY(0);
 }
 
+.pyxis-tb-btn.active {
+    background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+    color: var(--accent-primary);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-primary) 60%, transparent);
+}
+
+#node_canvas.pyxis-pan-mode {
+    cursor: grab;
+}
+
+#node_canvas.pyxis-pan-mode:active {
+    cursor: grabbing;
+}
+
 .pyxis-tb-btn:disabled,
 .pyxis-tb-btn.disabled {
     opacity: 0.35 !important;
@@ -1365,7 +1392,8 @@ body {
 /* Tooltip alineado a la derecha para botones en el extremo derecho (evita cortes en pantalla) */
 .top-bar-right [data-tooltip]::after,
 .pyxis-floating-header-actions [data-tooltip]::after,
-.pyxis-help-topbar-actions [data-tooltip]::after {
+.pyxis-help-topbar-actions [data-tooltip]::after,
+.pyxis-debug-console-toolbar [data-tooltip]::after {
     left: auto;
     right: 0;
     transform: translateY(-3px);
@@ -1373,7 +1401,8 @@ body {
 
 .top-bar-right [data-tooltip]:hover::after,
 .pyxis-floating-header-actions [data-tooltip]:hover::after,
-.pyxis-help-topbar-actions [data-tooltip]:hover::after {
+.pyxis-help-topbar-actions [data-tooltip]:hover::after,
+.pyxis-debug-console-toolbar [data-tooltip]:hover::after {
     transform: translateY(0);
 }
 
@@ -4152,6 +4181,7 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 }
 
 .pyxis-floating-header {
+    position: relative !important;
     height: 30px !important;
     min-height: 30px !important;
     max-height: 30px !important;
@@ -4165,6 +4195,136 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     cursor: move !important;
     user-select: none !important;
     flex-shrink: 0 !important;
+    overflow: visible !important;
+}
+
+/* Previewer floating header output tabs */
+.pyxis-float-tab-strip {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 48px;
+    height: 30px;
+    margin: 0 8px;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    cursor: default;
+}
+
+.pyxis-float-tab-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.pyxis-float-tab {
+    --tab-accent: var(--accent-primary, #2dd4bf);
+    position: relative;
+    flex: 1 1 104px;
+    max-width: 104px;
+    min-width: 48px;
+    height: 3px;
+    padding: 0 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    border-radius: 5px 5px 0 0;
+    border: 1px solid transparent;
+    border-bottom: none;
+    background: var(--tab-accent);
+    box-shadow: 0 0 7px color-mix(in srgb, var(--tab-accent) 75%, transparent);
+    opacity: 0.85;
+    box-sizing: border-box;
+    cursor: pointer;
+    overflow: hidden;
+    transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 180ms ease,
+                border-color 180ms ease,
+                opacity 180ms ease,
+                box-shadow 180ms ease;
+}
+
+.pyxis-float-tab.is-off {
+    opacity: 0.24;
+    box-shadow: none;
+}
+
+.pyxis-floating-header:hover .pyxis-float-tab,
+.pyxis-float-tab-strip:hover .pyxis-float-tab {
+    height: 22px;
+    background: var(--bg-panel, rgba(15, 18, 28, 0.92));
+    border-color: color-mix(in srgb, var(--tab-accent) 70%, transparent);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--tab-accent) 24%, transparent);
+    opacity: 1;
+}
+
+.pyxis-floating-header:hover .pyxis-float-tab:not(.is-off):hover,
+.pyxis-float-tab-strip:hover .pyxis-float-tab:not(.is-off):hover {
+    border-color: var(--tab-accent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tab-accent) 45%, transparent);
+}
+
+.pyxis-floating-header:hover .pyxis-float-tab.is-off,
+.pyxis-float-tab-strip:hover .pyxis-float-tab.is-off {
+    border-color: color-mix(in srgb, var(--tab-accent) 30%, transparent);
+    box-shadow: none;
+}
+
+.pyxis-floating-header:hover .pyxis-float-tab.is-off:hover,
+.pyxis-float-tab-strip:hover .pyxis-float-tab.is-off:hover {
+    border-color: color-mix(in srgb, var(--tab-accent) 50%, transparent);
+    box-shadow: none;
+}
+
+.pyxis-float-tab-label {
+    font-family: var(--font-mono, Consolas, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-main, #e2e8f0);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+}
+
+.pyxis-float-tab.is-off .pyxis-float-tab-label {
+    color: var(--text-muted, #64748b);
+}
+
+.pyxis-float-tab-badge {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 13px;
+    line-height: 11px;
+    text-align: center;
+    font-family: var(--font-mono, Consolas, monospace);
+    font-size: 8.5px;
+    font-weight: 700;
+    border-radius: 4px;
+    background: rgba(18, 22, 31, 0.92);
+    border: 1px solid #64748b;
+    color: #94a3b8;
+    opacity: 0;
+    pointer-events: none;
+    box-sizing: border-box;
+    transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.pyxis-float-tab:not(.is-off) .pyxis-float-tab-badge {
+    background: color-mix(in srgb, var(--tab-accent) 22%, transparent);
+    border-color: var(--tab-accent);
+    color: var(--tab-accent);
+}
+
+.pyxis-floating-header:hover .pyxis-float-tab-label,
+.pyxis-floating-header:hover .pyxis-float-tab-badge,
+.pyxis-float-tab-strip:hover .pyxis-float-tab-label,
+.pyxis-float-tab-strip:hover .pyxis-float-tab-badge {
+    opacity: 1;
 }
 
 .pyxis-floating-header-title {
@@ -4873,7 +5033,6 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 35px var(--accent-glow, rgba(34, 133, 140, 0.25));
     display: flex;
     flex-direction: column;
-    overflow: hidden;
     font-family: var(--font-sans, system-ui);
     transform: scale(0.97);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
@@ -4884,12 +5043,15 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 }
 
 .pyxis-debug-console-header {
+    position: relative;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 10px 18px;
     background: var(--bg-topbar, rgba(12, 23, 29, 0.95));
     border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+    border-radius: 12px 12px 0 0;
     gap: 14px;
     flex-shrink: 0;
 }
@@ -5015,10 +5177,12 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 
 .pyxis-debug-console-body-wrap {
     position: relative;
+    z-index: 1;
     flex: 1;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    border-radius: 0 0 12px 12px;
 }
 
 .pyxis-debug-scroll-btn {
@@ -5174,7 +5338,6 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     background: var(--bg-panel, rgba(15, 23, 42, 0.98)) !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75), 0 0 14px var(--accent-glow, rgba(34, 133, 140, 0.35)) !important;
     overflow: visible !important;
-    display: flex !important;
     align-items: center !important;
     padding: 0 !important;
     box-sizing: border-box !important;
@@ -5807,6 +5970,29 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     font-size: 12.5px;
 }
 
+.pyxis-markdown-body a {
+    color: var(--doc-accent-bright, var(--accent-primary, #2dd4bf));
+    text-decoration: none;
+}
+
+.pyxis-markdown-body a:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.pyxis-markdown-body a:has(> code):hover {
+    text-decoration: none;
+}
+
+.pyxis-markdown-body a code {
+    transition: background-color 140ms ease, filter 140ms ease;
+}
+
+.pyxis-markdown-body a:hover code {
+    background: var(--accent-glow, rgba(45, 212, 191, 0.22));
+    filter: brightness(1.12);
+}
+
 .pyxis-markdown-body pre {
     background: var(--bg-input, rgba(10, 15, 24, 0.95));
     border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
@@ -5815,8 +6001,7 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     overflow-x: auto;
     position: relative;
     margin: 14px 0;
-    white-space: pre-wrap;
-    word-break: break-word;
+    white-space: pre;
 }
 
 .pyxis-markdown-body pre code {
@@ -5825,8 +6010,7 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
     color: var(--doc-text-amber, #f5edd6);
     font-size: 12.5px;
     line-height: 1.5;
-    white-space: pre-wrap;
-    word-break: break-word;
+    white-space: pre;
 }
 
 .pyxis-ascii-diagram {
@@ -6011,6 +6195,36 @@ body.pyxis-resizing-active .pyxis-floating-player-wrapper,
 
 .pyxis-section-highlight {
     animation: pyxisPulseHighlight 2.4s ease-out;
+}
+
+/* Manual full-text search snippets & in-content highlights */
+.pyxis-toc-search-snippet {
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--text-muted, #94a3b8);
+    padding: 3px 10px 6px 26px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pyxis-toc-search-snippet.is-node {
+    flex-basis: 100%;
+    padding: 2px 6px 2px 12px;
+    font-size: 10px;
+}
+
+.pyxis-toc-node-item.has-snippet {
+    flex-wrap: wrap;
+}
+
+.pyxis-toc-search-mark,
+.pyxis-help-search-hit {
+    background: var(--accent-glow, rgba(45, 212, 191, 0.28));
+    color: var(--text-main, #f8fafc);
+    border-radius: 3px;
+    padding: 0 2px;
 }
 
 @keyframes pyxisPulseHighlight {

@@ -1176,6 +1176,51 @@
                 }
             }
 
+            function notifyFontCollisions(fontsMap, collisionsList) {
+                if (typeof window.showPyxisToast !== "function") return;
+                if (!window.__pyxis_notified_font_collisions) {
+                    window.__pyxis_notified_font_collisions = new Set();
+                }
+
+                const items = [];
+                if (Array.isArray(collisionsList) && collisionsList.length > 0) {
+                    for (const col of collisionsList) {
+                        if (!col || !Array.isArray(col.candidates) || col.candidates.length < 2) continue;
+                        items.push({
+                            family: col.family_name || col.query_name || "Font",
+                            selected: col.selected_postscript || col.selected_font_id || "",
+                            selectedId: col.selected_font_id || "",
+                            count: col.candidates.length,
+                        });
+                    }
+                } else if (fontsMap && typeof fontsMap === "object") {
+                    for (const [fName, fEntry] of Object.entries(fontsMap)) {
+                        if (!fEntry || typeof fEntry !== "object") continue;
+                        if (!Array.isArray(fEntry.collision_candidates) || fEntry.collision_candidates.length < 2) continue;
+                        items.push({
+                            family: fName,
+                            selected: fEntry.postscript_name || fEntry.font_id || "",
+                            selectedId: fEntry.font_id || "",
+                            count: fEntry.collision_candidates.length,
+                        });
+                    }
+                }
+
+                for (const item of items) {
+                    const sig = String(item.family).toLowerCase() + "|" + String(item.selectedId) + "|" + String(item.count);
+                    if (window.__pyxis_notified_font_collisions.has(sig)) continue;
+                    window.__pyxis_notified_font_collisions.add(sig);
+                    const msg = window.t
+                        ? window.t("toast.font_collision_warning", {
+                            family: item.family,
+                            count: item.count,
+                            selected: item.selected,
+                        })
+                        : `Font collision for '${item.family}': ${item.count} installed variants (using ${item.selected})`;
+                    window.showPyxisToast(msg, "warning");
+                }
+            }
+
             function injectFontsIntoJassub(jassub, fontsMap) {
                 if (!jassub) {
                     console.error("[Pyxis Font] ERROR: injectFontsIntoJassub called without JASSUB instance");
@@ -1186,13 +1231,16 @@
                     return;
                 }
                 window.__pyxis_last_fonts_map = fontsMap;
+                notifyFontCollisions(fontsMap, null);
                 if (!window.__pyxis_injected_fonts) {
                     window.__pyxis_injected_fonts = new Set();
                 }
                 const processed = new Set();
                 let successCount = 0;
                 for (const [fName, fEntry] of Object.entries(fontsMap)) {
-                    const cacheKey = (typeof fEntry === 'object' && fEntry && fEntry.path) ? fEntry.path : fName.toLowerCase();
+                    const entryId = (typeof fEntry === 'object' && fEntry && fEntry.font_id) ? String(fEntry.font_id) : "";
+                    const entryPath = (typeof fEntry === 'object' && fEntry && fEntry.path) ? fEntry.path : fName.toLowerCase();
+                    const cacheKey = entryId ? (entryId + "|" + entryPath) : entryPath;
                     if (processed.has(cacheKey) || window.__pyxis_injected_fonts.has(cacheKey)) continue;
                     processed.add(cacheKey);
 
@@ -1423,8 +1471,11 @@
                     const scale = (window.graphcanvas && window.graphcanvas.ds && window.graphcanvas.ds.scale) || 1.0;
                     const tx = (window.graphcanvas && window.graphcanvas.ds && window.graphcanvas.ds.offset) ? window.graphcanvas.ds.offset[0] : 0;
                     const ty = (window.graphcanvas && window.graphcanvas.ds && window.graphcanvas.ds.offset) ? window.graphcanvas.ds.offset[1] : 0;
-                    const nodePos = (node && node.pos && Array.isArray(node.pos)) ? node.pos : [0, 0];
-                    const nodeSize = (node && node.size && Array.isArray(node.size)) ? node.size : [520, 330];
+                    const _isVec2 = (v) => (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                        ? window.PyxisUICanvasKit.isVec2(v)
+                        : Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2);
+                    const nodePos = (node && _isVec2(node.pos)) ? node.pos : [0, 0];
+                    const nodeSize = (node && _isVec2(node.size)) ? node.size : [520, 330];
 
                     let leftStart = 138;
                     if (node.widgets && node.widgets.length > 0) {
@@ -2402,13 +2453,50 @@
                             const { w: nW, h: nH } = getNativeResolution();
                             const safeNW = Math.max(1, nW || 1920);
                             const safeNH = Math.max(1, nH || 1080);
+                            // Resolve the video's TRUE default aspect ratio (ignoring any custom aspect saved during free resize while zoomed)
+                            function resolveDefaultVideoAspectForReset() {
+                                if (p && p.art && p.art.template && p.art.template.$video) {
+                                    const vid = p.art.template.$video;
+                                    const curSrc = (node && node.properties && node.properties.preview_source) || "base";
+                                    const pInfo = (p.previewInfo) || ((curSrc === "aegisub" && window.PyxisPreviewConfigAegi)
+                                        ? window.PyxisPreviewConfigAegi
+                                        : ((curSrc === "base" && window.PyxisPreviewConfigBase) ? window.PyxisPreviewConfigBase : window.PyxisPreviewConfig)) || {};
+                                    const isSyntheticDummy = Boolean(pInfo.is_synthetic_dummy || !pInfo.real_video_file);
+                                    if (!isSyntheticDummy && vid.videoWidth > 0 && vid.videoHeight > 0) {
+                                        const probedDar = (pInfo.media_meta && Number(pInfo.media_meta.display_aspect_ratio) > 0)
+                                            ? Number(pInfo.media_meta.display_aspect_ratio)
+                                            : 0;
+                                        return probedDar > 0 ? probedDar : (vid.videoWidth / vid.videoHeight);
+                                    }
+                                    if (Number(pInfo.aspect_ratio) > 0.1) return Number(pInfo.aspect_ratio);
+                                }
+                                const curSrc = (node && node.properties && node.properties.preview_source) || "base";
+                                if (curSrc === "aegisub" && window.PyxisPreviewConfigAegi && Number(window.PyxisPreviewConfigAegi.aspect_ratio) > 0.1) {
+                                    return Number(window.PyxisPreviewConfigAegi.aspect_ratio);
+                                }
+                                if (curSrc === "base" && window.PyxisPreviewConfigBase && Number(window.PyxisPreviewConfigBase.aspect_ratio) > 0.1) {
+                                    return Number(window.PyxisPreviewConfigBase.aspect_ratio);
+                                }
+                                if (window.PyxisPreviewConfig && Number(window.PyxisPreviewConfig.aspect_ratio) > 0.1) {
+                                    return Number(window.PyxisPreviewConfig.aspect_ratio);
+                                }
+                                return (safeNW / safeNH) || (16 / 9);
+                            }
+
                             const curAspect = isTelemetryMode
                                 ? ((window.PyxisTelemetry && typeof window.PyxisTelemetry.getCockpitAspectRatio === 'function')
                                     ? window.PyxisTelemetry.getCockpitAspectRatio()
                                     : (safeNW / safeNH))
-                                : ((typeof getNodePreviewAspectRatio === 'function')
-                                    ? (getNodePreviewAspectRatio(node) || (safeNW / safeNH))
-                                    : (safeNW / safeNH));
+                                : resolveDefaultVideoAspectForReset();
+
+                            if (!isTelemetryMode && node) {
+                                node.preview_aspect_ratio = curAspect;
+                                node._hasRestoredAspectRatio = false;
+                                if (node.properties) {
+                                    node.properties.preview_aspect_ratio = curAspect;
+                                    node.properties.viewport_custom = false;
+                                }
+                            }
 
                             const startPanX = transformState.panX || 0;
                             const startPanY = transformState.panY || 0;
@@ -2855,20 +2943,6 @@
                         box.addEventListener('mouseenter', onMouseEnter);
                         box.addEventListener('mouseleave', onMouseLeave);
 
-                        const onKeyDown = (e) => {
-                            if (!isMouseOver) return;
-                            const activeEl = document.activeElement;
-                            if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) {
-                                return;
-                            }
-                            if (e.key === 'r' || e.key === 'R') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                resetTransform(true);
-                            }
-                        };
-                        window.addEventListener('keydown', onKeyDown);
-
                         box.addEventListener('wheel', onWheel, { passive: false });
                         box.addEventListener('pointerdown', onPointerDown);
                         box.addEventListener('pointermove', onPointerMove);
@@ -2900,7 +2974,6 @@
                             activePlayers[nodeIdStr].getNativeResolution = getNativeResolution;
                             activePlayers[nodeIdStr].destroyZoomPan = () => {
                                 cancelResetAnimation();
-                                window.removeEventListener('keydown', onKeyDown);
                                 box.removeEventListener('mouseenter', onMouseEnter);
                                 box.removeEventListener('mouseleave', onMouseLeave);
                             };
@@ -4417,6 +4490,9 @@
                         const nextAudioUrl = bundle ? bundle.audio_url : null;
                         const newFontsMap = bundle ? bundle.fonts_map : null;
                         const baseAss = bundle ? bundle.base_ass : null;
+                        if (bundle && Array.isArray(bundle.font_collisions) && bundle.font_collisions.length > 0) {
+                            notifyFontCollisions(newFontsMap, bundle.font_collisions);
+                        }
 
                         if (window.__pyxis_is_preview_cancelled || (bundle && bundle.cancelled) || !newVideoUrl) {
                             console.log("[Pyxis] Source switch aborted or cancelled; reverting to base");
@@ -4567,6 +4643,12 @@
 
                     // If it is an Output node:
                     if (nType.includes('output') || nTitle === 'output' || targetNode.kind === 'output') {
+                        const disabledOutputs = (previewNode.properties && Array.isArray(previewNode.properties.disabled_outputs))
+                            ? previewNode.properties.disabled_outputs
+                            : [];
+                        if (disabledOutputs.includes("node:" + String(targetNode.id))) {
+                            return;
+                        }
                         // 1. Identify precisely by node id (unique integer string)
                         const numId = String(targetNode.id);
                         if (!connectedOutputIds.includes(numId)) {
@@ -4652,7 +4734,30 @@
                 }
 
                 if (textIdsStr && textIdsStr.trim()) {
-                    parseAndPushString(textIdsStr);
+                    const disabledOutputs = (previewNode.properties && Array.isArray(previewNode.properties.disabled_outputs))
+                        ? previewNode.properties.disabled_outputs
+                        : [];
+                    if (disabledOutputs.length === 0) {
+                        parseAndPushString(textIdsStr);
+                    } else {
+                        const rawTokens = textIdsStr.split(/[,\s;]+/).map(s => s.trim()).filter(Boolean);
+                        const entries = (typeof window.resolvePreviewerOutputEntries === "function")
+                            ? window.resolvePreviewerOutputEntries(previewNode)
+                            : [];
+                        const enabledTokens = rawTokens.filter(tok => {
+                            if (disabledOutputs.includes("token:" + tok)) return false;
+                            const match = entries.find(e => e.node && (
+                                String(e.node.id) === tok ||
+                                String((e.node.properties && (e.node.properties.queue_id || e.node.properties.output_id)) || "").trim() === tok ||
+                                String(e.node.title || "").trim() === tok
+                            ));
+                            if (match && !match.enabled) return false;
+                            return true;
+                        });
+                        if (enabledTokens.length > 0) {
+                            parseAndPushString(enabledTokens.join(","));
+                        }
+                    }
                 }
 
                 // STRICT: Do NOT fall back to allSalidas or "default".
@@ -4680,8 +4785,8 @@
                     ].filter(Boolean);
                     btns.forEach(b => {
                         b.classList.remove('is-refreshing');
-                        const tipKey = b.getAttribute('data-i18n-title') || 'preview.refresh_tooltip';
-                        b.setAttribute('title', window.t ? window.t(tipKey) : 'Refresh subtitle preview');
+                        b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                        b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                     });
                     const p = activePlayers[targetId];
                     const isSourceSwitchCancel = (customToastKey === "preview.source_switch_cancelled");
@@ -4916,6 +5021,11 @@
             }
 
             function syncPreviewWindowsForGraphChange(changedOutputNode = null, targetPreviewNodeId = null) {
+                Object.keys(activePlayers).forEach(nodeIdStr => {
+                    if (targetPreviewNodeId === null || targetPreviewNodeId === undefined || String(targetPreviewNodeId) === nodeIdStr) {
+                        syncFloatingHeaderTabs(nodeIdStr);
+                    }
+                });
                 if (!window.PyxisApiClient || !window.PyxisApiClient.hasMethod("get_preview_info")) return;
                 if (targetPreviewNodeId !== null && targetPreviewNodeId !== undefined) {
                     scheduleSyncPreviewWindow(String(targetPreviewNodeId));
@@ -4962,7 +5072,8 @@
                 ].filter(Boolean);
                 refBtns.forEach(b => {
                     b.classList.add('is-refreshing');
-                    b.setAttribute('title', window.t ? window.t('preview.cancel_refresh') : 'Click to cancel generation');
+                    b.setAttribute('data-i18n-aria-label', 'preview.cancel_refresh');
+                    b.setAttribute('aria-label', window.t ? window.t('preview.cancel_refresh') : 'Cancel preview generation');
                 });
                 setPlayerLoading(nodeIdStr, true, "preview.generating");
                 if (window.PyxisApiClient && window.PyxisApiClient.hasMethod("check_ffmpeg_status")) {
@@ -4979,7 +5090,8 @@
                             setPlayerLoading(nodeIdStr, false);
                             refBtns.forEach(b => {
                                 b.classList.remove('is-refreshing');
-                                b.setAttribute('title', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
+                                b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                                b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                             });
                             window.__pyxis_is_preview_running = false;
                             window.__pyxis_is_preview_or_hardsub_running = false;
@@ -5242,8 +5354,8 @@
                 } finally {
                     refBtns.forEach(b => {
                         b.classList.remove('is-refreshing');
-                        const tipKey = b.getAttribute('data-i18n-title') || 'preview.refresh_tooltip';
-                        b.setAttribute('title', window.t ? window.t(tipKey) : 'Refresh subtitle preview');
+                        b.setAttribute('data-i18n-aria-label', 'preview.refresh');
+                        b.setAttribute('aria-label', window.t ? window.t('preview.refresh') : 'Refresh Previewer');
                     });
                     setPlayerLoading(nodeIdStr, false);
                     window.__pyxis_is_preview_running = false;
@@ -5534,6 +5646,7 @@
                                 </svg>
                                 <span data-i18n="preview.pinned_title">${window.t ? window.t('preview.pinned_title') : 'Previewer (Pinned)'}</span>
                             </div>
+                            <div class="pyxis-float-tab-strip" id="pyxis-float-tabs-${nodeIdStr}"></div>
                             <div class="pyxis-floating-header-actions">
                                 <button id="btn-float-source-${nodeIdStr}" class="pyxis-header-icon-btn pyxis-btn-source ${!hasAegi ? 'disabled' : ''}" aria-label="${sourceTip}" data-i18n-aria-label="${isBase ? 'preview.source_base_tooltip' : 'preview.source_aegisub_tooltip'}" ${!hasAegi ? 'disabled' : ''}>
                                     <img src="${isBase ? 'CD.png' : 'Aegisub_logo.png'}" alt="${curSource}" />
@@ -5565,6 +5678,7 @@
                             </div>
                         `;
                         p.wrapper.insertBefore(floatHeader, p.wrapper.firstChild);
+                        syncFloatingHeaderTabs(nodeIdStr);
 
                         const bSource = floatHeader.querySelector('#btn-float-source-' + nodeIdStr);
                         const bRenderMode = floatHeader.querySelector('#btn-float-rendermode-' + nodeIdStr);
@@ -6518,6 +6632,65 @@
             }
             window.addEventListener('resize', clampFloatingPlayersToViewport, { passive: true });
 
+            // Global shortcut (Ctrl+E) to reset zoom, pan, and native aspect ratio on all active Previewers
+            window.addEventListener('keydown', function (e) {
+                const isCtrl = e.ctrlKey || e.metaKey;
+                if (!isCtrl || e.altKey || e.shiftKey || e.repeat) return;
+                if (e.key !== 'e' && e.key !== 'E' && e.code !== 'KeyE') return;
+                if (window.PyxisTelemetry && window.PyxisTelemetry.isOpen) return;
+
+                const activeEl = document.activeElement;
+                if (activeEl && (
+                    (activeEl.tagName === 'INPUT' && !['range', 'button', 'submit', 'reset', 'checkbox', 'radio'].includes(String(activeEl.type || '').toLowerCase())) ||
+                    activeEl.tagName === 'TEXTAREA' ||
+                    activeEl.isContentEditable ||
+                    (activeEl.classList && activeEl.classList.contains('ace_text-input'))
+                )) {
+                    return;
+                }
+
+                const players = Object.values(activePlayers).filter(p => p && typeof p.resetTransform === 'function');
+                if (players.length === 0) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
+                players.forEach(p => {
+                    try { p.resetTransform(true); } catch (err) {}
+                });
+            }, true);
+
+            function syncFloatingHeaderTabs(nodeIdStr) {
+                const p = activePlayers[String(nodeIdStr)];
+                if (!p || !p.wrapper || !p.node) return;
+                const strip = p.wrapper.querySelector('#pyxis-float-tabs-' + String(nodeIdStr));
+                if (!strip) return;
+                const entries = (typeof window.resolvePreviewerOutputEntries === "function")
+                    ? window.resolvePreviewerOutputEntries(p.node)
+                    : [];
+                strip.innerHTML = "";
+                const tipText = window.t ? window.t("preview.tab_toggle_tooltip") : "Enable or disable this Output in this Previewer only";
+                for (let i = 0; i < entries.length; i++) {
+                    const en = entries[i];
+                    const tab = document.createElement("div");
+                    tab.className = "pyxis-float-tab" + (en.enabled ? "" : " is-off");
+                    tab.style.setProperty("--tab-accent", en.color);
+                    tab.title = en.label + " - " + tipText;
+                    tab.innerHTML = `<span class="pyxis-float-tab-label">${en.label}</span><span class="pyxis-float-tab-badge">${en.enabled ? "ON" : "OFF"}</span>`;
+                    tab.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+                    tab.addEventListener("mousedown", (ev) => ev.stopPropagation());
+                    tab.addEventListener("click", (ev) => {
+                        ev.stopPropagation();
+                        if (typeof window.togglePreviewerOutputKey === "function") {
+                            window.togglePreviewerOutputKey(p.node, en.key, Boolean(ev.altKey));
+                        }
+                    });
+                    strip.appendChild(tab);
+                }
+            }
+
             window.PyxisNodePlayerManager = {
                 updateInNodePlayersPosition: updateInNodePlayersPosition,
                 refreshPreview: refreshPreview,
@@ -6540,6 +6713,7 @@
                 getPreviewBounds: getPreviewBounds,
                 syncPreviewWindow: syncPreviewWindow,
                 syncPreviewWindowsForGraphChange: syncPreviewWindowsForGraphChange,
+                syncFloatingHeaderTabs: syncFloatingHeaderTabs,
                 resolveConnectedOutputsForPreview: resolveConnectedOutputsForPreview,
                 get isDaemonSuspended() { return isDaemonSuspended; },
                 activePlayers: activePlayers

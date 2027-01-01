@@ -552,6 +552,25 @@ class PreviewAssService:
             info_dict["storage_y"] = meta.get("storage_y") or meta.get("res_y") or res_y
             info_dict["par"] = meta.get("par", 1.0)
 
+            base_source_meta = parsed.to_source_metadata(
+                source_kind="preview_base",
+                real_video_file=real_video or "",
+                real_audio_file=real_audio or "",
+                media_meta=meta,
+            )
+            info_dict["source_metadata"] = base_source_meta
+            info_dict["res_x"] = base_source_meta.res_x
+            info_dict["res_y"] = base_source_meta.res_y
+            info_dict["storage_x"] = base_source_meta.storage_x
+            info_dict["storage_y"] = base_source_meta.storage_y
+            info_dict["par"] = base_source_meta.par
+            info_dict["aspect_ratio"] = base_source_meta.aspect_ratio
+            info_dict["fps"] = base_source_meta.fps
+            info_dict["frame_dur"] = base_source_meta.frame_dur_ms
+            info_dict["video_x_correct_factor"] = base_source_meta.video_x_correct_factor
+            info_dict["scaled_border_and_shadow"] = base_source_meta.scaled_border_and_shadow
+            info_dict["ycbcr_matrix"] = base_source_meta.ycbcr_matrix
+
             self._cached_preview_base_info = info_dict
             print(
                 f"[Pyxis Scan] preview_base.ass loaded: Res={res_x}x{res_y} ({res_x / res_y:.3f}), Dialogues={len(dialogues)}, Clip={info_dict['clip_start_sec']:.2f}s to {info_dict['clip_end_sec']:.2f}s ({info_dict['clip_duration_sec']:.2f}s)",
@@ -782,10 +801,22 @@ class PreviewAssService:
 
                 generated_lines: List[str] = []
                 if len(output_id_list) > 0:
+                    from domain.source_metadata import SourceMetadata
+
                     aeg_parsed = self._aegisub_parsed_provider() if self._aegisub_parsed_provider else None
                     video_x_correct = info.get(
                         "video_x_correct_factor",
                         getattr(aeg_parsed, "video_x_correct_factor", 1.0),
+                    )
+                    base_source_meta = info.get("source_metadata")
+                    if not isinstance(base_source_meta, SourceMetadata):
+                        base_source_meta = SourceMetadata.from_dict(info, source_kind="preview")
+                    preview_source_meta = base_source_meta.with_override(
+                        source_kind="preview",
+                        res_x=res_x,
+                        res_y=res_y,
+                        frame_dur_ms=frame_dur,
+                        video_x_correct_factor=video_x_correct,
                     )
                     engine = GraphEngine(
                         graph_data,
@@ -794,11 +825,24 @@ class PreviewAssService:
                         frame_dur,
                         default_audio_source=default_audio,
                         video_x_correct_factor=video_x_correct,
+                        source_metadata=preview_source_meta,
                     )
                     engine.target_output_id = output_id_list
                     self._active_preview_engine = engine
 
+                    _last_prog_ts = [0.0]
+
                     def _report_preview_progress(data: Any) -> None:
+                        now_ts = time.perf_counter()
+                        is_milestone = False
+                        try:
+                            pct_chk = int(float(data.get("percent", 0))) if isinstance(data, dict) else int(float(data))
+                            is_milestone = pct_chk in (0, 90, 95, 100)
+                        except Exception:
+                            pass
+                        if not is_milestone and (now_ts - _last_prog_ts[0]) < 0.05:
+                            return
+                        _last_prog_ts[0] = now_ts
                         if isinstance(data, dict):
                             self._event_sink.emit("preview.progress", data)
                         else:

@@ -17,11 +17,10 @@ def eval_number(self, node_id, node, props, context, output_slot_index=0):
 
 def eval_string(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/String`` inline template without physical newlines."""
-    from domain.string_evaluator import eval_string_template
+    from domain.property_schema import resolve_property_value
 
-    val_raw = str(_get_prop_value(props, "value", ""))
-    val_clean = val_raw.replace("\r\n", "").replace("\r", "").replace("\n", "")
-    return eval_string_template(val_clean, context)
+    val_raw = _get_prop_value(props, "value", "")
+    return resolve_property_value("Basics/String", "value", val_raw, context, node_id=node_id, force_mode="B")
 
 
 def eval_text(self, node_id, node, props, context, output_slot_index=0):
@@ -69,8 +68,10 @@ def eval_color_picker(self, node_id, node, props, context, output_slot_index=0):
                 formats = ["ASS"] * len(colors)
 
         def _format_color(i):
-            c_hex = str(colors[i] if i < len(colors) else "#FFFFFF").strip()
-            r, g, b = parse_color_to_rgb(c_hex)
+            from domain.property_schema import resolve_color_value
+            c_raw = colors[i] if i < len(colors) else "#FFFFFF"
+            c_ass = resolve_color_value(c_raw, context, default="#FFFFFF")
+            r, g, b = parse_color_to_rgb(c_ass)
             fmt = str(formats[i] if i < len(formats) else "ASS").upper()
             if fmt in ("HEX", "HTML", "#"):
                 return rgb_to_hex_color(r, g, b)
@@ -210,6 +211,8 @@ def eval_multirandom(self, node_id, node, props, context, output_slot_index=0):
 
 def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/Concatenate`` in basic separator or zip keyframe mode."""
+    from domain.property_schema import resolve_port_or_prop, resolve_property_value
+
     inputs_count = len(node.get("inputs", []))
     mode = str(_get_prop_value(props, "mode", "basic")).strip().lower()
 
@@ -220,8 +223,13 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
             has_link = inp_def.get("link") is not None
 
             wire_val = self.get_input_value(node, i, context) if has_link else None
-            box_prop = props.get(f"In{i + 1}", props.get(f"in{i + 1}", ""))
-            box_tag = str(box_prop).strip() if box_prop is not None else ""
+            prop_key = f"In{i + 1}"
+            box_prop = props.get(prop_key, "")
+            box_tag = (
+                str(resolve_property_value("Basics/Concatenate", prop_key, box_prop, context, node_id=node_id)).strip()
+                if box_prop
+                else ""
+            )
 
             if has_link and wire_val is not None and str(wire_val).strip() != "":
                 if isinstance(wire_val, (list, tuple)):
@@ -261,7 +269,7 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
 
     static_an_match = None
     for j in range(inputs_count):
-        box_prop = props.get(f"In{j + 1}", props.get(f"in{j + 1}", ""))
+        box_prop = props.get(f"In{j + 1}", "")
         if box_prop:
             m_box = re.findall(r"\\an([1-9])", str(box_prop))
             if m_box:
@@ -271,40 +279,33 @@ def eval_concatenate(self, node_id, node, props, context, output_slot_index=0):
 
     values = []
     for i in range(inputs_count):
-        val = self.get_input_value(node, i, context)
-        if val == "":
-            val = props.get(f"In{i + 1}", props.get(f"in{i + 1}", ""))
+        val = resolve_port_or_prop(self, node, i, f"In{i + 1}", context, default="")
         if val != "":
             values.append(str(val))
     sep = str(_get_prop_value(props, "separator", "nil")).strip().lower()
-    if sep in ("nil", "", "none"):
-        sep_char = ""
-    elif sep == "space":
-        sep_char = " "
-    elif sep == "comma":
-        sep_char = ","
-    elif sep == "semicolon":
-        sep_char = ";"
-    elif sep in ("newline", "\\n", "\n"):
-        sep_char = "\n"
-    else:
-        sep_char = sep
+    sep_map = {
+        "nil": "",
+        "space": " ",
+        "comma": ",",
+        "semicolon": ";",
+        "newline": "\n",
+    }
+    sep_char = sep_map.get(sep, "")
     return sep_char.join(values)
 
 
 def eval_dynamic_format(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/Dynamic Format`` printf-style formatting over scalar or batch inputs."""
     try:
+        from domain.property_schema import resolve_port_or_prop
+
         fmt = str(_get_prop_value(props, "format", "%s"))
         inputs_list = node.get("inputs", [])
         inputs_count = len(inputs_list)
 
         values = []
         for i in range(inputs_count):
-            val = self.get_input_value(node, i, context)
-            if val is None or str(val) == "":
-                prop_name = f"In{i + 1}"
-                val = props.get(prop_name, props.get(f"in{i + 1}", ""))
+            val = resolve_port_or_prop(self, node, i, f"In{i + 1}", context, default="")
             values.append(str(val) if val is not None else "")
 
         if not values and "%" not in fmt:
@@ -398,21 +399,44 @@ def eval_only(self, node_id, node, props, context, output_slot_index=0):
         mode = str(_get_prop_value(props, "mode", "select")).lower().strip()
         from domain.nodes.tag_nodes import eval_condition_bool
 
-        is_true = eval_condition_bool(cond_raw, context)
-
-        inputs_len = len(node.get("inputs", [])) if isinstance(node.get("inputs"), list) else 1
+        inputs = node.get("inputs", []) if isinstance(node.get("inputs"), list) else []
+        inputs_len = len(inputs) if inputs else 1
         outputs_len = len(node.get("outputs", [])) if isinstance(node.get("outputs"), list) else 1
         is_selector = (mode == "select") or (inputs_len >= 2 and outputs_len <= 1)
 
+        # When filtering a subloop generator's own coordinates (e.g. Particles -> Only),
+        # evaluate the generator on port 0 first so fx.pos_x/fx.pos_y belong to the current item.
+        prefetched_true = None
+        has_prefetched = False
+        if inputs and isinstance(inputs[0], dict) and inputs[0].get("link") is not None:
+            cond_s = str(cond_raw or "")
+            if any(tok in cond_s for tok in ("fx.pos_x", "fx.pos_y", "fx.x", "fx.y", "p_x", "p_y", "tp_x", "tp_y", "ip_x", "ip_y", "s_x", "s_y", "d_x", "d_y", "a_x", "a_y")):
+                lobj = self.links_by_id.get(inputs[0]["link"]) if hasattr(self, "links_by_id") else None
+                src_node = self.nodes.get(lobj[1]) if lobj and hasattr(self, "nodes") else None
+                src_type = str(src_node.get("type", "")).strip() if isinstance(src_node, dict) else ""
+                if src_type in getattr(self, "_SUBLOOP_GENERATOR_SPECS", ()):
+                    prefetched_true = self.get_input_value(node, 0, context)
+                    has_prefetched = True
+
+        is_true = eval_condition_bool(cond_raw, context)
+
         if is_selector:
-            return self.get_input_value(node, 0, context) if is_true else self.get_input_value(node, 1, context)
+            if is_true:
+                return prefetched_true if has_prefetched else self.get_input_value(node, 0, context)
+            return self.get_input_value(node, 1, context)
 
         slot_idx = 0 if output_slot_index is None else output_slot_index
         if slot_idx == 0:
-            return self.get_input_value(node, 0, context) if is_true else ""
+            if is_true:
+                return prefetched_true if has_prefetched else self.get_input_value(node, 0, context)
+            return ""
         if slot_idx == 1:
-            return self.get_input_value(node, 0, context) if not is_true else ""
-        return self.get_input_value(node, 0, context) if is_true else ""
+            if not is_true:
+                return prefetched_true if has_prefetched else self.get_input_value(node, 0, context)
+            return ""
+        if is_true:
+            return prefetched_true if has_prefetched else self.get_input_value(node, 0, context)
+        return ""
     except Exception as e:
         import traceback
 
@@ -470,6 +494,33 @@ def eval_once(self, node_id, node, props, context, output_slot_index=0):
         return f"[Err Once: {e}]"
 
 
+def _split_move_tag_pivot_block(raw_tags, context=None):
+    """Separate a Move by Tags pivot rectangle from trailing visual/animation tags.
+
+    Returns a tuple ``(pivot_head, visual_tail)`` where ``pivot_head`` spans from
+    the leading line-level tags through ``{\\p0\\r`` (preserving braces intact), and
+    ``visual_tail`` holds only visual/transform tags with braces stripped.
+    """
+    text = str(raw_tags or "").strip()
+    if not text:
+        return "", ""
+    if "m 0 0 m 100 100" not in text:
+        return "", re.sub(r"[{}]+", "", text).strip()
+
+    from domain.engine.ass_tags import merge_move_tag_wrappers, reorder_move_tag_pivot_tags
+
+    normalized = merge_move_tag_wrappers(text, context=context) if text.count("m 0 0 m 100 100") >= 2 else text
+    normalized = reorder_move_tag_pivot_tags(normalized)
+    pivot_re = re.compile(r"\\p1\}m\s+0\s+0\s+m\s+100\s+100\s*\{\\p0(?:\\r)?")
+    m = pivot_re.search(normalized)
+    if not m:
+        return "", re.sub(r"[{}]+", "", normalized).strip()
+
+    pivot_head = normalized[: m.end()].lstrip("{")
+    visual_tail = re.sub(r"[{}]+", "", normalized[m.end() :]).strip()
+    return pivot_head, visual_tail
+
+
 def eval_builder(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Basics/Builder`` monoline text and vector shape assembler."""
     try:
@@ -477,6 +528,13 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
         from domain.nodes.math_nodes import PyxisByDispatcher
         from domain.nodes.text_nodes import builder_extract_items
         from domain.string_evaluator import eval_string_template, tokenize_ass_tags
+
+        # Capture deferred Output.Tags evaluator only for the Return port (slot 0)
+        output_tags_eval = None
+        if output_slot_index == 0 and isinstance(context, dict):
+            candidate_eval = context.get("_builder_output_tags_eval")
+            if callable(candidate_eval):
+                output_tags_eval = candidate_eval
 
         mode_val = str(_get_prop_value(props, "mode", "text")).strip().lower()
         sub_mode_val = str(_get_prop_value(props, "sub_mode", "splitter")).strip().lower()
@@ -511,16 +569,25 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
         else:
             tags_port_idx = 0
 
-        collected_items = []
-        for p_idx, inp in item_ports:
-            val = None
-            if self.is_port_connected(node, p_idx):
-                val = self.get_input_value(node, p_idx, context)
-            if val is None or val == "":
-                p_name = inp.get("property") or inp.get("name")
-                val = _get_prop_value(props, p_name, "")
-            if val is not None and (not isinstance(val, str) or val != ""):
-                collected_items.append(val)
+        # Hide _builder_output_tags_eval while evaluating upstream ports so nested
+        # Builder nodes never hijack the terminal Output.Tags port.
+        saved_eval = None
+        if isinstance(context, dict) and "_builder_output_tags_eval" in context:
+            saved_eval = context.pop("_builder_output_tags_eval")
+        try:
+            collected_items = []
+            for p_idx, inp in item_ports:
+                val = None
+                if self.is_port_connected(node, p_idx):
+                    val = self.get_input_value(node, p_idx, context)
+                if val is None or val == "":
+                    p_name = inp.get("property") or inp.get("name")
+                    val = _get_prop_value(props, p_name, "")
+                if val is not None and (not isinstance(val, str) or val != ""):
+                    collected_items.append(val)
+        finally:
+            if saved_eval is not None and isinstance(context, dict):
+                context["_builder_output_tags_eval"] = saved_eval
 
         if not collected_items:
             inline_items = _get_prop_value(props, "Items", _get_prop_value(props, "items", ""))
@@ -559,12 +626,20 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
         if isinstance(context, dict) and not isinstance(context.get("_scoped_rnd_cache"), dict):
             context["_scoped_rnd_cache"] = {}
 
+        line_level_names = ("pos", "move", "an", "a", "org", "q", "fad", "fade", "clip", "iclip")
+        line_level_keys = ("pos_move", "pos", "move", "an", "org", "q", "fad", "clip")
+
+        def _is_line_tok(tok):
+            return tok.collision_key in line_level_keys or tok.name in line_level_names
+
         block0_pos = None
+        block0_pivot_head = ""
         parsed_blocks_data = []
 
         for idx, item_val in enumerate(items_list):
             bu_i = idx + 1
             loop_context = context.copy() if isinstance(context, dict) else {}
+            loop_context.pop("_builder_output_tags_eval", None)
             loop_context["bu_i"] = bu_i
             loop_context["bu_n"] = bu_n
             loop_context["max_bu"] = bu_n
@@ -573,11 +648,9 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
             loop_context["fx"] = FxContext(loop_context)
             loop_context["by"] = PyxisByDispatcher(loop_context)
 
-            active_vars = loop_context.get("_active_set_vars", [])
-            for v_str in active_vars:
-                self._apply_set_vars_to_context(
-                    v_str, loop_context, loop_context.get("active_unit") or loop_context.get("line")
-                )
+            self._reapply_active_set_vars(
+                loop_context, loop_context.get("active_unit") or loop_context.get("line")
+            )
 
             raw_tags_k = ""
             if tags_port_idx is not None and self.is_port_connected(node, tags_port_idx):
@@ -591,48 +664,57 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
             eval_tags_k = eval_string_template(str(raw_tags_k), loop_context) if raw_tags_k else ""
             eval_tags_k = str(eval_tags_k or "").strip()
 
+            # Deferred Output.Tags evaluation per block (Level 4 canonical precedence:
+            # Output.Tags > Builder.Tags > In1..InN).
+            eval_out_tags_k = ""
+            if callable(output_tags_eval):
+                raw_out_tags_k = output_tags_eval(loop_context)
+                if isinstance(raw_out_tags_k, (list, tuple)):
+                    raw_out_tags_k = raw_out_tags_k[min(idx, len(raw_out_tags_k) - 1)] if raw_out_tags_k else ""
+                eval_out_tags_k = eval_string_template(str(raw_out_tags_k), loop_context) if raw_out_tags_k else ""
+                eval_out_tags_k = str(eval_out_tags_k or "").strip()
+                if isinstance(context, dict):
+                    context["_builder_consumed_output_tags"] = True
+                    if idx == 0:
+                        for flag_k in ("_move_tag_pivot", "_move_tag_bias", "_move_tag_biases", "_shadtrick_min_shads"):
+                            if flag_k in loop_context:
+                                context[flag_k] = loop_context[flag_k]
+            elif idx == 0 and isinstance(context, dict):
+                for flag_k in ("_move_tag_pivot", "_move_tag_bias", "_move_tag_biases", "_shadtrick_min_shads"):
+                    if flag_k in loop_context:
+                        context[flag_k] = loop_context[flag_k]
+
             m_entry = manifest[idx] if idx < len(manifest) else {}
             upstream_tags = str(m_entry.get("tags") or "").strip()
             if not upstream_tags and idx == 0 and first_prefix:
                 upstream_tags = str(first_prefix).strip()
 
-            clean_upstream = re.sub(r"[{}]+", "", upstream_tags).strip() if upstream_tags else ""
-            clean_eval_tags = re.sub(r"[{}]+", "", eval_tags_k).strip() if eval_tags_k else ""
+            # Separate Move by Tags pivot rectangle (allowed only once in block 0)
+            up_pivot, clean_upstream = _split_move_tag_pivot_block(upstream_tags, context=loop_context)
+            blk_pivot, clean_eval_tags = _split_move_tag_pivot_block(eval_tags_k, context=loop_context)
+            out_pivot, clean_out_tags = _split_move_tag_pivot_block(eval_out_tags_k, context=loop_context)
+
+            if idx == 0 and not block0_pivot_head:
+                # Output.Tags pivot takes precedence over Builder.Tags and upstream pivots
+                block0_pivot_head = out_pivot or blk_pivot or up_pivot
 
             upstream_tokens = tokenize_ass_tags(clean_upstream) if clean_upstream else []
             block_tokens = tokenize_ass_tags(clean_eval_tags) if clean_eval_tags else []
+            output_tokens = tokenize_ass_tags(clean_out_tags) if clean_out_tags else []
 
             pos_map = {}
             style_map = {}
             transform_tokens = []
 
-            for tok in upstream_tokens:
-                if tok.collision_key in ("pos_move", "pos", "move", "an", "org") or tok.name in (
-                    "pos",
-                    "move",
-                    "an",
-                    "a",
-                    "org",
-                ):
-                    pos_map[tok.collision_key] = tok
-                elif tok.is_transform:
-                    transform_tokens.append(tok)
-                elif tok.name not in ("r", "p"):
-                    style_map[tok.collision_key] = tok
-
-            for tok in block_tokens:
-                if tok.collision_key in ("pos_move", "pos", "move", "an", "org") or tok.name in (
-                    "pos",
-                    "move",
-                    "an",
-                    "a",
-                    "org",
-                ):
-                    pos_map[tok.collision_key] = tok
-                elif tok.is_transform:
-                    transform_tokens.append(tok)
-                elif tok.name not in ("r", "p"):
-                    style_map[tok.collision_key] = tok
+            # Canonical precedence: upstream (In1..InN) < Builder.Tags < Output.Tags
+            for token_layer in (upstream_tokens, block_tokens, output_tokens):
+                for tok in token_layer:
+                    if _is_line_tok(tok):
+                        pos_map[tok.collision_key] = tok
+                    elif tok.is_transform:
+                        transform_tokens.append(tok)
+                    elif tok.name not in ("r", "p"):
+                        style_map[tok.collision_key] = tok
 
             pos_tokens = list(pos_map.values())
             style_tokens = list(style_map.values())
@@ -698,9 +780,9 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
                         p1_str = "" if re.search(r"\\p[1-9]", style_str + pos_str) else r"\p1"
                         fscx_str = "" if re.search(r"\\fscx", style_str) else r"\fscx100"
                         fscy_str = "" if re.search(r"\\fscy", style_str) else r"\fscy100"
-                        head_tags = f"{p1_str}{fscx_str}{fscy_str}{pos_str}{style_str}{head_trans}"
+                        head_tags = f"{block0_pivot_head}{p1_str}{fscx_str}{fscy_str}{'' if block0_pivot_head else pos_str}{style_str}{head_trans}"
                     else:
-                        head_tags = f"{pos_str}{style_str}{head_trans}"
+                        head_tags = f"{block0_pivot_head}{'' if block0_pivot_head else pos_str}{style_str}{head_trans}"
                     blocks.append(f"{{{head_tags}}}{item_val}" if head_tags else f"{item_val}")
                 else:
                     all_trans_str = "".join(all_transforms)
@@ -708,15 +790,15 @@ def eval_builder(self, node_id, node, props, context, output_slot_index=0):
                         p1_str = "" if re.search(r"\\p[1-9]", style_str + pos_str) else r"\p1"
                         fscx_str = "" if re.search(r"\\fscx", style_str) else r"\fscx100"
                         fscy_str = "" if re.search(r"\\fscy", style_str) else r"\fscy100"
-                        head_tags = f"{p1_str}{fscx_str}{fscy_str}{pos_str}{style_str}{all_trans_str}"
+                        head_tags = f"{block0_pivot_head}{p1_str}{fscx_str}{fscy_str}{'' if block0_pivot_head else pos_str}{style_str}{all_trans_str}"
                     else:
-                        head_tags = f"{pos_str}{style_str}{all_trans_str}"
+                        head_tags = f"{block0_pivot_head}{'' if block0_pivot_head else pos_str}{style_str}{all_trans_str}"
                     blocks.append(f"{{{head_tags}}}{item_val}" if head_tags else f"{item_val}")
             else:
                 if inject_r:
                     blk_trans = trans_str if trans_str else "".join(all_transforms)
                     if mode_val == "shape":
-                        p1_str = "" if re.search(r"\\p[1-9]", style_str + pos_str) else r"\p1"
+                        p1_str = "" if re.search(r"\\p[1-9]", style_str) else r"\p1"
                         fscx_str = "" if re.search(r"\\fscx", style_str) else r"\fscx100"
                         fscy_str = "" if re.search(r"\\fscy", style_str) else r"\fscy100"
                         blk_tags = f"\\r{p1_str}{fscx_str}{fscy_str}{style_str}{blk_trans}"

@@ -133,129 +133,6 @@ def scale_shape_x(drawing: str, factor: float) -> str:
     res = _join_shape_tokens(out_tokens, trailing_space=False)
     return f"{tags_prefix}{res}" if tags_prefix else res
 
-def shape_circle(context):
-    return "m 50 0 b 22 0 0 22 0 50 b 0 78 22 100 50 100 b 78 100 100 78 100 50 b 100 22 78 0 50 0 "
-
-def shape_square(context):
-    return "m 0 0 l 0 100 l 100 100 l 100 0 l 0 0 "
-
-def shape_rectangle(context):
-    return "m 0 0 l 0 100 l 100 100 l 100 0 l 0 0 "
-
-def shape_triangle(context):
-    return "m 50 0 l 0 86 l 100 86 l 50 0 "
-
-def shape_rhombus(context):
-    return "m 50 0 l 0 50 l 50 100 l 100 50 l 50 0 "
-
-def shape_rounded_corners(context):
-    return "m 20 0 b 8 0 0 8 0 20 l 0 80 b 0 92 8 100 20 100 l 80 100 b 92 100 100 92 100 80 l 100 20 b 100 8 92 0 80 0 l 20 0 "
-
-def shape_pentagon(context):
-    return "m 50 0 l 0 36 l 19 95 l 81 95 l 100 36 l 50 0 "
-
-def shape_hexagon(context):
-    return "m 100 43.301 l 75 0 l 25 0 l 0 43.301 l 25 86.602 l 75 86.602 l 100 43.301 "
-
-def shape_octagon(context):
-    return "m 29 0 l 0 29 l 0 71 l 29 100 l 71 100 l 100 71 l 100 29 l 71 0 l 29 0 "
-
-def shape_star(context):
-    return "m 38 36 l 0 36 l 31 59 l 20 95 l 50 72 l 81 94 l 69 59 l 100 36 l 62 36 l 50 0 l 38 36 "
-
-def shape_heart(context):
-    return "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 106 b 75 71 100 68 100 40 b 100 16 68 0 50 25 "
-
-def shape_star_1t(context):
-    return "m 0 35 l 29 56 l 33 55 b 37 44 42 66 34 58 l 30 60 l 18 95 l 48 73 l 48 69 b 38 63 60 63 51 69 l 51 73 l 81 95 l 70 60 l 65 58 b 57 65 63 44 66 55 l 71 56 l 100 35 l 63 35 l 61 39 b 64 48 47 36 59 36 l 61 33 l 50 0 l 38 33 l 40 36 b 52 36 36 49 38 39 l 36 35 l 0 35 "
-
-def shape_star_2t(context):
-    return "m 31 26 b 0 29 0 29 14 58 b 0 87 0 87 31 89 b 50 116 50 116 69 89 b 100 87 100 87 86 58 b 100 29 100 29 69 26 b 50 0 50 0 31 26 l 33 29 b 50 16 50 16 67 29 b 86 37 86 37 83 58 b 86 79 86 79 67 87 b 50 100 50 100 33 87 b 14 79 14 79 17 58 b 14 37 14 37 33 29 "
-
-def shape_star_3t(context):
-    return "m 31 26 b 0 29 0 29 14 58 b 0 87 0 87 31 89 b 50 116 50 116 69 89 b 100 87 100 87 86 58 b 100 29 100 29 69 26 b 50 0 50 0 31 26 "
-
-def shape_star_4t(context):
-    return "m 25 72 l 18 61 l 0 87 l 33 87 b 42 72 53 53 25 72 m 50 87 l 37 87 l 50 116 l 67 87 b 58 72 47 53 50 87 m 75 72 l 69 83 l 100 87 l 83 58 b 66 58 45 58 75 72 m 75 43 l 82 54 l 100 29 l 67 29 b 58 45 47 63 75 43 m 50 29 l 63 29 l 50 0 l 33 29 b 42 45 53 63 50 29 m 25 43 l 31 32 l 0 29 l 16 58 b 34 58 54 58 25 43 "
-
-def shape_star_5t(context):
-    return "m 33 29 l 0 29 l 50 116 l 100 29 l 33 29 l 50 0 l 100 87 l 0 87 l 33 29 "
-
-def shape_star_6t(context):
-    return "m 36 33 b 0 36 0 36 27 60 b 20 95 20 95 50 77 b 81 95 81 95 73 60 b 100 36 100 36 64 33 b 50 0 50 0 36 33 m 61 35 b 95 38 95 38 69 59 b 78 90 78 90 50 73 b 23 90 23 90 31 59 b 6 38 6 38 39 35 b 50 6 50 6 61 35 "
-
-def shape_star_7t(context):
-    return "m 36 33 b 0 36 0 36 27 60 b 20 95 20 95 50 77 b 81 95 81 95 73 60 b 100 36 100 36 64 33 b 50 0 50 0 36 33 "
-
-def shape_star_8t(context):
-    return "m 39 36 b 0 36 0 36 31 59 b 20 95 20 95 50 72 b 81 95 81 95 69 59 b 100 36 100 36 62 36 b 50 0 50 0 39 36 "
-
-def shape_star_9t(context):
-    return "m 0 29 l 16 58 l 0 87 l 33 87 l 50 116 l 67 87 l 100 87 l 84 58 l 100 29 l 67 29 l 50 0 l 33 29 l 0 29 l 10 35 l 37 35 l 50 12 l 63 35 l 90 35 l 77 58 l 90 81 l 63 81 l 50 104 l 37 81 l 10 81 l 23 58 l 10 35 "
-
-def shape_star_10t(context):
-    return "m 0 29 l 16 58 l 0 87 l 33 87 l 50 116 l 67 87 l 100 87 l 84 58 l 100 29 l 67 29 l 50 0 l 33 29 l 0 29 "
-
-def shape_heart_2t(context):
-    return "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 100 b 75 71 100 68 100 40 b 100 16 68 0 50 25 m 79 27 b 74 25 76 20 81 22 b 90 26 93 36 93 43 b 93 48 87 48 87 43 b 87 39 86 30 79 27 "
-
-def shape_heart_border(context):
-    return "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 100 b 75 71 100 68 100 40 b 100 16 68 0 50 25 l 50 28 b 69 2 98 18 98 40 b 98 66 74 69 50 97 b 25 69 2 66 2 40 b 2 18 31 2 50 28 "
-
-def shape_flare_1t(context):
-    return "m 0 0 l 47 50 l 0 100 l 50 53 l 100 100 l 53 50 l 100 0 l 50 47 l 0 0 m 42 50 b 42 61 58 61 58 50 b 58 39 42 39 42 50 "
-
-def shape_flare_2t(context):
-    return "m 0 0 l 45 50 l 0 100 l 50 55 l 100 100 l 55 50 l 100 0 l 50 45 l 0 0 m 40 50 b 40 64 60 64 60 50 b 60 36 40 36 40 50 "
-
-def shape_flare_3t(context):
-    return "m 0 0 b 35 39 61 65 100 100 b 65 61 39 35 0 0 m 100 0 b 61 35 35 61 0 100 b 39 65 65 39 100 0 "
-
-def shape_flare_4t(context):
-    return "m 50 100 b 52 69 52 31 50 0 b 48 31 48 69 50 100 m 0 50 b 31 52 69 52 100 50 b 69 48 31 48 0 50 "
-
-def shape_clover(context):
-    return "m 1 99 l 4 106 b 21 99 44 83 53 56 b 51 73 40 88 56 98 b 72 106 80 90 77 82 b 85 86 100 82 100 69 b 100 58 87 52 64 54 b 52 55 51 50 68 48 b 85 46 94 40 95 29 b 96 18 80 10 70 19 b 70 0 40 0 40 21 b 40 33 47 37 50 43 b 54 50 52 54 47 47 b 39 38 31 26 19 27 b 0 29 0 49 13 53 b 0 58 3 80 19 79 b 39 78 40 62 51 55 b 42 79 23 92 1 99 "
-
-def shape_feather(context):
-    return "m 0 0 b 0 20 10 28 27 34 b 10 33 47 49 54 55 b 62 62 72 77 78 75 l 80 78 l 90 79 b 94 86 96 94 97 100 l 100 100 b 99 93 96 84 93 78 b 100 56 88 41 73 30 l 73 39 l 69 28 b 62 24 55 23 49 19 l 48 24 l 45 19 b 31 10 13 12 0 0 m 91 74 l 88 75 b 79 49 57 40 46 35 b 22 25 8 15 2 5 b 11 17 22 23 48 34 b 64 41 82 51 91 74 "
-
-def shape_feather_2(context):
-    return "m 99 8 l 87 18 b 83 13 75 18 75 23 b 69 19 68 29 62 27 b 53 27 50 21 44 21 b 38 15 31 11 21 8 b 14 2 7 0 4 2 b 0 16 11 37 29 43 b 40 49 65 50 78 31 b 83 34 93 29 89 20 l 100 9 "
-
-def shape_gear(context):
-    return "m 3 70 l 3 70 l 17 69 l 25 78 l 22 92 l 30 97 l 40 86 l 53 86 l 60 99 l 70 96 l 68 82 l 79 73 l 92 78 l 97 69 l 86 60 l 86 46 l 100 38 l 96 29 l 82 31 l 74 21 l 77 7 l 70 3 l 60 14 l 46 13 l 38 0 l 30 2 l 30 18 l 20 26 l 6 23 l 1 31 l 13 41 l 12 53 l 0 61 l 3 70 m 24 49 b 24 15 74 15 74 49 b 74 83 24 83 24 49 "
-
-def shape_bubble(context):
-    return "m 50 100 b 78 100 100 78 100 50 b 100 22 78 0 50 0 b 22 0 0 22 0 50 b 0 78 22 100 50 100 m 50 1 b 79 1 99 21 99 50 b 99 76 80 93 68 96 b 62 98 66 94 50 94 b 34 94 38 98 32 96 b 20 93 1 78 1 50 b 1 22 22 1 50 1 m 88 22 b 79 11 75 14 85 24 b 92 38 94 33 88 22 m 12 15 b 12 19 18 19 18 15 b 18 11 12 11 12 15 m 14 16 l 15 30 l 16 16 l 30 15 l 16 14 l 15 0 l 14 14 l 0 15 m 50 94 b 63 94 61 100 52 100 b 42 100 38 94 50 94 "
-
-def shape_pixel(context):
-    return "m 0 0 l 0 1 l 1 1 l 1 0 "
-
-def shape_musical_note_1(context):
-    return "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 15 b 46 18 53 25 56 36 b 56 18 48 8 33 0 l 33 70 "
-
-def shape_musical_note_2(context):
-    return "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 27 l 93 18 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70 "
-
-def shape_musical_note_3(context):
-    return "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 36 l 93 27 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70 m 40 29 l 40 18 l 93 8 l 93 20 l 40 29 "
-
-def shape_musical_note_4(context):
-    return "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 28 l 93 18 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70 m 35 73 l 35 13 l 98 2 l 98 59 b 98 77 87 83 79 83 b 70 83 62 77 62 67 b 62 53 76 44 95 58 l 95 16 l 38 27 l 38 74 b 38 91 27 98 19 98 b 10 98 2 91 2 82 b 2 68 16 59 35 73 "
-
-def shape_sakura_flower(context):
-    return "m 50 40 l 35 0 b 10 10 0 32 0 61 b 0 88 15 117 50 130 b 85 117 100 88 100 61 b 100 32 90 10 65 0 l 50 40 "
-
-def shape_sakura_flower_1t(context):
-    return "m 41 57 b 23 57 1 53 0 82 b 26 97 34 76 44 60 l 11 76 l 41 57 m 47 62 b 38 78 23 95 50 110 b 76 95 62 78 52 62 l 50 99 l 47 62 m 56 60 b 66 76 73 97 100 82 b 99 53 77 57 58 57 l 89 76 l 56 60 m 44 50 b 34 33 26 13 0 27 b 1 57 23 53 41 53 l 11 33 l 44 50 m 52 47 b 62 32 76 15 50 0 b 23 15 38 32 47 47 l 50 12 l 52 47 m 58 53 b 77 53 99 57 100 27 b 73 13 66 33 56 50 l 89 33 l 58 53 "
-
-def shape_sakura_flower_2t(context):
-    return "m 50 52 l 50 40 l 16 20 l 0 28 l 0 46 l 15 55 l 27 46 l 14 36 l 50 52 m 46 54 l 35 48 l 0 67 l 0 86 l 16 94 l 30 86 l 30 72 l 14 79 l 46 54 m 46 59 l 34 67 l 34 104 l 50 114 l 66 104 l 66 88 l 52 81 l 50 100 l 46 59 m 50 62 l 50 75 l 84 94 l 100 86 l 100 67 l 85 60 l 73 67 l 87 79 l 50 62 m 54 60 l 66 65 l 100 46 l 100 28 l 84 20 l 69 28 l 70 44 l 87 36 l 54 60 m 54 55 l 66 47 l 66 10 l 50 0 l 34 10 l 34 26 l 48 34 l 50 14 l 54 55 "
-
-def shape_sakura_flower_3t(context):
-    return "m 47 49 b 25 49 10 52 0 63 l 0 78 l 12 85 b 21 85 26 80 31 75 b 33 69 36 63 39 58 l 18 67 l 47 49 m 44 55 b 35 70 30 84 32 102 l 47 110 l 60 102 b 61 92 61 85 59 80 b 54 76 50 70 48 65 l 47 89 l 44 55 m 48 58 b 55 73 66 88 82 92 l 95 84 l 95 69 b 90 64 85 62 78 60 b 73 61 66 62 60 61 l 79 75 l 48 58 m 53 57 b 71 60 91 54 100 46 l 100 31 l 86 22 b 79 24 72 28 68 33 b 67 39 65 45 61 50 l 80 40 l 53 57 m 56 53 b 65 39 69 24 68 8 l 53 0 l 39 8 b 38 15 38 21 41 27 b 45 31 49 36 52 41 l 53 20 l 56 53 m 52 49 b 47 34 31 21 18 15 l 4 24 l 4 39 b 9 44 15 47 23 48 b 29 46 35 46 41 46 l 22 33 l 52 49 "
-
 
 import math
 
@@ -347,15 +224,7 @@ def resolve_shape_anchor(drawing, anchor="center", context=None):
     """
     min_x, min_y, max_x, max_y, cx, cy = get_shape_bbox_metrics(drawing)
 
-    pos_x, pos_y = 0.0, 0.0
-    if isinstance(context, dict):
-        unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
-        try:
-            pos_x = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
-        except: pos_x = 0.0
-        try:
-            pos_y = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
-        except: pos_y = 0.0
+    pos_x, pos_y = resolve_unit_origin(context)
 
     anchor_str = str(anchor or "center").strip().lower()
 
@@ -373,6 +242,46 @@ def resolve_shape_anchor(drawing, anchor="center", context=None):
         base_x, base_y = 0.0, 0.0
 
     return ref_x, ref_y, base_x, base_y, min_x, min_y, max_x, max_y, cx, cy
+
+
+def resolve_unit_origin(context=None, upstream_overridden=None, upstream_px=0.0, upstream_py=0.0):
+    """Resolve the canonical parent screen-space origin ``(parent_x, parent_y)`` for shape and particle generators.
+
+    Precedence:
+        1. Explicit upstream position override (``upstream_overridden`` or ``context['pos_overridden']``).
+        2. Output ``origin_align`` base coordinates (``context['_base_unit_x']``, ``context['_base_unit_y']``).
+        3. Bound unit origin coordinates (``context['fx_pos_x']``, ``context['fx_pos_y']``).
+        4. Unit / line geometric fallback (``center`` / ``x``, ``middle`` / ``y``, or ``0.0``).
+
+    Args:
+        context: Active DAG execution context dictionary.
+        upstream_overridden: Optional boolean indicating whether an upstream node explicitly
+            overrode ``pos_x`` / ``pos_y``; when ``None``, reads ``context.get('pos_overridden')``.
+        upstream_px: Upstream X coordinate when ``upstream_overridden`` is ``True``.
+        upstream_py: Upstream Y coordinate when ``upstream_overridden`` is ``True``.
+
+    Returns:
+        tuple[float, float]: Resolved ``(parent_x, parent_y)`` coordinates.
+    """
+    ctx = context if isinstance(context, dict) else {}
+    if upstream_overridden is True:
+        return float(upstream_px), float(upstream_py)
+    if upstream_overridden is None and ctx.get("pos_overridden"):
+        return float(ctx.get("pos_x", 0.0)), float(ctx.get("pos_y", 0.0))
+
+    if "_base_unit_x" in ctx and "_base_unit_y" in ctx:
+        return float(ctx["_base_unit_x"]), float(ctx["_base_unit_y"])
+    if "fx_pos_x" in ctx and "fx_pos_y" in ctx:
+        return float(ctx["fx_pos_x"]), float(ctx["fx_pos_y"])
+
+    unit = ctx.get("active_unit") or ctx.get("char") or ctx.get("syl") or ctx.get("word")
+    line = ctx.get("active_line") or ctx.get("line")
+    if not line and unit is not None and hasattr(unit, "line"):
+        line = getattr(unit, "line", None)
+
+    px = float(getattr(unit, "center", getattr(unit, "x", getattr(line, "center", getattr(line, "x", 0.0))))) if (unit or line) else float(ctx.get("pos_x", ctx.get("x", 0.0)))
+    py = float(getattr(unit, "middle", getattr(unit, "y", getattr(line, "middle", getattr(line, "y", 0.0))))) if (unit or line) else float(ctx.get("pos_y", ctx.get("y", 0.0)))
+    return px, py
 
 
 def resolve_piece_anchor(piece_code, piece_cx=0.0, piece_cy=0.0, parent_x=0.0, parent_y=0.0, anchor="pieces", context=None):
@@ -522,6 +431,10 @@ def resolve_piece_anchor(piece_code, piece_cx=0.0, piece_cy=0.0, parent_x=0.0, p
     }
 
 
+_SHAPE_MANIPULATOR_CACHE = OrderedDict()
+_MAX_SHAPE_MANIPULATOR_CACHE = 512
+
+
 def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, offset_x=0.0, offset_y=0.0, offset_border=0.0, mode="center", op_mode="scale", density=2.0, angle_x=0.0, angle_y=0.0, angle_z=0.0, axis=None, t=1.0, skew_x=0.0, skew_y=0.0, **kwargs):
     """Executes high-level vector manipulation operations across 8 specialised transformation modes.
 
@@ -585,6 +498,50 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
 
     op = str(op_mode or kwargs.get("operation", kwargs.get("mode", "Scale"))).strip().lower()
 
+    # Fast-path LRU cache when all parameters are already concrete scalars (respects progressive t)
+    _manip_cache_key = None
+    if (
+        not kwargs
+        and isinstance(scale_x, (int, float))
+        and isinstance(scale_y, (int, float))
+        and isinstance(rot, (int, float))
+        and isinstance(offset_x, (int, float))
+        and isinstance(offset_y, (int, float))
+        and isinstance(offset_border, (int, float))
+        and isinstance(density, (int, float))
+        and isinstance(angle_x, (int, float))
+        and isinstance(angle_y, (int, float))
+        and isinstance(angle_z, (int, float))
+        and isinstance(skew_x, (int, float))
+        and isinstance(skew_y, (int, float))
+    ):
+        mode_norm = str(mode or "center").strip().lower()
+        pos_key = None
+        if mode_norm == "absolute" and isinstance(context, dict):
+            px_c, py_c = resolve_unit_origin(context)
+            pos_key = (round(px_c, 3), round(py_c, 3))
+        from domain.source_metadata import get_video_x_correct_factor
+        v_factor_key = round(get_video_x_correct_factor(context), 6)
+        _manip_cache_key = (
+            raw_shp, op, mode_norm, round(t_val, 6),
+            round(float(scale_x), 6), round(float(scale_y), 6), round(float(rot), 6),
+            round(float(offset_x), 6), round(float(offset_y), 6), round(float(offset_border), 6),
+            round(float(density), 6), round(float(angle_x), 6), round(float(angle_y), 6),
+            round(float(angle_z), 6), str(axis), round(float(skew_x), 6), round(float(skew_y), 6),
+            pos_key, v_factor_key,
+        )
+        cached_res = _SHAPE_MANIPULATOR_CACHE.get(_manip_cache_key)
+        if cached_res is not None:
+            _SHAPE_MANIPULATOR_CACHE.move_to_end(_manip_cache_key)
+            return (tags_prefix + cached_res) if cached_res else tags_prefix.strip()
+
+    def _store_manip_cache(res_str):
+        if _manip_cache_key is not None:
+            if len(_SHAPE_MANIPULATOR_CACHE) >= _MAX_SHAPE_MANIPULATOR_CACHE:
+                _SHAPE_MANIPULATOR_CACHE.popitem(last=False)
+            _SHAPE_MANIPULATOR_CACHE[_manip_cache_key] = res_str
+        return (tags_prefix + res_str) if res_str else tags_prefix.strip()
+
     if "matrix" in op or "matriz" in op:
         sx = scale_x if (scale_x is not None and str(scale_x).strip() != "") else kwargs.get("sx", kwargs.get("scale_x", 100.0))
         sy = scale_y if (scale_y is not None and str(scale_y).strip() != "") else kwargs.get("sy", kwargs.get("scale_y", 100.0))
@@ -601,23 +558,23 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
         res = _shape_matrix_transform(raw_shp, scale_x=sx, scale_y=sy, skew_x=skx, skew_y=sky,
                                       angle_x=ax, angle_y=ay, angle_z=az, offset_x=ox, offset_y=oy,
                                       offset_border=ob, axis=ax_val, density=dens, anchor=mode, t=t_val, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _store_manip_cache(res)
     elif "redibuj" in op or "redraw" in op:
         d = density if (density is not None and str(density).strip() != "") else kwargs.get("factor", 2.0)
         res = _shape_redraw_bezier(raw_shp, factor=d, anchor=mode, t=t_val, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _store_manip_cache(res)
     elif "giro" in op or "3d" in op or "rot" in op or "rotate" in op:
         ax = angle_x if (angle_x is not None and str(angle_x).strip() != "") else kwargs.get("ang_x", 0.0)
         ay = angle_y if (angle_y is not None and str(angle_y).strip() != "") else kwargs.get("ang_y", 0.0)
         az = angle_z if (angle_z is not None and str(angle_z).strip() != "") else kwargs.get("ang_z", kwargs.get("rot", kwargs.get("angle", rot)))
         res = _shape_rotate_3d(raw_shp, angle_x=ax, angle_y=ay, angle_z=az, anchor=mode, t=t_val, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _store_manip_cache(res)
     elif "refle" in op or "reflect" in op or "espejo" in op:
         ax_val = axis if axis is not None else kwargs.get("axis", "y")
         ox = offset_x if (offset_x is not None and str(offset_x).strip() != "") else kwargs.get("off_x", 0.0)
         oy = offset_y if (offset_y is not None and str(offset_y).strip() != "") else kwargs.get("off_y", 0.0)
         res = _shape_reflect(raw_shp, axis=ax_val, offset_x=ox, offset_y=oy, anchor=mode, t=t_val, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _store_manip_cache(res)
 
     delta = _eval_num_expr(offset_border, context, 0.0) if (offset_border is not None and offset_border != "") else 0.0
     delta = delta * t_val
@@ -651,7 +608,8 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -694,7 +652,7 @@ def shape_manipulator(context, drawing="", scale_x=1.0, scale_y=1.0, rot=0.0, of
             i += 1
 
     res = _join_shape_tokens(out_tokens, trailing_space=True)
-    return tags_prefix + res if tags_prefix else res
+    return _store_manip_cache(res)
 
 
 def _shape_matrix_transform(drawing, scale_x=100.0, scale_y=100.0, skew_x=0.0, skew_y=0.0,
@@ -810,7 +768,8 @@ def _shape_matrix_transform(drawing, scale_x=100.0, scale_y=100.0, skew_x=0.0, s
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -1117,7 +1076,8 @@ def _shape_rotate_3d(drawing, angle_x=0.0, angle_y=0.0, angle_z=0.0, anchor="cen
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -2262,9 +2222,888 @@ def _shape_flexor(drawing, curve=None, t=1.0, bend=30.0, axis="x", anchor="cente
     return _join_shape_tokens(out_tokens, trailing_space=True)
 
 
-_SHAPE_DISTORT_CONTOUR_CACHE = {}
+_SHAPE_DISTORT_CONTOUR_CACHE = OrderedDict()
+_MAX_SHAPE_DISTORT_CONTOUR_CACHE = 512
 
-def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center", energy=0.35, context=None, **kwargs):
+
+def _distort_cache_get(cache_key):
+    """Retrieve a cached distort contour/partition payload with LRU refresh."""
+    val = _SHAPE_DISTORT_CONTOUR_CACHE.get(cache_key)
+    if val is not None:
+        _SHAPE_DISTORT_CONTOUR_CACHE.move_to_end(cache_key)
+    return val
+
+
+def _distort_cache_put(cache_key, value):
+    """Store a distort contour/partition payload under bounded LRU eviction."""
+    _SHAPE_DISTORT_CONTOUR_CACHE[cache_key] = value
+    _SHAPE_DISTORT_CONTOUR_CACHE.move_to_end(cache_key)
+    while len(_SHAPE_DISTORT_CONTOUR_CACHE) > _MAX_SHAPE_DISTORT_CONTOUR_CACHE:
+        _SHAPE_DISTORT_CONTOUR_CACHE.popitem(last=False)
+    return value
+
+
+def _distort_parse_ass_sparse_beziers(draw_str, close_contours=True):
+    """Parse an ASSDraw string into lists of sparse cubic Bezier commands.
+
+    When close_contours is True, any open contour whose last endpoint does not match its
+    initial move point receives a closing linear Bezier segment so Clipper polygons and
+    glyph outlines never lose their closing edge.
+    """
+    tokens = draw_str.strip().split()
+    contours = []
+    curr_cmds = []
+    curr_cmd = 'm'
+    i = 0
+    last_pt = (0.0, 0.0)
+    start_pt = None
+
+    def _finalize_contour(cmds):
+        if not cmds:
+            return
+        if close_contours and start_pt is not None and len(cmds) >= 2:
+            if math.hypot(last_pt[0] - start_pt[0], last_pt[1] - start_pt[1]) > 1e-2:
+                p0, p3 = last_pt, start_pt
+                p1 = (p0[0] + (p3[0] - p0[0]) / 3.0, p0[1] + (p3[1] - p0[1]) / 3.0)
+                p2 = (p0[0] + 2.0 * (p3[0] - p0[0]) / 3.0, p0[1] + 2.0 * (p3[1] - p0[1]) / 3.0)
+                cmds.append(('b', p0, p1, p2, p3))
+        contours.append(cmds)
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.isalpha() and tok.lower() in ('m', 'l', 'b', 's', 'p', 'c'):
+            curr_cmd = tok.lower()
+            i += 1
+            if curr_cmd == 'm' and curr_cmds:
+                _finalize_contour(curr_cmds)
+                curr_cmds = []
+                start_pt = None
+            continue
+        try:
+            if curr_cmd == 'm':
+                x, y = float(tok), float(tokens[i + 1])
+                last_pt = (x, y)
+                start_pt = (x, y)
+                curr_cmds.append(('m', (x, y)))
+                i += 2
+                curr_cmd = 'l'
+            elif curr_cmd == 'l':
+                x, y = float(tok), float(tokens[i + 1])
+                p0, p3 = last_pt, (x, y)
+                p1 = (p0[0] + (p3[0] - p0[0]) / 3.0, p0[1] + (p3[1] - p0[1]) / 3.0)
+                p2 = (p0[0] + 2.0 * (p3[0] - p0[0]) / 3.0, p0[1] + 2.0 * (p3[1] - p0[1]) / 3.0)
+                curr_cmds.append(('b', p0, p1, p2, p3))
+                last_pt = p3
+                i += 2
+            elif curr_cmd == 'b':
+                x1, y1 = float(tokens[i]), float(tokens[i + 1])
+                x2, y2 = float(tokens[i + 2]), float(tokens[i + 3])
+                x3, y3 = float(tokens[i + 4]), float(tokens[i + 5])
+                p0 = last_pt
+                p1, p2, p3 = (x1, y1), (x2, y2), (x3, y3)
+                curr_cmds.append(('b', p0, p1, p2, p3))
+                last_pt = p3
+                i += 6
+            else:
+                i += 1
+        except Exception:
+            i += 1
+    _finalize_contour(curr_cmds)
+    return contours
+
+
+def _distort_get_bezier_stats(bez_list):
+    """Compute signed area, bbox centre, and bounding box of a Bezier contour."""
+    pts = []
+    for b in bez_list:
+        if b[0] == 'm':
+            pts.append(b[1])
+        elif b[0] == 'b':
+            p0, p1, p2, p3 = b[1], b[2], b[3], b[4]
+            for step in range(1, 9):
+                u = step / 8.0
+                u2 = u * u
+                u3 = u2 * u
+                inv = 1.0 - u
+                inv2 = inv * inv
+                inv3 = inv2 * inv
+                x = inv3 * p0[0] + 3.0 * inv2 * u * p1[0] + 3.0 * inv * u2 * p2[0] + u3 * p3[0]
+                y = inv3 * p0[1] + 3.0 * inv2 * u * p1[1] + 3.0 * inv * u2 * p2[1] + u3 * p3[1]
+                pts.append((x, y))
+    n_pts = len(pts)
+    if n_pts < 3:
+        return 0.0, (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+    area = sum(pts[k][0] * pts[(k + 1) % n_pts][1] - pts[(k + 1) % n_pts][0] * pts[k][1] for k in range(n_pts)) / 2.0
+    min_x = min(p[0] for p in pts)
+    max_x = max(p[0] for p in pts)
+    min_y = min(p[1] for p in pts)
+    max_y = max(p[1] for p in pts)
+    cx = (min_x + max_x) / 2.0
+    cy = (min_y + max_y) / 2.0
+    return area, (cx, cy), (min_x, max_x, min_y, max_y)
+
+
+def _distort_ensure_bezier_winding(bez_list, should_be_cw):
+    """Orient a Bezier contour clockwise (outer) or counter-clockwise (hole)."""
+    area, _, _ = _distort_get_bezier_stats(bez_list)
+    is_cw = area > 0
+    if is_cw != should_be_cw:
+        beziers_only = [b for b in bez_list if b[0] == 'b']
+        rev_b = []
+        for b in reversed(beziers_only):
+            rev_b.append(('b', b[4], b[3], b[2], b[1]))
+        start_pt = rev_b[0][1] if rev_b else (0.0, 0.0)
+        return [('m', start_pt)] + rev_b
+    return bez_list
+
+
+def _distort_bezier_len(p0, p1, p2, p3):
+    """Approximate arc length of a cubic Bezier segment."""
+    chord = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+    poly = (
+        math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        + math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        + math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+    )
+    return (chord + poly) / 2.0
+
+
+def _distort_split_bezier(p0, p1, p2, p3, u=0.5):
+    """Subdivide a cubic Bezier segment at parameter u via De Casteljau."""
+    p01 = (p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u)
+    p12 = (p1[0] + (p2[0] - p1[0]) * u, p1[1] + (p2[1] - p1[1]) * u)
+    p23 = (p2[0] + (p3[0] - p2[0]) * u, p2[1] + (p3[1] - p2[1]) * u)
+    p012 = (p01[0] + (p12[0] - p01[0]) * u, p01[1] + (p12[1] - p01[1]) * u)
+    p123 = (p12[0] + (p23[0] - p12[0]) * u, p12[1] + (p23[1] - p12[1]) * u)
+    p0123 = (p012[0] + (p123[0] - p012[0]) * u, p012[1] + (p123[1] - p012[1]) * u)
+    return ('b', p0, p01, p012, p0123), ('b', p0123, p123, p23, p3)
+
+
+def _distort_equalize_beziers(bez_cmds, target_count):
+    """Subdivide longest Bezier segments until contour has target_count segments."""
+    res = [b for b in bez_cmds if b[0] == 'b']
+    if not res:
+        return []
+    while len(res) < target_count:
+        longest_idx = 0
+        max_l = -1.0
+        for idx, b in enumerate(res):
+            seg_l = _distort_bezier_len(b[1], b[2], b[3], b[4])
+            if seg_l > max_l:
+                max_l = seg_l
+                longest_idx = idx
+        b = res[longest_idx]
+        b1, b2 = _distort_split_bezier(b[1], b[2], b[3], b[4], 0.5)
+        res = res[:longest_idx] + [b1, b2] + res[longest_idx + 1:]
+    return res
+
+
+def _distort_align_bezier_phase(bA, bB):
+    """Find cyclic shift of bB minimising squared vertex distance to bA."""
+    m_cnt = len(bA)
+    if m_cnt < 2:
+        return bA, bB
+    best_dist = float('inf')
+    best_shift = 0
+    step_coarse = max(1, m_cnt // 16)
+    for shift in range(0, m_cnt, step_coarse):
+        cand = bB[shift:] + bB[:shift]
+        d = sum((bA[k][1][0] - cand[k][1][0]) ** 2 + (bA[k][1][1] - cand[k][1][1]) ** 2 for k in range(0, m_cnt, max(1, m_cnt // 8)))
+        if d < best_dist:
+            best_dist = d
+            best_shift = shift
+
+    fine_start = max(0, best_shift - step_coarse * 2)
+    fine_end = min(m_cnt, best_shift + step_coarse * 2 + 1)
+    best_dist = float('inf')
+    best_B = bB
+    for shift in range(fine_start, fine_end):
+        cand = bB[shift:] + bB[:shift]
+        d = sum((bA[k][1][0] - cand[k][1][0]) ** 2 + (bA[k][1][1] - cand[k][1][1]) ** 2 for k in range(m_cnt))
+        if d < best_dist:
+            best_dist = d
+            best_B = cand
+    return bA, best_B
+
+
+def _distort_group_bezier_islands(raw_beziers):
+    """Group Bezier contours into outer islands with their enclosed holes."""
+    data = []
+    for b_list in raw_beziers:
+        area, center, bbox = _distort_get_bezier_stats(b_list)
+        data.append({'beziers': b_list, 'area': area, 'center': center, 'bbox': bbox})
+
+    sorted_data = sorted(data, key=lambda c: abs(c['area']), reverse=True)
+    outers = []
+    holes = []
+    for c in sorted_data:
+        c_min_x, c_max_x, c_min_y, c_max_y = c['bbox']
+        is_hole = False
+        for parent in outers:
+            p_min_x, p_max_x, p_min_y, p_max_y = parent['bbox']
+            if p_min_x - 1.0 <= c_min_x and c_max_x <= p_max_x + 1.0 and p_min_y - 1.0 <= c_min_y and c_max_y <= p_max_y + 1.0:
+                is_hole = True
+                break
+        if is_hole:
+            holes.append(c)
+        else:
+            outers.append(c)
+
+    outers.sort(key=lambda o: o['bbox'][0])
+
+    islands = [{'outer': o, 'holes': []} for o in outers]
+    for h in holes:
+        h_cx, h_cy = h['center']
+        best_isl = None
+        for isl in islands:
+            o_min_x, o_max_x, o_min_y, o_max_y = isl['outer']['bbox']
+            if o_min_x - 3.0 <= h_cx <= o_max_x + 3.0 and o_min_y - 3.0 <= h_cy <= o_max_y + 3.0:
+                best_isl = isl
+                break
+        if best_isl:
+            best_isl['holes'].append(h)
+        elif islands:
+            islands[-1]['holes'].append(h)
+    return islands
+
+
+def _distort_closest_point_on_outline(isl, target_center):
+    """Return the vertex on an island outer contour closest to target_center."""
+    best_pt = None
+    best_d = float('inf')
+    for b in isl['outer']['beziers']:
+        if b[0] == 'm':
+            pt = b[1]
+        elif b[0] == 'b':
+            pt = b[4]
+        else:
+            continue
+        d = (pt[0] - target_center[0]) ** 2 + (pt[1] - target_center[1]) ** 2
+        if d < best_d:
+            best_d = d
+            best_pt = pt
+    return best_pt if best_pt is not None else isl['outer']['center']
+
+
+def _distort_beziers_to_assdraw(raw_contours):
+    """Serialise a list of sparse Bezier contours back to an ASSDraw string."""
+    parts = []
+    for cnt in raw_contours:
+        for cmd in cnt:
+            if cmd[0] == 'm':
+                parts.append(f"m {cmd[1][0]:.3f} {cmd[1][1]:.3f}")
+            elif cmd[0] == 'b':
+                _, _, p1, p2, p3 = cmd
+                parts.append(f"b {p1[0]:.3f} {p1[1]:.3f} {p2[0]:.3f} {p2[1]:.3f} {p3[0]:.3f} {p3[1]:.3f}")
+    return " ".join(parts)
+
+
+def _distort_append_island_pair(pairs, isl_A, isl_B):
+    """Append equalised outer and hole Bezier pairs between two matched islands."""
+    oA_b = _distort_ensure_bezier_winding(isl_A['outer']['beziers'], should_be_cw=True)
+    oB_b = _distort_ensure_bezier_winding(isl_B['outer']['beziers'], should_be_cw=True)
+    m_o = max(len([b for b in oA_b if b[0] == 'b']), len([b for b in oB_b if b[0] == 'b']))
+    if m_o > 0:
+        eq_oA = _distort_equalize_beziers(oA_b, m_o)
+        eq_oB = _distort_equalize_beziers(oB_b, m_o)
+        eq_oA, eq_oB = _distort_align_bezier_phase(eq_oA, eq_oB)
+        pairs.append(('normal', True, eq_oA, eq_oB))
+
+    holes_A = isl_A['holes']
+    holes_B = isl_B['holes']
+    num_h = max(len(holes_A), len(holes_B))
+    for h_idx in range(num_h):
+        if h_idx < len(holes_A) and h_idx < len(holes_B):
+            hA_b = _distort_ensure_bezier_winding(holes_A[h_idx]['beziers'], should_be_cw=False)
+            hB_b = _distort_ensure_bezier_winding(holes_B[h_idx]['beziers'], should_be_cw=False)
+            m_h = max(len([b for b in hA_b if b[0] == 'b']), len([b for b in hB_b if b[0] == 'b']))
+            if m_h > 0:
+                eq_hA = _distort_equalize_beziers(hA_b, m_h)
+                eq_hB = _distort_equalize_beziers(hB_b, m_h)
+                eq_hA, eq_hB = _distort_align_bezier_phase(eq_hA, eq_hB)
+                pairs.append(('normal', False, eq_hA, eq_hB))
+        elif h_idx < len(holes_A):
+            hA_b = _distort_ensure_bezier_winding(holes_A[h_idx]['beziers'], should_be_cw=False)
+            cx_hA, cy_hA = holes_A[h_idx]['center']
+            dest_pt = _distort_closest_point_on_outline(isl_B, (cx_hA, cy_hA))
+            eq_hA = [b for b in hA_b if b[0] == 'b']
+            if eq_hA:
+                coll_B = [('b', dest_pt, dest_pt, dest_pt, dest_pt) for _ in range(len(eq_hA))]
+                pairs.append(('collapsing_hole', False, eq_hA, coll_B))
+        else:
+            hB_b = _distort_ensure_bezier_winding(holes_B[h_idx]['beziers'], should_be_cw=False)
+            cx_hB, cy_hB = holes_B[h_idx]['center']
+            origin_pt = _distort_closest_point_on_outline(isl_A, (cx_hB, cy_hB))
+            eq_hB = [b for b in hB_b if b[0] == 'b']
+            if eq_hB:
+                coll_A = [('b', origin_pt, origin_pt, origin_pt, origin_pt) for _ in range(len(eq_hB))]
+                pairs.append(('emerging_hole', False, coll_A, eq_hB))
+
+
+def _distort_eval_cached_pairs(cached_data, drawing, t_val, s_px, energy_val, anchor, context):
+    """Interpolate cached Bezier pairs at factor t_val and serialise to ASSDraw."""
+    bbox_A = cached_data.get('bbox_A')
+    bbox_B = cached_data.get('bbox_B')
+    if bbox_A and bbox_B:
+        cxA_c, cyA_c, wA_c, hA_c = bbox_A
+        cxB_c, cyB_c, wB_c, hB_c = bbox_B
+        cur_w = wA_c * (1.0 - t_val) + wB_c * t_val
+        cur_h = hA_c * (1.0 - t_val) + hB_c * t_val
+        cur_cx = cxA_c * (1.0 - t_val) + cxB_c * t_val
+        cur_cy = cyA_c * (1.0 - t_val) + cyB_c * t_val
+        scale_t_x = (cur_w / wA_c) if wA_c > 0.001 else 1.0
+        scale_t_y = (cur_h / hA_c) if hA_c > 0.001 else 1.0
+
+        def to_dyn_bbox(pt):
+            return (cur_cx + (pt[0] - cxA_c) * scale_t_x, cur_cy + (pt[1] - cyA_c) * scale_t_y)
+    else:
+        def to_dyn_bbox(pt):
+            return pt
+
+    min_x, max_x = float('inf'), float('-inf')
+    min_y, max_y = float('inf'), float('-inf')
+    active_pairs = []
+    has_pts = False
+
+    for pair_type, is_outer, bA, bB in cached_data['pairs']:
+        if 'collapsing' in pair_type and t_val >= 0.999:
+            continue
+        if 'emerging' in pair_type and t_val <= 0.001:
+            continue
+        m_len = min(len(bA), len(bB))
+        if m_len == 0:
+            continue
+        p0_A = bA[0][1]
+        p0_B = bB[0][1]
+        p0_x = p0_A[0] * (1.0 - t_val) + p0_B[0] * t_val
+        p0_y = p0_A[1] * (1.0 - t_val) + p0_B[1] * t_val
+        p0_mapped = to_dyn_bbox((p0_x, p0_y))
+
+        has_pts = True
+        px0, py0 = p0_mapped
+        if px0 < min_x: min_x = px0
+        if px0 > max_x: max_x = px0
+        if py0 < min_y: min_y = py0
+        if py0 > max_y: max_y = py0
+
+        wave_t = math.sin(math.pi * t_val) if (0.0 < t_val < 1.0) else 0.0
+
+        segs = []
+        for k in range(m_len):
+            segA, segB = bA[k], bB[k]
+            p1_raw_x = segA[2][0] * (1.0 - t_val) + segB[2][0] * t_val
+            p1_raw_y = segA[2][1] * (1.0 - t_val) + segB[2][1] * t_val
+            p2_raw_x = segA[3][0] * (1.0 - t_val) + segB[3][0] * t_val
+            p2_raw_y = segA[3][1] * (1.0 - t_val) + segB[3][1] * t_val
+            p3_raw_x = segA[4][0] * (1.0 - t_val) + segB[4][0] * t_val
+            p3_raw_y = segA[4][1] * (1.0 - t_val) + segB[4][1] * t_val
+
+            if wave_t > 0.0 and energy_val > 0.0:
+                p0_seg_x = segA[1][0] * (1.0 - t_val) + segB[1][0] * t_val
+                p0_seg_y = segA[1][1] * (1.0 - t_val) + segB[1][1] * t_val
+                dx = p3_raw_x - p0_seg_x
+                dy = p3_raw_y - p0_seg_y
+                chord_l = math.hypot(dx, dy)
+                if chord_l > 0.01:
+                    nx = -dy / chord_l
+                    ny = dx / chord_l
+                    h1_x = p1_raw_x - p0_seg_x
+                    h1_y = p1_raw_y - p0_seg_y
+                    h2_x = p2_raw_x - p3_raw_x
+                    h2_y = p2_raw_y - p3_raw_y
+
+                    swell_norm = wave_t * energy_val * min(chord_l * 0.25, 25.0)
+                    handle_scale = 1.0 + wave_t * energy_val * 0.35
+
+                    p1_raw_x = p0_seg_x + h1_x * handle_scale + nx * swell_norm
+                    p1_raw_y = p0_seg_y + h1_y * handle_scale + ny * swell_norm
+                    p2_raw_x = p3_raw_x + h2_x * handle_scale + nx * swell_norm
+                    p2_raw_y = p3_raw_y + h2_y * handle_scale + ny * swell_norm
+
+            p1_m = to_dyn_bbox((p1_raw_x, p1_raw_y))
+            p2_m = to_dyn_bbox((p2_raw_x, p2_raw_y))
+            p3_m = to_dyn_bbox((p3_raw_x, p3_raw_y))
+
+            for pmx, pmy in (p1_m, p2_m, p3_m):
+                if pmx < min_x: min_x = pmx
+                if pmx > max_x: max_x = pmx
+                if pmy < min_y: min_y = pmy
+                if pmy > max_y: max_y = pmy
+
+            segs.append(('b', p0_mapped, p1_m, p2_m, p3_m))
+            p0_mapped = p3_m
+        active_pairs.append(segs)
+
+    if not has_pts:
+        return drawing
+
+    n_min_x, n_max_x = min_x, max_x
+    n_min_y, n_max_y = min_y, max_y
+    n_cx = (n_min_x + n_max_x) / 2.0
+    n_cy = (n_min_y + n_max_y) / 2.0
+
+    anchor_str = str(anchor or "center").strip().lower()
+    if anchor_str == "origin":
+        off_x, off_y = -n_min_x, -n_min_y
+    elif anchor_str == "absolute":
+        pos_x, pos_y = 0.0, 0.0
+        if isinstance(context, dict):
+            unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
+            try:
+                pos_x = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
+            except Exception:
+                pos_x = 0.0
+            try:
+                pos_y = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
+            except Exception:
+                pos_y = 0.0
+        off_x, off_y = pos_x, pos_y
+    else:
+        off_x, off_y = -n_cx, -n_cy
+
+    def fmt_num(v):
+        iv = int(v)
+        return iv if v == iv else round(v, 2)
+
+    out_parts = []
+    if s_px > 0.05:
+        for segs in active_pairs:
+            if not segs:
+                continue
+            p0 = segs[0][1]
+            out_parts.append(f'm {fmt_num(p0[0] + off_x)} {fmt_num(p0[1] + off_y)}')
+            for seg in segs:
+                p0, p1, p2, p3 = seg[1], seg[2], seg[3], seg[4]
+                chord = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+                poly = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+                approx_l = (chord + poly) / 2.0
+                steps = max(1, int(round(approx_l / s_px)))
+                for s in range(1, steps + 1):
+                    u = s / float(steps)
+                    um = 1.0 - u
+                    bx = um ** 3 * p0[0] + 3 * um ** 2 * u * p1[0] + 3 * um * u ** 2 * p2[0] + u ** 3 * p3[0]
+                    by = um ** 3 * p0[1] + 3 * um ** 2 * u * p1[1] + 3 * um * u ** 2 * p2[1] + u ** 3 * p3[1]
+                    out_parts.append(f'l {fmt_num(bx + off_x)} {fmt_num(by + off_y)}')
+    else:
+        for segs in active_pairs:
+            if not segs:
+                continue
+            p0 = segs[0][1]
+            out_parts.append(f'm {fmt_num(p0[0] + off_x)} {fmt_num(p0[1] + off_y)}')
+            for seg in segs:
+                _, p0, p1, p2, p3 = seg
+                out_parts.append(f'b {fmt_num(p1[0] + off_x)} {fmt_num(p1[1] + off_y)} {fmt_num(p2[0] + off_x)} {fmt_num(p2[1] + off_y)} {fmt_num(p3[0] + off_x)} {fmt_num(p3[1] + off_y)}')
+
+    return ' '.join(out_parts) + ' '
+
+
+def _shape_distort_partition(
+    drawing,
+    target_shape="",
+    t=1.0,
+    step_px=0.0,
+    anchor="center",
+    energy=0.35,
+    cut_mode="voronoi_seeded",
+    split_side="auto",
+    cut_size_x=0.0,
+    cut_size_y=0.0,
+    cut_pattern_shape="",
+    interp_mode="linear",
+    context=None,
+    **kwargs
+):
+    """Bidirectional multi-engine partition morphing (Shape/Transform distort3).
+
+    Partitions the shape with fewer islands (or the explicitly requested side) into N
+    complementary fragments matching the islands of the opposite shape, using either
+    exact centroid-seeded Voronoi clipping (`voronoi_seeded`) or any of the 23 procedural
+    mesh generators from `ClipperEngine.slice_grid`.
+
+    Args:
+        drawing: Source ASSDraw vector string.
+        target_shape: Target ASSDraw vector string.
+        t: Morph progression factor in [0.0, 1.0].
+        step_px: Equidistant arc-length resampling step in pixels (0.0 for analytical Beziers).
+        anchor: Spatial anchor reference ('center', 'origin', 'relative', 'absolute').
+        energy: Intermediate elastic wave amplitude during 0 < t < 1.
+        cut_mode: Partitioning engine ('voronoi_seeded' or any Slicer engine mode).
+        split_side: Which shape to partition ('auto', 'target', or 'source').
+        context: Node evaluation context dictionary.
+
+    Returns:
+        str: Morphed ASSDraw vector string.
+    """
+    if not drawing or not isinstance(drawing, str):
+        return ""
+    if not target_shape or not isinstance(target_shape, str) or not target_shape.strip():
+        return drawing
+
+    from domain.node_engine import _eval_num_expr
+    try:
+        if isinstance(t, (int, float)):
+            t_val = float(t)
+        elif t is not None and str(t).strip() != "":
+            t_val = float(_eval_num_expr(t, context, 1.0))
+        else:
+            t_val = 1.0
+    except Exception:
+        t_val = 1.0
+    t_val = max(0.0, min(1.0, t_val))
+
+    try:
+        if isinstance(step_px, (int, float)):
+            s_px = float(step_px)
+        elif step_px is not None and str(step_px).strip() != "":
+            s_px = float(_eval_num_expr(step_px, context, 0.0))
+        else:
+            s_px = 0.0
+    except Exception:
+        s_px = 0.0
+
+    try:
+        if isinstance(energy, (int, float)):
+            energy_val = float(energy)
+        elif energy is not None and str(energy).strip() != "":
+            energy_val = float(_eval_num_expr(energy, context, 0.35))
+        else:
+            energy_val = 0.35
+    except Exception:
+        energy_val = 0.35
+    energy_val = max(0.0, min(2.0, energy_val))
+
+    cut_mode_norm = str(cut_mode or "voronoi_seeded").strip().lower() or "voronoi_seeded"
+    split_side_norm = str(split_side or "auto").strip().lower() or "auto"
+    if split_side_norm not in ("auto", "target", "source"):
+        split_side_norm = "auto"
+
+    try:
+        csx_val = float(_eval_num_expr(cut_size_x, context, 0.0)) if (cut_size_x is not None and str(cut_size_x).strip() != "") else 0.0
+    except Exception:
+        csx_val = 0.0
+    try:
+        csy_val = float(_eval_num_expr(cut_size_y, context, 0.0)) if (cut_size_y is not None and str(cut_size_y).strip() != "") else 0.0
+    except Exception:
+        csy_val = 0.0
+    csx_val = max(0.0, csx_val)
+    csy_val = max(0.0, csy_val)
+    pat_str = str(cut_pattern_shape or "").strip()
+
+    cache_key = ("distort3", drawing, target_shape, s_px, cut_mode_norm, split_side_norm, round(csx_val, 4), round(csy_val, 4), pat_str)
+    cached_data = _distort_cache_get(cache_key)
+
+    if cached_data is None:
+        raw_A = _distort_parse_ass_sparse_beziers(drawing)
+        raw_B = _distort_parse_ass_sparse_beziers(target_shape)
+        if not raw_A or not raw_B:
+            return drawing
+
+        all_pts_A = [p for cnt in raw_A for b in cnt if b[0] == 'b' for p in (b[1], b[4])]
+        all_pts_B = [p for cnt in raw_B for b in cnt if b[0] == 'b' for p in (b[1], b[4])]
+        if not all_pts_A or not all_pts_B:
+            return drawing
+
+        min_xA, max_xA = min(p[0] for p in all_pts_A), max(p[0] for p in all_pts_A)
+        min_yA, max_yA = min(p[1] for p in all_pts_A), max(p[1] for p in all_pts_A)
+        wA, hA = max(1.0, max_xA - min_xA), max(1.0, max_yA - min_yA)
+        cxA, cyA = (min_xA + max_xA) / 2.0, (min_yA + max_yA) / 2.0
+
+        min_xB, max_xB = min(p[0] for p in all_pts_B), max(p[0] for p in all_pts_B)
+        min_yB, max_yB = min(p[1] for p in all_pts_B), max(p[1] for p in all_pts_B)
+        wB, hB = max(1.0, max_xB - min_xB), max(1.0, max_yB - min_yB)
+        cxB, cyB = (min_xB + max_xB) / 2.0, (min_yB + max_yB) / 2.0
+
+        scale_x = wA / wB
+        scale_y = hA / hB
+
+        def transform_b_list(b_list):
+            res = []
+            for b in b_list:
+                if b[0] == 'm':
+                    res.append(('m', (cxA + (b[1][0] - cxB) * scale_x, cyA + (b[1][1] - cyB) * scale_y)))
+                elif b[0] == 'b':
+                    res.append((
+                        'b',
+                        (cxA + (b[1][0] - cxB) * scale_x, cyA + (b[1][1] - cyB) * scale_y),
+                        (cxA + (b[2][0] - cxB) * scale_x, cyA + (b[2][1] - cyB) * scale_y),
+                        (cxA + (b[3][0] - cxB) * scale_x, cyA + (b[3][1] - cyB) * scale_y),
+                        (cxA + (b[4][0] - cxB) * scale_x, cyA + (b[4][1] - cyB) * scale_y),
+                    ))
+            return res
+
+        scaled_raw_B = [transform_b_list(b_list) for b_list in raw_B]
+        islands_A = _distort_group_bezier_islands(raw_A)
+        islands_B = _distort_group_bezier_islands(scaled_raw_B)
+
+        nA = len(islands_A)
+        nB = len(islands_B)
+        if nA == 0 or nB == 0:
+            return drawing
+
+        if nA == 1 and nB == 1:
+            return _shape_distort(
+                drawing,
+                target_shape=target_shape,
+                t=t_val,
+                step_px=s_px,
+                anchor=anchor,
+                energy=energy_val,
+                interp_mode=interp_mode,
+                context=context,
+            )
+
+        if split_side_norm == "target" and nA > 1:
+            effective_side = "target"
+        elif split_side_norm == "source" and nB > 1:
+            effective_side = "source"
+        elif nA > nB:
+            effective_side = "target"
+        elif nB > nA:
+            effective_side = "source"
+        else:
+            effective_side = "match_only"
+
+        def match_centroids_greedy(centers_1, centers_2):
+            """Match two equal-sized centroid sets greedily by ascending Euclidean distance."""
+            cand = []
+            for i1, c1 in enumerate(centers_1):
+                for i2, c2 in enumerate(centers_2):
+                    d2 = (c1[0] - c2[0]) ** 2 + (c1[1] - c2[1]) ** 2
+                    cand.append((d2, i1, i2))
+            cand.sort(key=lambda item: item[0])
+            used_1 = set()
+            used_2 = set()
+            matched = []
+            for _, i1, i2 in cand:
+                if i1 not in used_1 and i2 not in used_2:
+                    used_1.add(i1)
+                    used_2.add(i2)
+                    matched.append((i1, i2))
+            return matched
+
+        def partition_with_engine(shape_str_norm, seed_centers):
+            """Cut shape_str_norm into len(seed_centers) regions using cut_mode_norm."""
+            from domain.clipper_engine import ClipperEngine
+            n_seeds = len(seed_centers)
+            if cut_mode_norm == "voronoi_seeded":
+                return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+
+            if cut_mode_norm == "path_segments":
+                target_segs = max(1, int(round(csx_val))) if csx_val > 0.0 else n_seeds
+                seg_pieces = ClipperEngine.partition_shape_path_segments(
+                    shape_str_norm,
+                    num_segments=target_segs,
+                    gap_px=csy_val,
+                )
+                if not seg_pieces:
+                    return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+                if len(seg_pieces) == n_seeds and csx_val <= 0.0:
+                    # Match geodesic segments to seeds by spatial proximity.
+                    seg_centers = []
+                    for sp in seg_pieces:
+                        sb = _distort_parse_ass_sparse_beziers(sp)
+                        si = _distort_group_bezier_islands(sb)
+                        seg_centers.append(si[0]['outer']['center'] if si else (0.0, 0.0))
+                    out_ordered = [""] * n_seeds
+                    for s_i, p_i in match_centroids_greedy(seed_centers, seg_centers):
+                        out_ordered[s_i] = seg_pieces[p_i]
+                    return out_ordered
+                pieces = []
+                for sp in seg_pieces:
+                    sb = _distort_parse_ass_sparse_beziers(sp)
+                    si = _distort_group_bezier_islands(sb)
+                    ctr = si[0]['outer']['center'] if si else (0.0, 0.0)
+                    pieces.append({"code": sp, "cx": ctr[0], "cy": ctr[1]})
+            else:
+                pieces = []
+                has_explicit_size = (csx_val > 0.0 or csy_val > 0.0)
+                if has_explicit_size:
+                    if cut_mode_norm in ("grid", "web"):
+                        cols_exp = max(1, int(round(csx_val))) if csx_val > 0.0 else 2
+                        rows_exp = max(1, int(round(csy_val))) if csy_val > 0.0 else (3 if cut_mode_norm == "web" else 2)
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            cols=cols_exp,
+                            rows=rows_exp,
+                            size_x=csx_val,
+                            size_y=csy_val,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                    else:
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            size_x=csx_val,
+                            size_y=csy_val,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                    pieces = [p for p in (cand_pieces or []) if p.get("code")]
+                else:
+                    aspect = wA / max(1.0, hA)
+                    base_cols = max(1, int(round(math.sqrt(n_seeds * aspect))))
+                    base_rows = max(1, int(math.ceil(n_seeds / float(base_cols))))
+                    for mult in (1.0, 1.5, 2.0, 3.0):
+                        cols_try = max(1, int(round(base_cols * mult)))
+                        rows_try = max(1, int(round(base_rows * mult)))
+                        if cols_try * rows_try < n_seeds:
+                            rows_try = max(rows_try, int(math.ceil(n_seeds / float(cols_try))))
+                        cand_pieces = ClipperEngine.slice_grid(
+                            shape_str_norm,
+                            cols=cols_try,
+                            rows=rows_try,
+                            engine_mode=cut_mode_norm,
+                            order="79",
+                            pattern_shape=pat_str,
+                        )
+                        valid_pieces = [p for p in (cand_pieces or []) if p.get("code")]
+                        if len(valid_pieces) > len(pieces):
+                            pieces = valid_pieces
+                        if len(pieces) >= n_seeds:
+                            break
+
+            if not pieces:
+                return ClipperEngine.partition_shape_by_seeds(shape_str_norm, seed_centers)
+
+            m_cells = len(pieces)
+            cell_centers = [(float(p.get("cx", 0.0)), float(p.get("cy", 0.0))) for p in pieces]
+            assigned_buckets = [[] for _ in range(n_seeds)]
+
+            # Step 1: Assign closest unique cell to each seed (up to min(m_cells, n_seeds)).
+            dist_pairs = []
+            for s_idx, sc in enumerate(seed_centers):
+                for c_idx, cc in enumerate(cell_centers):
+                    d2 = (sc[0] - cc[0]) ** 2 + (sc[1] - cc[1]) ** 2
+                    dist_pairs.append((d2, s_idx, c_idx))
+            dist_pairs.sort(key=lambda item: item[0])
+            used_seeds = set()
+            used_cells = set()
+            for _, s_idx, c_idx in dist_pairs:
+                if s_idx not in used_seeds and c_idx not in used_cells:
+                    used_seeds.add(s_idx)
+                    used_cells.add(c_idx)
+                    assigned_buckets[s_idx].append(pieces[c_idx]["code"])
+
+            # Step 2: Merge any leftover cells (M > N) into their nearest seed bucket.
+            for c_idx in range(m_cells):
+                if c_idx in used_cells:
+                    continue
+                cc = cell_centers[c_idx]
+                best_s = min(
+                    range(n_seeds),
+                    key=lambda si: (seed_centers[si][0] - cc[0]) ** 2 + (seed_centers[si][1] - cc[1]) ** 2,
+                )
+                assigned_buckets[best_s].append(pieces[c_idx]["code"])
+
+            # Step 3: If M < N, assign each unassigned seed its nearest existing cell.
+            for s_idx in range(n_seeds):
+                if not assigned_buckets[s_idx]:
+                    sc = seed_centers[s_idx]
+                    best_c = min(
+                        range(m_cells),
+                        key=lambda ci: (cell_centers[ci][0] - sc[0]) ** 2 + (cell_centers[ci][1] - sc[1]) ** 2,
+                    )
+                    assigned_buckets[s_idx].append(pieces[best_c]["code"])
+
+            merged = []
+            for bucket in assigned_buckets:
+                if len(bucket) == 1:
+                    merged.append(bucket[0])
+                elif len(bucket) > 1:
+                    merged_str = ClipperEngine.merge_multiple_shapes(bucket)
+                    merged.append(merged_str if merged_str else " ".join(bucket))
+                else:
+                    merged.append("")
+            return merged
+
+        pairs = []
+        if effective_side == "match_only":
+            centers_A = [isl['outer']['center'] for isl in islands_A]
+            centers_B = [isl['outer']['center'] for isl in islands_B]
+            for i_A, j_B in match_centroids_greedy(centers_A, centers_B):
+                _distort_append_island_pair(pairs, islands_A[i_A], islands_B[j_B])
+        else:
+            cutting_target = (effective_side == "target")
+            seed_islands = islands_A if cutting_target else islands_B
+            cut_raw = scaled_raw_B if cutting_target else raw_A
+            cut_islands_ref = islands_B if cutting_target else islands_A
+
+            shape_to_cut_str = _distort_beziers_to_assdraw(cut_raw)
+            seed_centers = [isl['outer']['center'] for isl in seed_islands]
+            part_strings = partition_with_engine(shape_to_cut_str, seed_centers)
+
+            for s_idx, seed_isl in enumerate(seed_islands):
+                part_str = part_strings[s_idx] if s_idx < len(part_strings) else ""
+                part_beziers = _distort_parse_ass_sparse_beziers(part_str) if part_str else []
+                part_islands = _distort_group_bezier_islands(part_beziers) if part_beziers else []
+
+                if not part_islands:
+                    # Graceful collapse/emergence toward nearest contour vertex of the cut shape.
+                    s_cx, s_cy = seed_isl['outer']['center']
+                    nearest_ref = min(
+                        cut_islands_ref,
+                        key=lambda ri: (ri['outer']['center'][0] - s_cx) ** 2 + (ri['outer']['center'][1] - s_cy) ** 2,
+                    )
+                    fallback_pt = _distort_closest_point_on_outline(nearest_ref, (s_cx, s_cy))
+                    s_outer = _distort_ensure_bezier_winding(seed_isl['outer']['beziers'], should_be_cw=True)
+                    eq_s = [b for b in s_outer if b[0] == 'b']
+                    if eq_s:
+                        coll = [('b', fallback_pt, fallback_pt, fallback_pt, fallback_pt) for _ in range(len(eq_s))]
+                        if cutting_target:
+                            pairs.append(('collapsing_island', True, eq_s, coll))
+                        else:
+                            pairs.append(('emerging_island', True, coll, eq_s))
+                    continue
+
+                # Largest sub-fragment is paired 1-to-1 with the seed island.
+                part_islands.sort(key=lambda pi: abs(pi['outer']['area']), reverse=True)
+                primary_part = part_islands[0]
+                if cutting_target:
+                    _distort_append_island_pair(pairs, seed_isl, primary_part)
+                else:
+                    _distort_append_island_pair(pairs, primary_part, seed_isl)
+
+                # Any secondary fragments produced in the same cell emerge/collapse from nearest seed edge.
+                for extra_part in part_islands[1:]:
+                    ex_cx, ex_cy = extra_part['outer']['center']
+                    anchor_pt = _distort_closest_point_on_outline(seed_isl, (ex_cx, ex_cy))
+                    ex_outer = _distort_ensure_bezier_winding(extra_part['outer']['beziers'], should_be_cw=True)
+                    eq_ex = [b for b in ex_outer if b[0] == 'b']
+                    if eq_ex:
+                        coll_ex = [('b', anchor_pt, anchor_pt, anchor_pt, anchor_pt) for _ in range(len(eq_ex))]
+                        if cutting_target:
+                            pairs.append(('emerging_island', True, coll_ex, eq_ex))
+                        else:
+                            pairs.append(('collapsing_island', True, eq_ex, coll_ex))
+                    for ex_hole in extra_part.get('holes', []):
+                        h_b = _distort_ensure_bezier_winding(ex_hole['beziers'], should_be_cw=False)
+                        eq_h = [b for b in h_b if b[0] == 'b']
+                        if eq_h:
+                            coll_h = [('b', anchor_pt, anchor_pt, anchor_pt, anchor_pt) for _ in range(len(eq_h))]
+                            if cutting_target:
+                                pairs.append(('emerging_hole', False, coll_h, eq_h))
+                            else:
+                                pairs.append(('collapsing_hole', False, eq_h, coll_h))
+
+        cached_data = {
+            'pairs': pairs,
+            's_px': s_px,
+            'bbox_A': (cxA, cyA, wA, hA),
+            'bbox_B': (cxB, cyB, wB, hB),
+            'is_partition': True,
+        }
+        _distort_cache_put(cache_key, cached_data)
+
+    from domain.distort_interpolators import normalize_interp_mode, eval_distort_mode
+    interp_mode_norm = normalize_interp_mode(interp_mode)
+    if interp_mode_norm != "linear":
+        return eval_distort_mode(interp_mode_norm, cache_key, cached_data, drawing, t_val, s_px, energy_val, anchor, context)
+    return _distort_eval_cached_pairs(cached_data, drawing, t_val, s_px, energy_val, anchor, context)
+
+
+def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center", energy=0.35, interp_mode="linear", context=None, **kwargs):
     """
     Deforms an ASS vector drawing toward the morphological contour of a target shape (vector morphing).
 
@@ -2336,7 +3175,7 @@ def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center"
     anchor_str = str(anchor or "center").strip().lower()
 
     cache_key = (drawing, target_shape, s_px)
-    cached_data = _SHAPE_DISTORT_CONTOUR_CACHE.get(cache_key)
+    cached_data = _distort_cache_get(cache_key)
 
     if cached_data is None:
         def parse_ass_sparse_beziers(draw_str):
@@ -2708,9 +3547,12 @@ def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center"
             'bbox_A': (cxA, cyA, wA, hA),
             'bbox_B': (cxB, cyB, wB, hB)
         }
-        if len(_SHAPE_DISTORT_CONTOUR_CACHE) > 512:
-            _SHAPE_DISTORT_CONTOUR_CACHE.clear()
-        _SHAPE_DISTORT_CONTOUR_CACHE[cache_key] = cached_data
+        _distort_cache_put(cache_key, cached_data)
+
+    from domain.distort_interpolators import normalize_interp_mode, eval_distort_mode
+    interp_mode_norm = normalize_interp_mode(interp_mode)
+    if interp_mode_norm != "linear":
+        return eval_distort_mode(interp_mode_norm, cache_key, cached_data, drawing, t_val, s_px, energy_val, anchor, context)
 
     bbox_A = cached_data.get('bbox_A')
     bbox_B = cached_data.get('bbox_B')
@@ -2865,17 +3707,22 @@ def _shape_distort(drawing, target_shape="", t=1.0, step_px=0.0, anchor="center"
 
 
 
-def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, inflate_mode="circle", anchor="center", angle_x=0.0, angle_y=0.0, radius=10.0, corner_mode="round", curve=None, bend_t=1.0, axis="x", target_shape="", mid_shape="", step_px=0.0, **kwargs):
+_SHAPE_TRANSFORM_CACHE = OrderedDict()
+_MAX_SHAPE_TRANSFORM_CACHE = 512
+
+
+def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, inflate_mode="circle", anchor="center", angle_x=0.0, angle_y=0.0, radius=10.0, corner_mode="round", curve=None, bend_t=1.0, axis="x", target_shape="", mid_shape="", step_px=0.0, cut_mode="voronoi_seeded", split_side="auto", cut_size_x=0.0, cut_size_y=0.0, cut_pattern_shape="", interp_mode="linear", **kwargs):
     """
     Unified entry point for advanced non-native ASS geometric transformations.
 
-    Dispatches input drawings across 6 specialised geometric manipulation algorithms:
+    Dispatches input drawings across 7 specialised geometric manipulation algorithms:
     - 'Inflate': Radial spherification or bulging towards circular or elliptical bounds.
     - 'Skew': 2D angular planar shearing along X and Y axes with singularity protection.
     - 'Round Corners': Polyhedral vertex filleting via cubic Bézier curves, chamfers, or miters.
     - 'Flexor': Non-linear bending along parametric circular arcs or arbitrary ASSdraw splines.
     - 'Distort': Continuous 2-shape vector morphing with analytical C1 preservation or equidistant resampling.
     - 'Distort2': 3-stage piecewise vector morphing traversing source -> intermediate -> target geometry.
+    - 'Distort3': Bidirectional multi-engine partition morphing splitting source or target across islands.
 
     Args:
         context (dict): Node evaluation context containing active line/syllable metrics.
@@ -2909,23 +3756,64 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
         return tags_prefix.strip()
 
     mode_clean = str(mode or "Inflate").strip().lower()
+    anchor_norm = str(anchor or "center").strip().lower()
+    pos_key = None
+    if anchor_norm == "absolute" and isinstance(context, dict):
+        px_c, py_c = resolve_unit_origin(context)
+        pos_key = (round(px_c, 3), round(py_c, 3))
+    from domain.source_metadata import get_video_x_correct_factor
+    v_factor_key = round(get_video_x_correct_factor(context), 6)
+
+    def _cache_get(ck):
+        if ck is None:
+            return None
+        hit = _SHAPE_TRANSFORM_CACHE.get(ck)
+        if hit is not None:
+            _SHAPE_TRANSFORM_CACHE.move_to_end(ck)
+        return hit
+
+    def _cache_put(ck, res_str):
+        if ck is not None:
+            if len(_SHAPE_TRANSFORM_CACHE) >= _MAX_SHAPE_TRANSFORM_CACHE:
+                _SHAPE_TRANSFORM_CACHE.popitem(last=False)
+            _SHAPE_TRANSFORM_CACHE[ck] = res_str
+        return (tags_prefix + res_str) if res_str else tags_prefix.strip()
+
     if "inflate" in mode_clean or "inflar" in mode_clean:
         t_inf = t if (t is not None and str(t).strip() != "") else kwargs.get("t", 1.0)
         ratio_inf = ratio if (ratio is not None and str(ratio).strip() != "") else kwargs.get("ratio", 1.0)
+        ck = None
+        if isinstance(t_inf, (int, float)) and isinstance(ratio_inf, (int, float)):
+            ck = ("inflate", raw_shp, anchor_norm, pos_key, v_factor_key, round(float(t_inf), 6), round(float(ratio_inf), 6), str(inflate_mode).strip().lower())
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
         res = _shape_inflate(raw_shp, t=t_inf, ratio=ratio_inf, mode=inflate_mode, anchor=anchor, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _cache_put(ck, res)
     elif "skew" in mode_clean or "cizall" in mode_clean or "inclin" in mode_clean or "oblique" in mode_clean:
         t_skew = t if (t is not None and str(t).strip() != "") else kwargs.get("t", 1.0)
         ax = angle_x if (angle_x is not None and str(angle_x).strip() != "") else (kwargs.get("angle_x", kwargs.get("angle", kwargs.get("ang_x", kwargs.get("skew_x", 0.0)))))
         ay = angle_y if (angle_y is not None and str(angle_y).strip() != "") else (kwargs.get("angle_y", kwargs.get("ang_y", kwargs.get("skew_y", 0.0))))
+        ck = None
+        if not kwargs and isinstance(t_skew, (int, float)) and isinstance(ax, (int, float)) and isinstance(ay, (int, float)):
+            ck = ("skew", raw_shp, anchor_norm, pos_key, v_factor_key, round(float(t_skew), 6), round(float(ax), 6), round(float(ay), 6))
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
         res = _shape_skew(raw_shp, angle_x=ax, angle_y=ay, anchor=anchor, t=t_skew, context=context, **kwargs)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _cache_put(ck, res)
     elif "round" in mode_clean or "redond" in mode_clean or "corner" in mode_clean or "esquina" in mode_clean:
         t_rc = t if (t is not None and str(t).strip() != "") else kwargs.get("t", 1.0)
         r_val = radius if radius != 10.0 else kwargs.get("radius", 10.0)
         c_mode = corner_mode if corner_mode else kwargs.get("corner_mode", "Round")
+        ck = None
+        if not kwargs and isinstance(t_rc, (int, float)) and isinstance(r_val, (int, float)):
+            ck = ("round", raw_shp, anchor_norm, pos_key, v_factor_key, round(float(t_rc), 6), round(float(r_val), 6), str(c_mode).strip().lower())
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
         res = _shape_round_corners(raw_shp, radius=r_val, mode=c_mode, anchor=anchor, t=t_rc, context=context, **kwargs)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _cache_put(ck, res)
     elif "flex" in mode_clean or "curv" in mode_clean or "bend" in mode_clean:
         c_curve = curve if curve is not None else kwargs.get("curve", "30")
         b_t = t if (t is not None and str(t).strip() != "") else (bend_t if bend_t != 1.0 else kwargs.get("bend_t", kwargs.get("t", 1.0)))
@@ -2939,9 +3827,77 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
         except Exception:
             pass
         ax = axis if axis else kwargs.get("axis", "x")
+        ck = None
+        if isinstance(b_t, (int, float)) and isinstance(b_bend, (int, float)):
+            curve_key = str(c_curve) if isinstance(c_curve, str) and c_curve.strip().lower().startswith(("m ", "m-", "m0")) else round(float(b_bend), 6)
+            ck = ("flexor", raw_shp, anchor_norm, pos_key, v_factor_key, round(float(b_t), 6), round(float(b_bend), 6), curve_key, str(ax).strip().lower())
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
         res = _shape_flexor(raw_shp, curve=c_curve, t=b_t, bend=b_bend, axis=ax, anchor=anchor, context=context)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        return _cache_put(ck, res)
+    elif mode_clean == "distort3":
+        from domain.distort_interpolators import normalize_interp_mode
+        tgt = target_shape if target_shape else kwargs.get("target_shape", "")
+        tgt = resolve_shape_value(tgt, context)
+        t_morph = t if (t is not None and str(t).strip() != "") else kwargs.pop("t", 1.0)
+        s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", 0.0)
+        e_val = kwargs.pop("energy", 0.35)
+        cm_val = str(cut_mode if cut_mode else kwargs.pop("cut_mode", "voronoi_seeded")).strip().lower() or "voronoi_seeded"
+        ss_val = str(split_side if split_side else kwargs.pop("split_side", "auto")).strip().lower() or "auto"
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
+        csx_in = cut_size_x if (cut_size_x is not None and str(cut_size_x).strip() != "") else kwargs.pop("cut_size_x", 0.0)
+        csy_in = cut_size_y if (cut_size_y is not None and str(cut_size_y).strip() != "") else kwargs.pop("cut_size_y", 0.0)
+        pat_in = cut_pattern_shape if cut_pattern_shape else kwargs.pop("cut_pattern_shape", "")
+        pat_in = resolve_shape_value(pat_in, context) if str(pat_in or "").strip() else ""
+        ck = None
+        if (
+            not kwargs
+            and isinstance(t_morph, (int, float))
+            and isinstance(s_px, (int, float))
+            and isinstance(e_val, (int, float))
+            and isinstance(csx_in, (int, float))
+            and isinstance(csy_in, (int, float))
+        ):
+            ck = (
+                "distort3",
+                raw_shp,
+                str(tgt),
+                anchor_norm,
+                pos_key,
+                v_factor_key,
+                round(float(t_morph), 6),
+                round(float(s_px), 6),
+                round(float(e_val), 6),
+                cm_val,
+                ss_val,
+                im_val,
+                round(float(csx_in), 4),
+                round(float(csy_in), 4),
+                str(pat_in),
+            )
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
+        res = _shape_distort_partition(
+            raw_shp,
+            target_shape=tgt,
+            t=t_morph,
+            step_px=s_px,
+            anchor=anchor,
+            energy=e_val,
+            cut_mode=cm_val,
+            split_side=ss_val,
+            cut_size_x=csx_in,
+            cut_size_y=csy_in,
+            cut_pattern_shape=pat_in,
+            interp_mode=im_val,
+            context=context,
+            **kwargs,
+        )
+        return _cache_put(ck, res)
     elif "distort2" in mode_clean or "distort 2" in mode_clean or "distort_2" in mode_clean:
+        from domain.distort_interpolators import normalize_interp_mode
         mid = mid_shape if mid_shape else kwargs.get("mid_shape", kwargs.get("shape_mid", kwargs.get("shape2", "")))
         mid = resolve_shape_value(mid, context)
 
@@ -2963,32 +3919,47 @@ def shape_transform(context, drawing="", mode="inflate", t=None, ratio=1.0, infl
         t_num = max(0.0, min(1.0, t_num))
         s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", kwargs.pop("step", 0.0))
         e_val = kwargs.pop("energy", kwargs.pop("fluidez", kwargs.pop("fluidity", 0.35)))
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
+        ck = None
+        if not kwargs and isinstance(s_px, (int, float)) and isinstance(e_val, (int, float)):
+            ck = ("distort2", raw_shp, str(mid), str(tgt), anchor_norm, pos_key, v_factor_key, round(t_num, 6), round(float(s_px), 6), round(float(e_val), 6), im_val)
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
 
         if not mid:
-            res = _shape_distort(raw_shp, target_shape=tgt, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
-            return (tags_prefix + res) if res else tags_prefix.strip()
+            res = _shape_distort(raw_shp, target_shape=tgt, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
+            return _cache_put(ck, res)
 
         if not tgt:
-            res = _shape_distort(raw_shp, target_shape=mid, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
-            return (tags_prefix + res) if res else tags_prefix.strip()
+            res = _shape_distort(raw_shp, target_shape=mid, t=t_num, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
+            return _cache_put(ck, res)
 
         if t_num <= 0.5:
             t_local = t_num * 2.0
-            res = _shape_distort(raw_shp, target_shape=mid, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
-            return (tags_prefix + res) if res else tags_prefix.strip()
+            res = _shape_distort(raw_shp, target_shape=mid, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
+            return _cache_put(ck, res)
         else:
             t_local = (t_num - 0.5) * 2.0
-            res = _shape_distort(mid, target_shape=tgt, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
-            return (tags_prefix + res) if res else tags_prefix.strip()
+            res = _shape_distort(mid, target_shape=tgt, t=t_local, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
+            return _cache_put(ck, res)
 
     elif "distort" in mode_clean or "deform" in mode_clean or "morph" in mode_clean:
+        from domain.distort_interpolators import normalize_interp_mode
         tgt = target_shape if target_shape else kwargs.get("target_shape", "")
         tgt = resolve_shape_value(tgt, context)
         t_morph = t if (t is not None and str(t).strip() != "") else kwargs.pop("t", 1.0)
         s_px = step_px if (step_px is not None and str(step_px).strip() != "") else kwargs.pop("step_px", kwargs.pop("step", 0.0))
         e_val = kwargs.pop("energy", kwargs.pop("fluidez", kwargs.pop("fluidity", 0.35)))
-        res = _shape_distort(raw_shp, target_shape=tgt, t=t_morph, step_px=s_px, anchor=anchor, energy=e_val, context=context, **kwargs)
-        return (tags_prefix + res) if res else tags_prefix.strip()
+        im_val = normalize_interp_mode(interp_mode if interp_mode is not None else kwargs.pop("interp_mode", "linear"))
+        ck = None
+        if not kwargs and isinstance(t_morph, (int, float)) and isinstance(s_px, (int, float)) and isinstance(e_val, (int, float)):
+            ck = ("distort", raw_shp, str(tgt), anchor_norm, pos_key, v_factor_key, round(float(t_morph), 6), round(float(s_px), 6), round(float(e_val), 6), im_val)
+            hit = _cache_get(ck)
+            if hit is not None:
+                return (tags_prefix + hit) if hit else tags_prefix.strip()
+        res = _shape_distort(raw_shp, target_shape=tgt, t=t_morph, step_px=s_px, anchor=anchor, energy=e_val, interp_mode=im_val, context=context, **kwargs)
+        return _cache_put(ck, res)
 
     return tags_prefix + raw_shp if tags_prefix else raw_shp
 
@@ -3042,14 +4013,7 @@ def shape_concentric_borders_node(
     from domain.node_engine import _eval_num_expr
     from domain.clipper_engine import ClipperEngine
 
-    unit = context.get('active_unit') if isinstance(context, dict) else (context.get('syl') if isinstance(context, dict) else None)
-    line = context.get('active_line') if isinstance(context, dict) else (context.get('line') if isinstance(context, dict) else None)
-
-    parent_x = float(getattr(unit, 'center', getattr(unit, 'x', getattr(line, 'center', getattr(line, 'x', 0))))) if (unit or line) else 0.0
-    parent_y = float(getattr(unit, 'middle', getattr(unit, 'y', getattr(line, 'middle', getattr(line, 'y', 0))))) if (unit or line) else 0.0
-    if isinstance(context, dict) and context.get('pos_overridden'):
-        parent_x = float(context.get('pos_x', parent_x))
-        parent_y = float(context.get('pos_y', parent_y))
+    parent_x, parent_y = resolve_unit_origin(context)
 
     shp_val = resolve_shape_value(shape, context)
     if not shp_val:
@@ -3659,86 +4623,86 @@ NODE_REGISTRY["Clip Gradient"] = clip_gradient_node
 
 
 RAW_PRESET_SHAPES = {
-    "circle": "m 50 0 b 22 0 0 22 0 50 b 0 78 22 100 50 100 b 78 100 100 78 100 50 b 100 22 78 0 50 0",
-    "triangle": "m 50 0 l 0 86 l 100 86 l 50 0",
-    "rectangle": "m 0 0 l 0 100 l 100 100 l 100 0 l 0 0",
-    "circangle": "m 20 0 b 8 0 0 8 0 20 l 0 80 b 0 92 8 100 20 100 l 80 100 b 92 100 100 92 100 80 l 100 20 b 100 8 92 0 80 0 l 20 0",
-    "pixel": "m 0 0 l 0 1 l 1 1 l 1 0",
-    "pentagon": "m 50 0 l 0 36 l 19 95 l 81 95 l 100 36 l 50 0",
-    "hexagon": "m 100 43.301 l 75 0 l 25 0 l 0 43.301 l 25 86.602 l 75 86.602 l 100 43.301",
-    "octagon": "m 29 0 l 0 29 l 0 71 l 29 100 l 71 100 l 100 71 l 100 29 l 71 0 l 29 0",
-    "diamond": "m 50 0 l 0 50 l 50 100 l 100 50 l 50 0",
-    "heart": "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 106 b 75 71 100 68 100 40 b 100 16 68 0 50 25",
-    "heart2t": "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 100 b 75 71 100 68 100 40 b 100 16 68 0 50 25 m 79 27 b 74 25 76 20 81 22 b 90 26 93 36 93 43 b 93 48 87 48 87 43 b 87 39 86 30 79 27",
-    "heartb": "m 50 25 b 32 0 0 16 0 40 b 0 68 24 71 50 100 b 75 71 100 68 100 40 b 100 16 68 0 50 25 l 50 28 b 69 2 98 18 98 40 b 98 66 74 69 50 97 b 25 69 2 66 2 40 b 2 18 31 2 50 28",
-    "shine1t": "m 0 0 l 47 50 l 0 100 l 50 53 l 100 100 l 53 50 l 100 0 l 50 47 l 0 0 m 42 50 b 42 61 58 61 58 50 b 58 39 42 39 42 50",
-    "shine2t": "m 0 0 l 45 50 l 0 100 l 50 55 l 100 100 l 55 50 l 100 0 l 50 45 l 0 0 m 40 50 b 40 64 60 64 60 50 b 60 36 40 36 40 50",
-    "shine3t": "m 0 0 b 35 39 61 65 100 100 b 65 61 39 35 0 0 m 100 0 b 61 35 35 61 0 100 b 39 65 65 39 100 0",
-    "shine4t": "m 50 100 b 52 69 52 31 50 0 b 48 31 48 69 50 100 m 0 50 b 31 52 69 52 100 50 b 69 48 31 48 0 50",
-    "clover": "m 1 99 l 4 106 b 21 99 44 83 53 56 b 51 73 40 88 56 98 b 72 106 80 90 77 82 b 85 86 100 82 100 69 b 100 58 87 52 64 54 b 52 55 51 50 68 48 b 85 46 94 40 95 29 b 96 18 80 10 70 19 b 70 0 40 0 40 21 b 40 33 47 37 50 43 b 54 50 52 54 47 47 b 39 38 31 26 19 27 b 0 29 0 49 13 53 b 0 58 3 80 19 79 b 39 78 40 62 51 55 b 42 79 23 92 1 99",
-    "feather": "m 0 0 b 0 20 10 28 27 34 b 10 33 47 49 54 55 b 62 62 72 77 78 75 l 80 78 l 90 79 b 94 86 96 94 97 100 l 100 100 b 99 93 96 84 93 78 b 100 56 88 41 73 30 l 73 39 l 69 28 b 62 24 55 23 49 19 l 48 24 l 45 19 b 31 10 13 12 0 0 m 91 74 l 88 75 b 79 49 57 40 46 35 b 22 25 8 15 2 5 b 11 17 22 23 48 34 b 64 41 82 51 91 74",
-    "feather2": "m 99 8 l 87 18 b 83 13 75 18 75 23 b 69 19 68 29 62 27 b 53 27 50 21 44 21 b 38 15 31 11 21 8 b 14 2 7 0 4 2 b 0 16 11 37 29 43 b 40 49 65 50 78 31 b 83 34 93 29 89 20 l 100 9",
-    "gear": "m 3 70 l 3 70 l 17 69 l 25 78 l 22 92 l 30 97 l 40 86 l 53 86 l 60 99 l 70 96 l 68 82 l 79 73 l 92 78 l 97 69 l 86 60 l 86 46 l 100 38 l 96 29 l 82 31 l 74 21 l 77 7 l 70 3 l 60 14 l 46 13 l 38 0 l 30 2 l 30 18 l 20 26 l 6 23 l 1 31 l 13 41 l 12 53 l 0 61 l 3 70 m 24 49 b 24 15 74 15 74 49 b 74 83 24 83 24 49",
-    "bubble": "m 50 100 b 78 100 100 78 100 50 b 100 22 78 0 50 0 b 22 0 0 22 0 50 b 0 78 22 100 50 100 m 50 1 b 79 1 99 21 99 50 b 99 76 80 93 68 96 b 62 98 66 94 50 94 b 34 94 38 98 32 96 b 20 93 1 78 1 50 b 1 22 22 1 50 1 m 88 22 b 79 11 75 14 85 24 b 92 38 94 33 88 22 m 12 15 b 12 19 18 19 18 15 b 18 11 12 11 12 15 m 14 16 l 15 30 l 16 16 l 30 15 l 16 14 l 15 0 l 14 14 l 0 15 m 50 94 b 63 94 61 100 52 100 b 42 100 38 94 50 94",
-    "note1t": "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 15 b 46 18 53 25 56 36 b 56 18 48 8 33 0 l 33 70",
-    "note2t": "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 27 l 93 18 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70",
-    "note3t": "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 36 l 93 27 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70 m 40 29 l 40 18 l 93 8 l 93 20 l 40 29",
-    "note4t": "m 33 70 b 16 57 0 67 0 82 b 0 93 9 100 19 100 b 28 100 40 93 40 73 l 40 28 l 93 18 l 93 55 b 76 42 60 52 60 67 b 60 78 69 85 79 85 b 88 85 100 78 100 58 l 100 0 l 33 12 l 33 70 m 35 73 l 35 13 l 98 2 l 98 59 b 98 77 87 83 79 83 b 70 83 62 77 62 67 b 62 53 76 44 95 58 l 95 16 l 38 27 l 38 74 b 38 91 27 98 19 98 b 10 98 2 91 2 82 b 2 68 16 59 35 73",
-    "star": "m 38 36 l 0 36 l 31 59 l 20 95 l 50 72 l 81 94 l 69 59 l 100 36 l 62 36 l 50 0 l 38 36",
-    "star1t": "m 0 35 l 29 56 l 33 55 b 37 44 42 66 34 58 l 30 60 l 18 95 l 48 73 l 48 69 b 38 63 60 63 51 69 l 51 73 l 81 95 l 70 60 l 65 58 b 57 65 63 44 66 55 l 71 56 l 100 35 l 63 35 l 61 39 b 64 48 47 36 59 36 l 61 33 l 50 0 l 38 33 l 40 36 b 52 36 36 49 38 39 l 36 35 l 0 35",
-    "star2t": "m 31 26 b 0 29 0 29 14 58 b 0 87 0 87 31 89 b 50 116 50 116 69 89 b 100 87 100 87 86 58 b 100 29 100 29 69 26 b 50 0 50 0 31 26 l 33 29 b 50 16 50 16 67 29 b 86 37 86 37 83 58 b 86 79 86 79 67 87 b 50 100 50 100 33 87 b 14 79 14 79 17 58 b 14 37 14 37 33 29",
-    "star3t": "m 31 26 b 0 29 0 29 14 58 b 0 87 0 87 31 89 b 50 116 50 116 69 89 b 100 87 100 87 86 58 b 100 29 100 29 69 26 b 50 0 50 0 31 26",
-    "star4t": "m 25 72 l 18 61 l 0 87 l 33 87 b 42 72 53 53 25 72 m 50 87 l 37 87 l 50 116 l 67 87 b 58 72 47 53 50 87 m 75 72 l 69 83 l 100 87 l 83 58 b 66 58 45 58 75 72 m 75 43 l 82 54 l 100 29 l 67 29 b 58 45 47 63 75 43 m 50 29 l 63 29 l 50 0 l 33 29 b 42 45 53 63 50 29 m 25 43 l 31 32 l 0 29 l 16 58 b 34 58 54 58 25 43",
-    "star5t": "m 33 29 l 0 29 l 50 116 l 100 29 l 33 29 l 50 0 l 100 87 l 0 87 l 33 29",
-    "star6t": "m 36 33 b 0 36 0 36 27 60 b 20 95 20 95 50 77 b 81 95 81 95 73 60 b 100 36 100 36 64 33 b 50 0 50 0 36 33 m 61 35 b 95 38 95 38 69 59 b 78 90 78 90 50 73 b 23 90 23 90 31 59 b 6 38 6 38 39 35 b 50 6 50 6 61 35",
-    "star7t": "m 36 33 b 0 36 0 36 27 60 b 20 95 20 95 50 77 b 81 95 81 95 73 60 b 100 36 100 36 64 33 b 50 0 50 0 36 33",
-    "star8t": "m 39 36 b 0 36 0 36 31 59 b 20 95 20 95 50 72 b 81 95 81 95 69 59 b 100 36 100 36 62 36 b 50 0 50 0 39 36",
-    "star9t": "m 0 29 l 16 58 l 0 87 l 33 87 l 50 116 l 67 87 l 100 87 l 84 58 l 100 29 l 67 29 l 50 0 l 33 29 l 0 29 l 10 35 l 37 35 l 50 12 l 63 35 l 90 35 l 77 58 l 90 81 l 63 81 l 50 104 l 37 81 l 10 81 l 23 58 l 10 35",
-    "star10t": "m 0 29 l 16 58 l 0 87 l 33 87 l 50 116 l 67 87 l 100 87 l 84 58 l 100 29 l 67 29 l 50 0 l 33 29 l 0 29",
-    "sakura": "m 50 40 l 35 0 b 10 10 0 32 0 61 b 0 88 15 117 50 130 b 85 117 100 88 100 61 b 100 32 90 10 65 0 l 50 40",
-    "sakura1t": "m 41 57 b 23 57 1 53 0 82 b 26 97 34 76 44 60 l 11 76 l 41 57 m 47 62 b 38 78 23 95 50 110 b 76 95 62 78 52 62 l 50 99 l 47 62 m 56 60 b 66 76 73 97 100 82 b 99 53 77 57 58 57 l 89 76 l 56 60 m 44 50 b 34 33 26 13 0 27 b 1 57 23 53 41 53 l 11 33 l 44 50 m 52 47 b 62 32 76 15 50 0 b 23 15 38 32 47 47 l 50 12 l 52 47 m 58 53 b 77 53 99 57 100 27 b 73 13 66 33 56 50 l 89 33 l 58 53",
-    "sakura2t": "m 50 52 l 50 40 l 16 20 l 0 28 l 0 46 l 15 55 l 27 46 l 14 36 l 50 52 m 46 54 l 35 48 l 0 67 l 0 86 l 16 94 l 30 86 l 30 72 l 14 79 l 46 54 m 46 59 l 34 67 l 34 104 l 50 114 l 66 104 l 66 88 l 52 81 l 50 100 l 46 59 m 50 62 l 50 75 l 84 94 l 100 86 l 100 67 l 85 60 l 73 67 l 87 79 l 50 62 m 54 60 l 66 65 l 100 46 l 100 28 l 84 20 l 69 28 l 70 44 l 87 36 l 54 60 m 54 55 l 66 47 l 66 10 l 50 0 l 34 10 l 34 26 l 48 34 l 50 14 l 54 55",
-    "sakura3t": "m 47 49 b 25 49 10 52 0 63 l 0 78 l 12 85 b 21 85 26 80 31 75 b 33 69 36 63 39 58 l 18 67 l 47 49 m 44 55 b 35 70 30 84 32 102 l 47 110 l 60 102 b 61 92 61 85 59 80 b 54 76 50 70 48 65 l 47 89 l 44 55 m 48 58 b 55 73 66 88 82 92 l 95 84 l 95 69 b 90 64 85 62 78 60 b 73 61 66 62 60 61 l 79 75 l 48 58 m 53 57 b 71 60 91 54 100 46 l 100 31 l 86 22 b 79 24 72 28 68 33 b 67 39 65 45 61 50 l 80 40 l 53 57 m 56 53 b 65 39 69 24 68 8 l 53 0 l 39 8 b 38 15 38 21 41 27 b 45 31 49 36 52 41 l 53 20 l 56 53 m 52 49 b 47 34 31 21 18 15 l 4 24 l 4 39 b 9 44 15 47 23 48 b 29 46 35 46 41 46 l 22 33 l 52 49",
-    "sakura4t": "m 42 59 l 18 59 b 0 59 0 74 0 86 l 25 86 b 36 86 40 70 47 62 l 25 73 l 42 59 m 48 65 l 35 86 b 26 101 38 107 50 114 l 63 93 b 69 85 57 71 53 62 l 51 87 l 48 65 m 57 62 l 69 85 b 77 100 89 92 100 85 l 89 64 b 83 55 67 57 56 57 l 78 71 l 57 62 m 58 55 l 84 55 b 100 55 100 40 100 29 l 76 29 b 65 29 61 43 53 53 l 76 42 l 58 55 m 52 49 l 64 30 b 75 14 62 7 50 0 l 38 18 b 32 29 43 40 47 53 l 50 27 l 52 49 m 44 53 l 33 30 b 24 15 10 23 0 30 l 12 50 b 19 59 35 57 44 57 l 25 43 l 44 53",
-    "sakura5t": "m 43 55 b 33 49 4 55 4 65 b 4 76 14 90 24 90 b 33 90 27 74 43 61 l 23 68 l 43 55 m 49 61 b 38 65 27 93 35 99 b 44 105 61 104 66 96 b 72 89 55 85 54 64 l 49 85 l 49 61 m 55 59 b 55 70 75 93 85 88 b 93 83 100 66 96 59 b 91 50 80 63 61 56 l 77 69 l 55 59 m 58 52 b 68 58 98 52 98 41 b 98 31 87 18 77 18 b 68 18 74 33 58 46 l 78 39 l 58 52 m 52 46 b 63 41 74 12 66 6 b 57 0 39 2 33 10 b 29 18 45 22 48 43 l 52 21 l 52 46 m 45 46 b 46 36 25 12 15 18 b 6 24 0 41 5 49 b 10 58 20 43 40 50 l 23 38 l 45 46",
-    "sakura6t": "m 46 75 b 29 79 37 99 50 110 b 64 99 72 79 53 75 l 50 90 l 46 75 m 30 61 b 19 48 4 65 0 81 b 15 87 39 85 33 68 l 18 71 l 30 61 m 67 68 b 61 85 85 87 100 81 b 96 65 81 48 70 61 l 82 71 l 67 68 m 53 34 b 72 31 64 10 50 0 b 37 10 29 32 46 34 l 50 21 l 53 34 m 69 48 b 79 60 96 43 100 28 b 85 22 61 25 67 41 l 82 38 l 69 48 m 34 41 b 39 25 15 22 0 28 b 3 43 22 60 31 48 l 18 38 l 34 41",
-    "sakura7t": "m 46 75 b 28 79 37 99 50 110 b 64 99 72 79 53 75 l 50 90 l 46 75 m 30 61 b 19 48 4 65 0 81 b 15 87 39 85 33 68 l 18 71 l 30 61 m 66 68 b 61 85 85 87 100 81 b 96 65 81 48 69 61 l 82 71 l 66 68 m 53 34 b 72 31 64 10 50 0 b 37 10 28 31 46 34 l 50 21 l 53 34 m 69 48 b 81 60 96 43 100 28 b 85 22 61 25 66 41 l 82 38 l 69 48 m 33 41 b 39 25 15 22 0 28 b 4 43 19 60 30 48 l 18 38 l 33 41 m 55 42 b 55 34 44 34 44 42 b 44 50 55 50 55 42 m 55 67 b 55 59 44 59 44 67 b 44 75 55 75 55 67 m 44 48 b 44 40 33 40 33 48 b 33 56 44 56 44 48 m 44 61 b 44 53 33 53 33 61 b 33 69 44 69 44 61 m 66 48 b 66 40 55 40 55 48 b 55 56 66 56 66 48 m 66 61 b 66 53 55 53 55 61 b 55 69 66 69 66 61",
-    "snowflake1t": "m 30 45 l 30 52 l 20 52 l 20 55 l 30 55 l 30 62 l 16 70 l 2 61 l 0 64 l 13 72 l 1 79 l 3 82 l 15 75 l 15 90 l 18 90 l 18 73 l 32 65 l 39 69 l 33 78 l 36 80 l 42 71 l 48 74 l 48 89 l 32 98 l 34 101 l 48 93 l 48 108 l 52 108 l 52 93 l 66 101 l 67 98 l 52 89 l 52 74 l 58 71 l 64 80 l 67 78 l 61 69 l 67 65 l 82 73 l 82 90 l 85 90 l 85 75 l 97 82 l 99 79 l 87 72 l 100 64 l 98 61 l 84 70 l 70 62 l 70 55 l 80 55 l 80 52 l 70 52 l 70 45 l 84 37 l 98 46 l 100 43 l 87 35 l 99 28 l 97 25 l 85 32 l 85 16 l 82 17 l 82 34 l 68 42 l 61 38 l 67 30 l 64 28 l 58 36 l 52 33 l 52 18 l 68 9 l 66 6 l 52 14 l 52 0 l 48 0 l 48 14 l 34 6 l 32 9 l 48 18 l 48 33 l 42 36 l 36 28 l 33 30 l 39 38 l 32 42 l 18 34 l 18 17 l 15 16 l 15 32 l 3 25 l 1 28 l 13 35 l 0 43 l 2 46 l 16 37 l 30 45 l 35 45 l 50 37 l 65 45 l 65 62 l 50 70 l 35 62 l 35 45",
-    "snowflake2t": "m 18 45 l 14 29 l 6 31 l 8 39 l 0 41 l 2 49 l 18 45 l 21 44 l 32 42 l 42 47 l 32 53 l 21 51 l 19 59 l 27 60 l 23 62 l 8 59 l 5 66 l 13 68 l 11 76 l 19 77 l 23 62 l 27 60 l 25 68 l 33 70 l 35 60 l 46 54 l 46 65 l 38 72 l 35 75 l 22 87 l 28 93 l 35 87 l 42 93 l 48 87 l 35 75 l 38 72 l 45 78 l 50 73 l 56 78 l 62 72 l 65 75 l 52 87 l 59 93 l 65 87 l 71 93 l 78 86 l 65 75 l 62 72 l 54 65 l 54 54 l 65 60 l 67 70 l 75 68 l 73 60 l 77 62 l 80 77 l 89 76 l 87 68 l 95 67 l 93 59 l 77 62 l 73 60 l 80 59 l 78 51 l 68 53 l 58 47 l 68 42 l 78 44 l 81 45 l 97 49 l 100 41 l 92 39 l 94 31 l 86 29 l 81 45 l 78 44 l 80 37 l 73 35 l 75 26 l 67 24 l 67 21 l 84 26 l 86 18 l 77 15 l 79 7 l 71 5 l 67 21 l 67 24 l 65 35 l 54 40 l 54 29 l 63 22 l 57 16 l 50 22 l 50 17 l 62 6 l 56 0 l 50 6 l 44 0 l 38 6 l 50 17 l 50 22 l 43 16 l 37 22 l 46 29 l 46 40 l 35 35 l 33 24 l 33 21 l 29 5 l 21 7 l 23 15 l 14 18 l 16 26 l 33 21 l 33 24 l 25 26 l 27 35 l 19 37 l 21 44",
-    "snowflake3t": "m 25 39 l 11 35 l 0 47 l 11 59 l 25 55 l 19 64 l 17 61 l 6 66 l 14 68 l 11 75 l 22 69 l 20 66 l 32 65 l 22 74 l 24 90 l 39 86 l 44 74 l 49 83 l 44 83 l 44 94 l 50 87 l 56 94 l 56 83 l 51 83 l 56 74 l 61 86 l 76 90 l 78 74 l 68 65 l 80 66 l 78 69 l 88 75 l 86 68 l 94 67 l 83 61 l 81 64 l 75 55 l 88 59 l 100 47 l 88 35 l 75 39 l 81 30 l 83 33 l 94 27 l 86 26 l 88 18 l 78 24 l 80 28 l 68 29 l 78 19 l 76 4 l 61 8 l 56 20 l 51 11 l 56 11 l 56 0 l 50 7 l 44 0 l 44 11 l 49 11 l 43 20 l 39 8 l 24 4 l 22 19 l 32 29 l 20 28 l 22 24 l 11 18 l 14 26 l 6 27 l 17 33 l 19 30 l 25 39 l 46 47 b 38 47 29 57 19 47 l 28 41 l 46 47 l 48 43 b 43 36 29 35 34 19 l 42 24 l 48 43 l 52 43 l 58 24 l 66 19 b 71 35 56 36 52 43 l 54 47 l 72 41 l 81 46 b 71 57 62 47 54 47 l 52 51 b 57 58 71 59 66 75 l 58 70 l 52 51 l 48 51 l 42 70 l 34 75 b 29 59 42 58 48 51 l 46 47",
-    "flower1t": "m 44 44 b 30 41 25 18 0 36 b 10 66 22 68 40 56 b 33 69 10 66 20 95 b 50 95 56 84 50 62 b 61 75 50 95 81 95 b 90 66 81 56 60 56 b 76 50 90 66 100 36 b 75 18 65 22 56 44 b 57 26 75 18 50 0 b 25 18 28 33 44 44",
-    "flower2t": "m 44 44 b 30 41 25 18 0 36 b 10 66 22 68 40 56 b 33 69 10 66 20 95 b 50 95 56 84 50 62 b 61 75 50 95 81 95 b 90 66 81 56 60 56 b 76 50 90 66 100 36 b 75 18 65 22 56 44 b 57 26 75 18 50 0 b 25 18 28 33 44 44 m 43 15 b 43 6 55 6 55 15 b 55 24 43 24 43 15 m 9 42 b 9 33 21 33 21 42 b 21 51 9 51 9 42 m 23 82 b 23 73 35 73 35 82 b 35 91 23 91 23 82 m 66 82 b 66 73 78 73 78 82 b 78 91 66 91 66 82 m 78 40 b 78 31 90 31 90 40 b 90 49 78 49 78 40",
-    "flower3t": "m 44 44 b 30 41 25 18 0 36 b 10 66 22 68 40 56 b 33 69 10 66 20 95 b 50 95 56 84 50 62 b 61 75 50 95 81 95 b 90 66 81 56 60 56 b 76 50 90 66 100 36 b 75 18 65 22 56 44 b 57 26 75 18 50 0 b 25 18 28 33 44 44 m 19 23 b 19 14 31 14 31 23 b 31 32 19 32 19 23 m 8 69 b 8 60 20 60 20 69 b 20 78 8 78 8 69 m 48 91 b 48 82 60 82 60 91 b 60 100 48 100 48 91 m 83 62 b 83 53 95 53 95 62 b 95 71 83 71 83 62 m 64 17 b 64 8 76 8 76 17 b 76 26 64 26 64 17 m 44 52 b 44 43 56 43 56 52 b 56 61 44 61 44 52",
-    "flower4t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 0 55 12 20 50 53 b 31 7 70 7 50 53 b 87 20 100 55 50 53 b 93 79 62 100 50 53 b 38 100 7 79 50 53 m 5 39 b 5 32 15 32 15 39 b 15 46 5 46 5 39 m 84 39 b 84 32 94 32 94 39 b 94 46 84 46 84 39 m 45 11 b 45 4 55 4 55 11 b 55 18 45 18 45 11 m 21 87 b 21 80 31 80 31 87 b 31 94 21 94 21 87 m 70 87 b 70 80 80 80 80 87 b 80 94 70 94 70 87",
-    "flower5t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 0 55 12 20 50 53 b 31 7 70 7 50 53 b 87 20 100 55 50 53 b 93 79 62 100 50 53 b 38 100 7 79 50 53",
-    "flower6t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 38 69 46 91 23 91 b 16 69 38 69 50 53 b 31 46 14 61 6 38 b 24 24 31 46 50 53 b 50 33 31 20 50 6 b 69 20 50 33 50 53 b 69 46 75 25 94 38 b 87 61 69 46 50 53 b 62 69 85 68 78 91 b 54 91 62 69 50 53 m 44 19 b 44 28 56 28 56 19 b 56 10 44 10 44 19 m 24 80 b 24 89 36 89 36 80 b 36 71 24 71 24 80 m 64 80 b 64 89 76 89 76 80 b 76 71 64 71 64 80 m 12 42 b 12 51 24 51 24 42 b 24 33 12 33 12 42 m 76 42 b 76 51 88 51 88 42 b 88 33 76 33 76 42 m 40 53 b 40 67 60 67 60 53 b 60 40 40 40 40 53",
-    "flower7t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 38 69 46 91 23 91 b 16 69 38 69 50 53 b 31 46 14 61 6 38 b 24 24 31 46 50 53 b 50 33 31 20 50 6 b 69 20 50 33 50 53 b 69 46 75 25 94 38 b 87 61 69 46 50 53 b 62 69 85 68 78 91 b 54 91 62 69 50 53 m 44 19 b 44 28 56 28 56 19 b 56 10 44 10 44 19 m 24 80 b 24 89 36 89 36 80 b 36 71 24 71 24 80 m 64 80 b 64 89 76 89 76 80 b 76 71 64 71 64 80 m 12 42 b 12 51 24 51 24 42 b 24 33 12 33 12 42 m 76 42 b 76 51 88 51 88 42 b 88 33 76 33 76 42",
-    "flower8t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 38 69 46 91 23 91 b 16 69 38 69 50 53 b 31 46 14 61 6 38 b 24 24 31 46 50 53 b 50 33 31 20 50 6 b 69 20 50 33 50 53 b 69 46 75 25 94 38 b 87 61 69 46 50 53 b 62 69 85 68 78 91 b 54 91 62 69 50 53",
-    "flower9t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53",
-    "flower10t": "m 50 53 b 31 59 10 66 20 95 b 50 95 50 73 50 53 b 50 73 50 95 81 95 b 90 66 69 59 50 53 b 69 59 90 66 100 36 b 75 18 62 36 50 53 b 62 36 75 18 50 0 b 25 18 38 36 50 53 b 38 36 25 18 0 36 b 10 66 31 59 50 53 b 0 55 12 20 50 53 b 31 7 70 7 50 53 b 87 20 100 55 50 53 b 93 79 62 100 50 53 b 38 100 7 79 50 53 m 11 64 b 11 71 21 71 21 64 b 21 57 11 57 11 64 m 80 64 b 80 71 90 71 90 64 b 90 57 80 57 80 64 m 45 89 b 45 96 55 96 55 89 b 55 82 45 82 45 89 m 24 23 b 24 30 34 30 34 23 b 34 16 24 16 24 23 m 66 23 b 66 30 76 30 76 23 b 76 16 66 16 66 23",
-    "flower11t": "m 100 88 b 79 99 57 89 57 62 b 80 75 100 37 100 88 m 49 66 b 49 92 92 92 49 116 b 28 104 25 80 49 66 m 41 62 b 19 75 38 110 0 88 b 0 65 18 48 41 62 m 41 54 b 20 40 0 77 0 28 b 19 17 41 26 41 54 m 49 49 b 49 23 8 23 49 0 b 68 11 71 36 49 49 m 57 54 b 80 40 58 5 100 28 b 100 54 81 67 57 54",
-    "flower12t": "m 0 87 b 21 99 43 89 43 62 b 20 75 0 38 0 87 m 50 66 b 50 92 8 92 50 116 b 71 103 74 80 50 66 m 57 62 b 80 75 61 109 100 87 b 100 65 81 49 57 62 m 57 54 b 79 41 100 77 100 29 b 80 17 57 27 57 54 m 50 50 b 50 24 92 24 50 0 b 30 11 27 37 50 50 m 43 54 b 20 41 42 4 0 29 b 0 54 19 67 43 54 m 44 58 b 44 66 56 66 56 58 b 56 50 44 50 44 58 m 24 82 b 24 90 12 90 12 82 b 12 74 24 74 24 82 m 60 97 b 60 105 48 105 48 97 b 48 89 60 89 60 97 m 93 76 b 93 84 81 84 81 76 b 81 68 93 68 93 76 m 91 34 b 91 42 79 42 79 34 b 79 26 91 26 91 34 m 54 17 b 54 25 42 25 42 17 b 42 9 54 9 54 17 m 20 39 b 20 47 8 47 8 39 b 8 31 20 31 20 39",
-    "flower13t": "m 0 87 b 21 99 43 89 43 62 b 20 75 0 38 0 87 m 50 66 b 50 92 8 92 50 116 b 71 103 74 80 50 66 m 57 62 b 80 75 61 109 100 87 b 100 65 81 49 57 62 m 57 54 b 79 41 100 77 100 29 b 80 17 57 27 57 54 m 50 50 b 50 24 92 24 50 0 b 30 11 27 37 50 50 m 43 54 b 20 41 42 4 0 29 b 0 54 19 67 43 54 m 44 58 b 44 66 56 66 56 58 b 56 50 44 50 44 58",
-    "flower14t": "m 0 87 b 21 99 43 89 43 62 b 20 75 0 38 0 87 m 50 66 b 50 92 8 92 50 116 b 71 103 74 80 50 66 m 57 62 b 80 75 61 109 100 87 b 100 65 81 49 57 62 m 57 54 b 79 41 100 77 100 29 b 80 17 57 27 57 54 m 50 50 b 50 24 92 24 50 0 b 30 11 27 37 50 50 m 43 54 b 20 41 42 4 0 29 b 0 54 19 67 43 54 m 44 58 b 44 66 56 66 56 58 b 56 50 44 50 44 58",
-    "flower15t": "m 30 71 l 33 62 b 16 59 0 59 0 88 b 24 102 33 88 38 74 l 30 71 m 50 84 l 44 77 b 33 88 24 102 50 117 b 76 102 68 88 56 77 l 50 84 m 70 71 l 62 74 b 68 88 76 102 100 88 b 100 59 84 59 67 62 l 70 71 m 70 47 l 67 56 b 84 59 100 59 100 30 b 76 16 67 30 62 45 l 70 47 m 50 35 l 56 42 b 67 30 76 16 50 1 b 24 16 33 30 44 42 l 50 35 m 30 47 l 38 45 b 33 30 24 16 0 30 b 0 59 16 59 33 56 l 30 47 m 0 35 b 0 25 14 25 14 35 b 14 45 0 45 0 35 m 0 83 b 0 73 14 73 14 83 b 14 93 0 93 0 83 m 43 108 b 43 98 57 98 57 108 b 57 118 43 118 43 108 m 43 10 b 43 0 57 0 57 10 b 57 20 43 20 43 10 m 86 83 b 86 73 100 73 100 83 b 100 93 86 93 86 83 m 86 35 b 86 25 100 25 100 35 b 100 45 86 45 86 35",
-    "flower16t": "m 30 70 l 33 61 b 16 58 0 58 0 87 b 24 102 33 87 38 73 l 30 70 m 50 83 l 44 76 b 33 87 24 102 50 116 b 76 102 68 87 56 76 l 50 83 m 70 70 l 62 73 b 68 87 76 102 100 87 b 100 58 84 58 67 61 l 70 70 m 70 46 l 67 55 b 84 58 100 58 100 29 b 76 14 67 29 62 44 l 70 46 m 50 34 l 56 41 b 67 29 76 14 50 0 b 24 14 33 29 44 41 l 50 34 m 30 46 l 38 44 b 33 29 24 14 0 29 b 0 58 16 58 33 55 l 30 46 m 26 29 b 26 19 40 19 40 29 b 40 39 26 39 26 29 m 60 29 b 60 19 74 19 74 29 b 74 39 60 39 60 29 m 9 58 b 9 48 23 48 23 58 b 23 68 9 68 9 58 m 77 58 b 77 48 91 48 91 58 b 91 68 77 68 77 58 m 26 87 b 26 77 40 77 40 87 b 40 97 26 97 26 87 m 60 87 b 60 77 74 77 74 87 b 74 97 60 97 60 87",
-    "flower17t": "m 30 70 l 33 61 b 16 58 0 58 0 87 b 24 102 33 87 38 73 l 30 70 m 50 83 l 44 76 b 33 87 24 102 50 116 b 76 102 68 87 56 76 l 50 83 m 70 70 l 62 73 b 68 87 76 102 100 87 b 100 58 84 58 67 61 l 70 70 m 70 46 l 67 55 b 84 58 100 58 100 29 b 76 14 67 29 62 44 l 70 46 m 50 34 l 56 41 b 67 29 76 14 50 0 b 24 14 33 29 44 41 l 50 34 m 30 46 l 38 44 b 33 29 24 14 0 29 b 0 58 16 58 33 55 l 30 46",
-    "flower18t": "m 30 70 l 33 61 b 16 58 0 58 0 87 b 24 102 33 87 38 73 l 30 70 m 50 82 l 43 75 b 33 87 24 102 50 116 b 76 102 68 87 57 75 l 50 82 m 70 70 l 62 73 b 68 87 76 102 100 87 b 100 58 84 58 67 61 l 70 70 m 70 46 l 67 55 b 84 58 100 58 100 29 b 76 14 67 29 62 44 l 70 46 m 50 34 l 57 42 b 67 29 76 14 50 0 b 24 14 33 29 43 42 l 50 34 m 30 46 l 38 44 b 33 29 24 14 0 29 b 0 58 16 58 33 55 l 30 46 m 58 34 l 42 34 l 50 21 l 58 34 m 82 40 l 74 53 l 66 40 l 82 40 m 34 40 l 26 53 l 18 40 l 34 40 m 58 82 l 50 95 l 42 82 l 58 82 m 34 76 l 18 76 l 26 63 l 34 76 m 82 76 l 66 76 l 74 63 l 82 76 m 5 35 b 5 28 15 28 15 35 b 15 42 5 42 5 35 m 5 81 b 5 74 15 74 15 81 b 15 88 5 88 5 81 m 85 81 b 85 74 95 74 95 81 b 95 88 85 88 85 81 m 85 35 b 85 28 95 28 95 35 b 95 42 85 42 85 35 m 45 104 b 45 97 55 97 55 104 b 55 111 45 111 45 104 m 45 12 b 45 5 55 5 55 12 b 55 19 45 19 45 12",
-    "flower19t": "m 30 70 l 33 61 b 16 58 0 58 0 87 b 24 102 33 87 38 73 l 30 70 m 50 82 l 43 75 b 33 87 24 102 50 116 b 76 102 68 87 57 75 l 50 82 m 70 70 l 62 73 b 68 87 76 102 100 87 b 100 58 84 58 67 61 l 70 70 m 70 46 l 67 55 b 84 58 100 58 100 29 b 76 14 67 29 62 44 l 70 46 m 50 34 l 57 42 b 67 29 76 14 50 0 b 24 14 33 29 43 42 l 50 34 m 30 46 l 38 44 b 33 29 24 14 0 29 b 0 58 16 58 33 55 l 30 46 m 58 34 l 42 34 l 50 21 l 58 34 m 82 40 l 74 53 l 66 40 l 82 40 m 34 40 l 26 53 l 18 40 l 34 40 m 58 82 l 50 95 l 42 82 l 58 82 m 34 76 l 18 76 l 26 63 l 34 76 m 82 76 l 66 76 l 74 63 l 82 76",
-    "flower20t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46 m 19 43 b 19 35 31 35 31 43 b 31 51 19 51 19 43 m 19 73 b 19 65 31 65 31 73 b 31 81 19 81 19 73 m 69 43 b 69 35 81 35 81 43 b 81 51 69 51 69 43 m 69 73 b 69 65 81 65 81 73 b 81 81 69 81 69 73 m 44 87 b 44 79 56 79 56 87 b 56 95 44 95 44 87 m 44 28 b 44 20 56 20 56 28 b 56 36 44 36 44 28 m 44 58 b 44 50 56 50 56 58 b 56 66 44 66 44 58 m 0 58 b 0 50 12 50 12 58 b 12 66 0 66 0 58 m 88 58 b 88 50 100 50 100 58 b 100 66 88 66 88 58 m 22 96 b 22 88 34 88 34 96 b 34 104 22 104 22 96 m 66 20 b 66 12 78 12 78 20 b 78 28 66 28 66 20 m 22 20 b 22 12 34 12 34 20 b 34 28 22 28 22 20 m 67 96 b 67 88 79 88 79 96 b 79 104 67 104 67 96",
-    "flower21t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46 m 0 58 b 0 50 12 50 12 58 b 12 66 0 66 0 58 m 88 58 b 88 50 100 50 100 58 b 100 66 88 66 88 58 m 22 96 b 22 88 34 88 34 96 b 34 104 22 104 22 96 m 66 20 b 66 12 78 12 78 20 b 78 28 66 28 66 20 m 22 20 b 22 12 34 12 34 20 b 34 28 22 28 22 20 m 67 96 b 67 88 79 88 79 96 b 79 104 67 104 67 96",
-    "flower22t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46 m 19 43 b 19 35 31 35 31 43 b 31 51 19 51 19 43 m 19 73 b 19 65 31 65 31 73 b 31 81 19 81 19 73 m 69 43 b 69 35 81 35 81 43 b 81 51 69 51 69 43 m 69 73 b 69 65 81 65 81 73 b 81 81 69 81 69 73 m 44 87 b 44 79 56 79 56 87 b 56 95 44 95 44 87 m 44 28 b 44 20 56 20 56 28 b 56 36 44 36 44 28 m 44 58 b 44 50 56 50 56 58 b 56 66 44 66 44 58",
-    "flower23t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46 m 56 48 l 78 42 l 61 58 l 78 75 l 56 67 l 50 88 l 44 67 l 23 75 l 39 58 l 23 42 l 44 48 l 50 28 l 56 48",
-    "flower24t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46 m 56 48 l 94 33 l 61 58 l 94 84 l 56 67 l 50 109 l 44 67 l 6 84 l 39 58 l 6 33 l 44 48 l 50 8 l 56 48",
-    "flower25t": "m 30 70 l 33 58 b 16 58 0 58 0 87 b 24 102 33 87 41 72 l 30 70 m 50 81 l 41 72 b 33 87 24 102 50 116 b 76 102 68 87 59 72 l 50 81 m 70 70 l 59 72 b 68 87 76 102 100 87 b 100 58 84 58 67 58 l 70 70 m 70 46 l 67 58 b 84 58 100 58 100 29 b 76 14 67 29 59 43 l 70 46 m 50 34 l 59 43 b 67 29 76 14 50 0 b 24 14 33 29 41 43 l 50 34 m 30 46 l 41 43 b 33 29 24 14 0 29 b 0 58 16 58 33 58 l 30 46",
-    "flower26t": "m 50 55 b 33 98 44 110 50 110 b 54 110 64 98 50 55 b 78 88 95 86 97 83 b 100 79 94 63 50 55 b 6 63 0 79 2 83 b 4 86 21 88 50 55 b 21 23 4 25 2 28 b 0 31 6 46 50 55 b 94 46 100 31 97 28 b 95 25 78 23 50 55 b 64 14 53 0 50 0 b 45 0 33 14 50 55 m 100 55 b 100 42 83 42 83 55 b 83 68 100 68 100 55 m 17 55 b 17 42 0 42 0 55 b 0 68 17 68 17 55 m 78 91 b 78 78 61 78 61 91 b 61 103 78 103 78 91 m 37 91 b 37 78 20 78 20 91 b 20 103 37 103 37 91 m 78 19 b 78 7 61 7 61 19 b 61 32 78 32 78 19 m 37 19 b 37 7 20 7 20 19 b 20 32 37 32 37 19 m 62 55 b 62 38 38 38 38 55 b 38 72 62 72 62 55",
-    "flower27t": "m 50 55 b 35 98 45 110 50 110 b 55 110 65 98 50 55 b 79 88 96 87 98 83 b 100 80 95 63 50 55 b 7 63 0 80 2 83 b 4 87 21 88 50 55 b 21 23 4 25 2 28 b 0 31 7 47 50 55 b 95 47 100 31 98 28 b 96 25 79 23 50 55 b 65 14 55 0 50 0 b 45 0 35 14 50 55 m 62 55 b 62 38 38 38 38 55 b 38 72 62 72 62 55",
-    "flower28t": "m 50 55 b 35 98 45 110 50 110 b 55 110 65 98 50 55 b 79 88 96 87 98 83 b 100 80 95 63 50 55 b 7 63 0 80 2 83 b 4 87 21 88 50 55 b 21 23 4 25 2 28 b 0 31 7 47 50 55 b 95 47 100 31 98 28 b 96 25 79 23 50 55 b 65 14 55 0 50 0 b 45 0 35 14 50 55",
-    "flower29t": "m 50 55 b 33 98 44 110 50 110 b 54 110 64 98 50 55 b 78 88 95 86 97 83 b 100 79 94 63 50 55 b 6 63 0 79 2 83 b 4 86 21 88 50 55 b 21 23 4 25 2 28 b 0 31 6 46 50 55 b 94 46 100 31 97 28 b 95 25 78 23 50 55 b 64 14 53 0 50 0 b 45 0 33 14 50 55 m 100 55 b 100 42 83 42 83 55 b 83 68 100 68 100 55 m 17 55 b 17 42 0 42 0 55 b 0 68 17 68 17 55 m 78 91 b 78 78 61 78 61 91 b 61 103 78 103 78 91 m 37 91 b 37 78 20 78 20 91 b 20 103 37 103 37 91 m 78 19 b 78 7 61 7 61 19 b 61 32 78 32 78 19 m 37 19 b 37 7 20 7 20 19 b 20 32 37 32 37 19",
-    "crystal17": "m 56 50 l 64 100 l 38 78 l 56 50 m 56 50 l 24 100 l 0 65 l 56 50 m 56 50 l 0 65 l 28 39 l 56 50 m 56 50 l 31 0 l 0 28 l 56 50 m 56 50 l 78 0 l 42 22 l 56 50 m 56 50 l 100 40 l 68 23 l 56 50 m 56 50 l 100 40 l 61 80 l 56 50 m 100 40 l 61 80 l 56 50 m 100 40 l 77 64 l 100 100 l 100 40 m 61 80 l 100 100 l 77 64 l 61 80 m 61 80 l 64 100 l 100 100 l 61 80 m 38 78 l 24 100 l 64 100 l 38 78 m 0 65 l 0 100 l 24 100 l 0 65 m 0 28 l 0 65 l 28 39 l 0 28 m 31 0 l 0 0 l 0 28 l 31 0 m 78 0 l 31 0 l 42 22 l 78 0 m 100 0 l 68 23 l 100 40 l 100 0 m 100 0 l 78 0 l 68 23 l 100 0",
-    "geometric10": "m 0 50 l 0 100 l 100 100 l 100 50 l 90 50 l 90 90 l 10 90 l 10 50 l 0 50 m 0 50 l 10 50 l 10 10 l 90 10 l 90 50 l 100 50 l 100 0 l 0 0 l 0 50 m 50 90 l 50 80 l 20 80 l 20 20 l 50 20 l 50 10 l 10 10 l 10 90 l 50 90 m 50 90 l 90 90 l 90 10 l 50 10 l 50 20 l 80 20 l 80 80 l 50 80 l 50 90 m 20 50 l 20 80 l 80 80 l 80 50 l 70 50 l 70 70 l 30 70 l 30 50 l 20 50 m 20 50 l 30 50 l 30 30 l 70 30 l 70 50 l 80 50 l 80 20 l 20 20 l 20 50 m 50 70 l 50 60 l 40 60 l 40 40 l 50 40 l 50 30 l 30 30 l 30 70 l 50 70 m 50 70 l 70 70 l 70 30 l 50 30 l 50 40 l 60 40 l 60 60 l 50 60 l 50 70 m 40 50 l 40 60 l 60 60 l 60 50 l 40 50 m 40 50 l 60 50 l 60 40 l 40 40 l 40 50",
-    "diagonal13r": "m 15 0 l 0 0 l 0 15 l 15 0 m 15 0 l 0 15 l 0 30 l 30 0 l 15 0 m 30 0 l 0 30 l 0 45 l 45 0 l 30 0 m 45 0 l 0 45 l 0 60 l 60 0 l 45 0 m 60 0 l 0 60 l 0 75 l 75 0 l 60 0 m 75 0 l 0 75 l 0 90 l 90 0 l 75 0 m 90 0 l 0 90 l 0 100 l 5 100 l 100 5 l 100 0 l 90 0 m 100 5 l 5 100 l 20 100 l 100 20 l 100 5 m 100 20 l 20 100 l 35 100 l 100 35 l 100 20 m 100 35 l 35 100 l 50 100 l 100 50 l 100 35 m 100 50 l 50 100 l 65 100 l 100 65 l 100 50 m 100 65 l 65 100 l 80 100 l 100 80 l 100 65 m 100 80 l 80 100 l 100 100 l 100 80",
-    "diagonal13l": "m 0 85 l 0 100 l 15 100 l 0 85 m 0 85 l 15 100 l 30 100 l 0 70 l 0 85 m 0 70 l 30 100 l 45 100 l 0 55 l 0 70 m 0 55 l 45 100 l 60 100 l 0 40 l 0 55 m 0 40 l 60 100 l 75 100 l 0 25 l 0 40 m 0 25 l 75 100 l 90 100 l 0 10 l 0 25 m 0 10 l 90 100 l 100 100 l 100 95 l 5 0 l 0 0 l 0 10 m 5 0 l 100 95 l 100 80 l 20 0 l 5 0 m 20 0 l 100 80 l 100 65 l 35 0 l 20 0 m 35 0 l 100 65 l 100 50 l 50 0 l 35 0 m 50 0 l 100 50 l 100 35 l 65 0 l 50 0 m 65 0 l 100 35 l 100 20 l 80 0 l 65 0 m 80 0 l 100 20 l 100 0 l 80 0"
+    "circle": "m 0 -50 b -28 -50 -50 -28 -50 0 b -50 28 -28 50 0 50 b 28 50 50 28 50 0 b 50 -28 28 -50 0 -50",
+    "triangle": "m 0 -43 l -50 43 l 50 43 l 0 -43",
+    "rectangle": "m -50 -50 l -50 50 l 50 50 l 50 -50 l -50 -50",
+    "circangle": "m -30 -50 b -42 -50 -50 -42 -50 -30 l -50 30 b -50 42 -42 50 -30 50 l 30 50 b 42 50 50 42 50 30 l 50 -30 b 50 -42 42 -50 30 -50 l -30 -50",
+    "pixel": "m -0.5 -0.5 l -0.5 0.5 l 0.5 0.5 l 0.5 -0.5",
+    "pentagon": "m 0 -47.5 l -50 -11.5 l -31 47.5 l 31 47.5 l 50 -11.5 l 0 -47.5",
+    "hexagon": "m 50 0 l 25 -43.301 l -25 -43.301 l -50 0 l -25 43.301 l 25 43.301 l 50 0",
+    "octagon": "m -21 -50 l -50 -21 l -50 21 l -21 50 l 21 50 l 50 21 l 50 -21 l 21 -50 l -21 -50",
+    "diamond": "m 0 -50 l -50 0 l 0 50 l 50 0 l 0 -50",
+    "heart": "m 0 -28 b -18 -53 -50 -37 -50 -13 b -50 15 -26 18 0 53 b 25 18 50 15 50 -13 b 50 -37 18 -53 0 -28",
+    "heart2t": "m 0 -25 b -18 -50 -50 -34 -50 -10 b -50 18 -26 21 0 50 b 25 21 50 18 50 -10 b 50 -34 18 -50 0 -25 m 29 -23 b 24 -25 26 -30 31 -28 b 40 -24 43 -14 43 -7 b 43 -2 37 -2 37 -7 b 37 -11 36 -20 29 -23",
+    "heartb": "m 0 -25 b -18 -50 -50 -34 -50 -10 b -50 18 -26 21 0 50 b 25 21 50 18 50 -10 b 50 -34 18 -50 0 -25 l 0 -22 b 19 -48 48 -32 48 -10 b 48 16 24 19 0 47 b -25 19 -48 16 -48 -10 b -48 -32 -19 -48 0 -22",
+    "shine1t": "m -50 -50 l -3 0 l -50 50 l 0 3 l 50 50 l 3 0 l 50 -50 l 0 -3 l -50 -50 m -8 0 b -8 11 8 11 8 0 b 8 -11 -8 -11 -8 0",
+    "shine2t": "m -50 -50 l -5 0 l -50 50 l 0 5 l 50 50 l 5 0 l 50 -50 l 0 -5 l -50 -50 m -10 0 b -10 14 10 14 10 0 b 10 -14 -10 -14 -10 0",
+    "shine3t": "m -50 -50 b -15 -11 11 15 50 50 b 15 11 -11 -15 -50 -50 m 50 -50 b 11 -15 -15 11 -50 50 b -11 15 15 -11 50 -50",
+    "shine4t": "m 0 50 b 2 19 2 -19 0 -50 b -2 -19 -2 19 0 50 m -50 0 b -19 2 19 2 50 0 b 19 -2 -19 -2 -50 0",
+    "clover": "m -49 46 l -46 53 b -29 46 -6 30 3 3 b 1 20 -10 35 6 45 b 22 53 30 37 27 29 b 35 33 50 29 50 16 b 50 5 37 -1 14 1 b 2 2 1 -3 18 -5 b 35 -7 44 -13 45 -24 b 46 -35 30 -43 20 -34 b 20 -53 -10 -53 -10 -32 b -10 -20 -3 -16 0 -10 b 4 -3 2 1 -3 -6 b -11 -15 -19 -27 -31 -26 b -50 -24 -50 -4 -37 0 b -50 5 -47 27 -31 26 b -11 25 -10 9 1 2 b -8 26 -27 39 -49 46",
+    "feather": "m -50 -50 b -50 -30 -40 -22 -23 -16 b -40 -17 -3 -1 4 5 b 12 12 22 27 28 25 l 30 28 l 40 29 b 44 36 46 44 47 50 l 50 50 b 49 43 46 34 43 28 b 50 6 38 -9 23 -20 l 23 -11 l 19 -22 b 12 -26 5 -27 -1 -31 l -2 -26 l -5 -31 b -19 -40 -37 -38 -50 -50 m 41 24 l 38 25 b 29 -1 7 -10 -4 -15 b -28 -25 -42 -35 -48 -45 b -39 -33 -28 -27 -2 -16 b 14 -9 32 1 41 24",
+    "feather2": "m 49 -17 l 37 -7 b 33 -12 25 -7 25 -2 b 19 -6 18 4 12 2 b 3 2 0 -4 -6 -4 b -12 -10 -19 -14 -29 -17 b -36 -23 -43 -25 -46 -23 b -50 -9 -39 12 -21 18 b -10 24 15 25 28 6 b 33 9 43 4 39 -5 l 50 -16",
+    "gear": "m -47 20.5 l -47 20.5 l -33 19.5 l -25 28.5 l -28 42.5 l -20 47.5 l -10 36.5 l 3 36.5 l 10 49.5 l 20 46.5 l 18 32.5 l 29 23.5 l 42 28.5 l 47 19.5 l 36 10.5 l 36 -3.5 l 50 -11.5 l 46 -20.5 l 32 -18.5 l 24 -28.5 l 27 -42.5 l 20 -46.5 l 10 -35.5 l -4 -36.5 l -12 -49.5 l -20 -47.5 l -20 -31.5 l -30 -23.5 l -44 -26.5 l -49 -18.5 l -37 -8.5 l -38 3.5 l -50 11.5 l -47 20.5 m -26 -0.5 b -26 -34.5 24 -34.5 24 -0.5 b 24 33.5 -26 33.5 -26 -0.5",
+    "bubble": "m 0 50 b 28 50 50 28 50 0 b 50 -28 28 -50 0 -50 b -28 -50 -50 -28 -50 0 b -50 28 -28 50 0 50 m 0 -49 b 29 -49 49 -29 49 0 b 49 26 30 43 18 46 b 12 48 16 44 0 44 b -16 44 -12 48 -18 46 b -30 43 -49 28 -49 0 b -49 -28 -28 -49 0 -49 m 38 -28 b 29 -39 25 -36 35 -26 b 42 -12 44 -17 38 -28 m -38 -35 b -38 -31 -32 -31 -32 -35 b -32 -39 -38 -39 -38 -35 m -36 -34 l -35 -20 l -34 -34 l -20 -35 l -34 -36 l -35 -50 l -36 -36 l -50 -35 m 0 44 b 13 44 11 50 2 50 b -8 50 -12 44 0 44",
+    "note1t": "m 5 20 b -12 7 -28 17 -28 32 b -28 43 -19 50 -9 50 b 0 50 12 43 12 23 l 12 -35 b 18 -32 25 -25 28 -14 b 28 -32 20 -42 5 -50 l 5 20",
+    "note2t": "m -17 20 b -34 7 -50 17 -50 32 b -50 43 -41 50 -31 50 b -22 50 -10 43 -10 23 l -10 -23 l 43 -32 l 43 5 b 26 -8 10 2 10 17 b 10 28 19 35 29 35 b 38 35 50 28 50 8 l 50 -50 l -17 -38 l -17 20",
+    "note3t": "m -17 20 b -34 7 -50 17 -50 32 b -50 43 -41 50 -31 50 b -22 50 -10 43 -10 23 l -10 -14 l 43 -23 l 43 5 b 26 -8 10 2 10 17 b 10 28 19 35 29 35 b 38 35 50 28 50 8 l 50 -50 l -17 -38 l -17 20 m -10 -21 l -10 -32 l 43 -42 l 43 -30 l -10 -21",
+    "note4t": "m -17 20 b -34 7 -50 17 -50 32 b -50 43 -41 50 -31 50 b -22 50 -10 43 -10 23 l -10 -22 l 43 -32 l 43 5 b 26 -8 10 2 10 17 b 10 28 19 35 29 35 b 38 35 50 28 50 8 l 50 -50 l -17 -38 l -17 20 m -15 23 l -15 -37 l 48 -48 l 48 9 b 48 27 37 33 29 33 b 20 33 12 27 12 17 b 12 3 26 -6 45 8 l 45 -34 l -12 -23 l -12 24 b -12 41 -23 48 -31 48 b -40 48 -48 41 -48 32 b -48 18 -34 9 -15 23",
+    "star": "m -12 -11.5 l -50 -11.5 l -19 11.5 l -30 47.5 l 0 24.5 l 31 46.5 l 19 11.5 l 50 -11.5 l 12 -11.5 l 0 -47.5 l -12 -11.5",
+    "star1t": "m -50 -12.5 l -21 8.5 l -17 7.5 b -13 -3.5 -8 18.5 -16 10.5 l -20 12.5 l -32 47.5 l -2 25.5 l -2 21.5 b -12 15.5 10 15.5 1 21.5 l 1 25.5 l 31 47.5 l 20 12.5 l 15 10.5 b 7 17.5 13 -3.5 16 7.5 l 21 8.5 l 50 -12.5 l 13 -12.5 l 11 -8.5 b 14 0.5 -3 -11.5 9 -11.5 l 11 -14.5 l 0 -47.5 l -12 -14.5 l -10 -11.5 b 2 -11.5 -14 1.5 -12 -8.5 l -14 -12.5 l -50 -12.5",
+    "star2t": "m -19 -32 b -50 -29 -50 -29 -36 0 b -50 29 -50 29 -19 31 b 0 58 0 58 19 31 b 50 29 50 29 36 0 b 50 -29 50 -29 19 -32 b 0 -58 0 -58 -19 -32 l -17 -29 b 0 -42 0 -42 17 -29 b 36 -21 36 -21 33 0 b 36 21 36 21 17 29 b 0 42 0 42 -17 29 b -36 21 -36 21 -33 0 b -36 -21 -36 -21 -17 -29",
+    "star3t": "m -19 -32 b -50 -29 -50 -29 -36 0 b -50 29 -50 29 -19 31 b 0 58 0 58 19 31 b 50 29 50 29 36 0 b 50 -29 50 -29 19 -32 b 0 -58 0 -58 -19 -32",
+    "star4t": "m -25 14 l -32 3 l -50 29 l -17 29 b -8 14 3 -5 -25 14 m 0 29 l -13 29 l 0 58 l 17 29 b 8 14 -3 -5 0 29 m 25 14 l 19 25 l 50 29 l 33 0 b 16 0 -5 0 25 14 m 25 -15 l 32 -4 l 50 -29 l 17 -29 b 8 -13 -3 5 25 -15 m 0 -29 l 13 -29 l 0 -58 l -17 -29 b -8 -13 3 5 0 -29 m -25 -15 l -19 -26 l -50 -29 l -34 0 b -16 0 4 0 -25 -15",
+    "star5t": "m -17 -29 l -50 -29 l 0 58 l 50 -29 l -17 -29 l 0 -58 l 50 29 l -50 29 l -17 -29",
+    "star6t": "m -14 -14.5 b -50 -11.5 -50 -11.5 -23 12.5 b -30 47.5 -30 47.5 0 29.5 b 31 47.5 31 47.5 23 12.5 b 50 -11.5 50 -11.5 14 -14.5 b 0 -47.5 0 -47.5 -14 -14.5 m 11 -12.5 b 45 -9.5 45 -9.5 19 11.5 b 28 42.5 28 42.5 0 25.5 b -27 42.5 -27 42.5 -19 11.5 b -44 -9.5 -44 -9.5 -11 -12.5 b 0 -41.5 0 -41.5 11 -12.5",
+    "star7t": "m -14 -14.5 b -50 -11.5 -50 -11.5 -23 12.5 b -30 47.5 -30 47.5 0 29.5 b 31 47.5 31 47.5 23 12.5 b 50 -11.5 50 -11.5 14 -14.5 b 0 -47.5 0 -47.5 -14 -14.5",
+    "star8t": "m -11 -11.5 b -50 -11.5 -50 -11.5 -19 11.5 b -30 47.5 -30 47.5 0 24.5 b 31 47.5 31 47.5 19 11.5 b 50 -11.5 50 -11.5 12 -11.5 b 0 -47.5 0 -47.5 -11 -11.5",
+    "star9t": "m -50 -29 l -34 0 l -50 29 l -17 29 l 0 58 l 17 29 l 50 29 l 34 0 l 50 -29 l 17 -29 l 0 -58 l -17 -29 l -50 -29 l -40 -23 l -13 -23 l 0 -46 l 13 -23 l 40 -23 l 27 0 l 40 23 l 13 23 l 0 46 l -13 23 l -40 23 l -27 0 l -40 -23",
+    "star10t": "m -50 -29 l -34 0 l -50 29 l -17 29 l 0 58 l 17 29 l 50 29 l 34 0 l 50 -29 l 17 -29 l 0 -58 l -17 -29 l -50 -29",
+    "sakura": "m 0 -25 l -15 -65 b -40 -55 -50 -33 -50 -4 b -50 23 -35 52 0 65 b 35 52 50 23 50 -4 b 50 -33 40 -55 15 -65 l 0 -25",
+    "sakura1t": "m -9 2 b -27 2 -49 -2 -50 27 b -24 42 -16 21 -6 5 l -39 21 l -9 2 m -3 7 b -12 23 -27 40 0 55 b 26 40 12 23 2 7 l 0 44 l -3 7 m 6 5 b 16 21 23 42 50 27 b 49 -2 27 2 8 2 l 39 21 l 6 5 m -6 -5 b -16 -22 -24 -42 -50 -28 b -49 2 -27 -2 -9 -2 l -39 -22 l -6 -5 m 2 -8 b 12 -23 26 -40 0 -55 b -27 -40 -12 -23 -3 -8 l 0 -43 l 2 -8 m 8 -2 b 27 -2 49 2 50 -28 b 23 -42 16 -22 6 -5 l 39 -22 l 8 -2",
+    "sakura2t": "m 0 -5 l 0 -17 l -34 -37 l -50 -29 l -50 -11 l -35 -2 l -23 -11 l -36 -21 l 0 -5 m -4 -3 l -15 -9 l -50 10 l -50 29 l -34 37 l -20 29 l -20 15 l -36 22 l -4 -3 m -4 2 l -16 10 l -16 47 l 0 57 l 16 47 l 16 31 l 2 24 l 0 43 l -4 2 m 0 5 l 0 18 l 34 37 l 50 29 l 50 10 l 35 3 l 23 10 l 37 22 l 0 5 m 4 3 l 16 8 l 50 -11 l 50 -29 l 34 -37 l 19 -29 l 20 -13 l 37 -21 l 4 3 m 4 -2 l 16 -10 l 16 -47 l 0 -57 l -16 -47 l -16 -31 l -2 -23 l 0 -43 l 4 -2",
+    "sakura3t": "m -3 -6 b -25 -6 -40 -3 -50 8 l -50 23 l -38 30 b -29 30 -24 25 -19 20 b -17 14 -14 8 -11 3 l -32 12 l -3 -6 m -6 0 b -15 15 -20 29 -18 47 l -3 55 l 10 47 b 11 37 11 30 9 25 b 4 21 0 15 -2 10 l -3 34 l -6 0 m -2 3 b 5 18 16 33 32 37 l 45 29 l 45 14 b 40 9 35 7 28 5 b 23 6 16 7 10 6 l 29 20 l -2 3 m 3 2 b 21 5 41 -1 50 -9 l 50 -24 l 36 -33 b 29 -31 22 -27 18 -22 b 17 -16 15 -10 11 -5 l 30 -15 l 3 2 m 6 -2 b 15 -16 19 -31 18 -47 l 3 -55 l -11 -47 b -12 -40 -12 -34 -9 -28 b -5 -24 -1 -19 2 -14 l 3 -35 l 6 -2 m 2 -6 b -3 -21 -19 -34 -32 -40 l -46 -31 l -46 -16 b -41 -11 -35 -8 -27 -7 b -21 -9 -15 -9 -9 -9 l -28 -22 l 2 -6",
+    "sakura4t": "m -8 2 l -32 2 b -50 2 -50 17 -50 29 l -25 29 b -14 29 -10 13 -3 5 l -25 16 l -8 2 m -2 8 l -15 29 b -24 44 -12 50 0 57 l 13 36 b 19 28 7 14 3 5 l 1 30 l -2 8 m 7 5 l 19 28 b 27 43 39 35 50 28 l 39 7 b 33 -2 17 0 6 0 l 28 14 l 7 5 m 8 -2 l 34 -2 b 50 -2 50 -17 50 -28 l 26 -28 b 15 -28 11 -14 3 -4 l 26 -15 l 8 -2 m 2 -8 l 14 -27 b 25 -43 12 -50 0 -57 l -12 -39 b -18 -28 -7 -17 -3 -4 l 0 -30 l 2 -8 m -6 -4 l -17 -27 b -26 -42 -40 -34 -50 -27 l -38 -7 b -31 2 -15 0 -6 0 l -25 -14 l -6 -4",
+    "sakura5t": "m -7 2.5 b -17 -3.5 -46 2.5 -46 12.5 b -46 23.5 -36 37.5 -26 37.5 b -17 37.5 -23 21.5 -7 8.5 l -27 15.5 l -7 2.5 m -1 8.5 b -12 12.5 -23 40.5 -15 46.5 b -6 52.5 11 51.5 16 43.5 b 22 36.5 5 32.5 4 11.5 l -1 32.5 l -1 8.5 m 5 6.5 b 5 17.5 25 40.5 35 35.5 b 43 30.5 50 13.5 46 6.5 b 41 -2.5 30 10.5 11 3.5 l 27 16.5 l 5 6.5 m 8 -0.5 b 18 5.5 48 -0.5 48 -11.5 b 48 -21.5 37 -34.5 27 -34.5 b 18 -34.5 24 -19.5 8 -6.5 l 28 -13.5 l 8 -0.5 m 2 -6.5 b 13 -11.5 24 -40.5 16 -46.5 b 7 -52.5 -11 -50.5 -17 -42.5 b -21 -34.5 -5 -30.5 -2 -9.5 l 2 -31.5 l 2 -6.5 m -5 -6.5 b -4 -16.5 -25 -40.5 -35 -34.5 b -44 -28.5 -50 -11.5 -45 -3.5 b -40 5.5 -30 -9.5 -10 -2.5 l -27 -14.5 l -5 -6.5",
+    "sakura6t": "m -4 20 b -21 24 -13 44 0 55 b 14 44 22 24 3 20 l 0 35 l -4 20 m -20 6 b -31 -7 -46 10 -50 26 b -35 32 -11 30 -17 13 l -32 16 l -20 6 m 17 13 b 11 30 35 32 50 26 b 46 10 31 -7 20 6 l 32 16 l 17 13 m 3 -21 b 22 -24 14 -45 0 -55 b -13 -45 -21 -23 -4 -21 l 0 -34 l 3 -21 m 19 -7 b 29 5 46 -12 50 -27 b 35 -33 11 -30 17 -14 l 32 -17 l 19 -7 m -16 -14 b -11 -30 -35 -33 -50 -27 b -47 -12 -28 5 -19 -7 l -32 -17 l -16 -14",
+    "sakura7t": "m -4 20 b -22 24 -13 44 0 55 b 14 44 22 24 3 20 l 0 35 l -4 20 m -20 6 b -31 -7 -46 10 -50 26 b -35 32 -11 30 -17 13 l -32 16 l -20 6 m 16 13 b 11 30 35 32 50 26 b 46 10 31 -7 19 6 l 32 16 l 16 13 m 3 -21 b 22 -24 14 -45 0 -55 b -13 -45 -22 -24 -4 -21 l 0 -34 l 3 -21 m 19 -7 b 31 5 46 -12 50 -27 b 35 -33 11 -30 16 -14 l 32 -17 l 19 -7 m -17 -14 b -11 -30 -35 -33 -50 -27 b -46 -12 -31 5 -20 -7 l -32 -17 l -17 -14 m 5 -13 b 5 -21 -6 -21 -6 -13 b -6 -5 5 -5 5 -13 m 5 12 b 5 4 -6 4 -6 12 b -6 20 5 20 5 12 m -6 -7 b -6 -15 -17 -15 -17 -7 b -17 1 -6 1 -6 -7 m -6 6 b -6 -2 -17 -2 -17 6 b -17 14 -6 14 -6 6 m 16 -7 b 16 -15 5 -15 5 -7 b 5 1 16 1 16 -7 m 16 6 b 16 -2 5 -2 5 6 b 5 14 16 14 16 6",
+    "snowflake1t": "m -20 -9 l -20 -2 l -30 -2 l -30 1 l -20 1 l -20 8 l -34 16 l -48 7 l -50 10 l -37 18 l -49 25 l -47 28 l -35 21 l -35 36 l -32 36 l -32 19 l -18 11 l -11 15 l -17 24 l -14 26 l -8 17 l -2 20 l -2 35 l -18 44 l -16 47 l -2 39 l -2 54 l 2 54 l 2 39 l 16 47 l 17 44 l 2 35 l 2 20 l 8 17 l 14 26 l 17 24 l 11 15 l 17 11 l 32 19 l 32 36 l 35 36 l 35 21 l 47 28 l 49 25 l 37 18 l 50 10 l 48 7 l 34 16 l 20 8 l 20 1 l 30 1 l 30 -2 l 20 -2 l 20 -9 l 34 -17 l 48 -8 l 50 -11 l 37 -19 l 49 -26 l 47 -29 l 35 -22 l 35 -38 l 32 -37 l 32 -20 l 18 -12 l 11 -16 l 17 -24 l 14 -26 l 8 -18 l 2 -21 l 2 -36 l 18 -45 l 16 -48 l 2 -40 l 2 -54 l -2 -54 l -2 -40 l -16 -48 l -18 -45 l -2 -36 l -2 -21 l -8 -18 l -14 -26 l -17 -24 l -11 -16 l -18 -12 l -32 -20 l -32 -37 l -35 -38 l -35 -22 l -47 -29 l -49 -26 l -37 -19 l -50 -11 l -48 -8 l -34 -17 l -20 -9 l -15 -9 l 0 -17 l 15 -9 l 15 8 l 0 16 l -15 8 l -15 -9",
+    "snowflake2t": "m -32 -1.5 l -36 -17.5 l -44 -15.5 l -42 -7.5 l -50 -5.5 l -48 2.5 l -32 -1.5 l -29 -2.5 l -18 -4.5 l -8 0.5 l -18 6.5 l -29 4.5 l -31 12.5 l -23 13.5 l -27 15.5 l -42 12.5 l -45 19.5 l -37 21.5 l -39 29.5 l -31 30.5 l -27 15.5 l -23 13.5 l -25 21.5 l -17 23.5 l -15 13.5 l -4 7.5 l -4 18.5 l -12 25.5 l -15 28.5 l -28 40.5 l -22 46.5 l -15 40.5 l -8 46.5 l -2 40.5 l -15 28.5 l -12 25.5 l -5 31.5 l 0 26.5 l 6 31.5 l 12 25.5 l 15 28.5 l 2 40.5 l 9 46.5 l 15 40.5 l 21 46.5 l 28 39.5 l 15 28.5 l 12 25.5 l 4 18.5 l 4 7.5 l 15 13.5 l 17 23.5 l 25 21.5 l 23 13.5 l 27 15.5 l 30 30.5 l 39 29.5 l 37 21.5 l 45 20.5 l 43 12.5 l 27 15.5 l 23 13.5 l 30 12.5 l 28 4.5 l 18 6.5 l 8 0.5 l 18 -4.5 l 28 -2.5 l 31 -1.5 l 47 2.5 l 50 -5.5 l 42 -7.5 l 44 -15.5 l 36 -17.5 l 31 -1.5 l 28 -2.5 l 30 -9.5 l 23 -11.5 l 25 -20.5 l 17 -22.5 l 17 -25.5 l 34 -20.5 l 36 -28.5 l 27 -31.5 l 29 -39.5 l 21 -41.5 l 17 -25.5 l 17 -22.5 l 15 -11.5 l 4 -6.5 l 4 -17.5 l 13 -24.5 l 7 -30.5 l 0 -24.5 l 0 -29.5 l 12 -40.5 l 6 -46.5 l 0 -40.5 l -6 -46.5 l -12 -40.5 l 0 -29.5 l 0 -24.5 l -7 -30.5 l -13 -24.5 l -4 -17.5 l -4 -6.5 l -15 -11.5 l -17 -22.5 l -17 -25.5 l -21 -41.5 l -29 -39.5 l -27 -31.5 l -36 -28.5 l -34 -20.5 l -17 -25.5 l -17 -22.5 l -25 -20.5 l -23 -11.5 l -31 -9.5 l -29 -2.5",
+    "snowflake3t": "m -25 -8 l -39 -12 l -50 0 l -39 12 l -25 8 l -31 17 l -33 14 l -44 19 l -36 21 l -39 28 l -28 22 l -30 19 l -18 18 l -28 27 l -26 43 l -11 39 l -6 27 l -1 36 l -6 36 l -6 47 l 0 40 l 6 47 l 6 36 l 1 36 l 6 27 l 11 39 l 26 43 l 28 27 l 18 18 l 30 19 l 28 22 l 38 28 l 36 21 l 44 20 l 33 14 l 31 17 l 25 8 l 38 12 l 50 0 l 38 -12 l 25 -8 l 31 -17 l 33 -14 l 44 -20 l 36 -21 l 38 -29 l 28 -23 l 30 -19 l 18 -18 l 28 -28 l 26 -43 l 11 -39 l 6 -27 l 1 -36 l 6 -36 l 6 -47 l 0 -40 l -6 -47 l -6 -36 l -1 -36 l -7 -27 l -11 -39 l -26 -43 l -28 -28 l -18 -18 l -30 -19 l -28 -23 l -39 -29 l -36 -21 l -44 -20 l -33 -14 l -31 -17 l -25 -8 l -4 0 b -12 0 -21 10 -31 0 l -22 -6 l -4 0 l -2 -4 b -7 -11 -21 -12 -16 -28 l -8 -23 l -2 -4 l 2 -4 l 8 -23 l 16 -28 b 21 -12 6 -11 2 -4 l 4 0 l 22 -6 l 31 -1 b 21 10 12 0 4 0 l 2 4 b 7 11 21 12 16 28 l 8 23 l 2 4 l -2 4 l -8 23 l -16 28 b -21 12 -8 11 -2 4 l -4 0",
+    "flower1t": "m -6 -3.5 b -20 -6.5 -25 -29.5 -50 -11.5 b -40 18.5 -28 20.5 -10 8.5 b -17 21.5 -40 18.5 -30 47.5 b 0 47.5 6 36.5 0 14.5 b 11 27.5 0 47.5 31 47.5 b 40 18.5 31 8.5 10 8.5 b 26 2.5 40 18.5 50 -11.5 b 25 -29.5 15 -25.5 6 -3.5 b 7 -21.5 25 -29.5 0 -47.5 b -25 -29.5 -22 -14.5 -6 -3.5",
+    "flower2t": "m -6 -3.5 b -20 -6.5 -25 -29.5 -50 -11.5 b -40 18.5 -28 20.5 -10 8.5 b -17 21.5 -40 18.5 -30 47.5 b 0 47.5 6 36.5 0 14.5 b 11 27.5 0 47.5 31 47.5 b 40 18.5 31 8.5 10 8.5 b 26 2.5 40 18.5 50 -11.5 b 25 -29.5 15 -25.5 6 -3.5 b 7 -21.5 25 -29.5 0 -47.5 b -25 -29.5 -22 -14.5 -6 -3.5 m -7 -32.5 b -7 -41.5 5 -41.5 5 -32.5 b 5 -23.5 -7 -23.5 -7 -32.5 m -41 -5.5 b -41 -14.5 -29 -14.5 -29 -5.5 b -29 3.5 -41 3.5 -41 -5.5 m -27 34.5 b -27 25.5 -15 25.5 -15 34.5 b -15 43.5 -27 43.5 -27 34.5 m 16 34.5 b 16 25.5 28 25.5 28 34.5 b 28 43.5 16 43.5 16 34.5 m 28 -7.5 b 28 -16.5 40 -16.5 40 -7.5 b 40 1.5 28 1.5 28 -7.5",
+    "flower3t": "m -6 -6 b -20 -9 -25 -32 -50 -14 b -40 16 -28 18 -10 6 b -17 19 -40 16 -30 45 b 0 45 6 34 0 12 b 11 25 0 45 31 45 b 40 16 31 6 10 6 b 26 0 40 16 50 -14 b 25 -32 15 -28 6 -6 b 7 -24 25 -32 0 -50 b -25 -32 -22 -17 -6 -6 m -31 -27 b -31 -36 -19 -36 -19 -27 b -19 -18 -31 -18 -31 -27 m -42 19 b -42 10 -30 10 -30 19 b -30 28 -42 28 -42 19 m -2 41 b -2 32 10 32 10 41 b 10 50 -2 50 -2 41 m 33 12 b 33 3 45 3 45 12 b 45 21 33 21 33 12 m 14 -33 b 14 -42 26 -42 26 -33 b 26 -24 14 -24 14 -33 m -6 2 b -6 -7 6 -7 6 2 b 6 11 -6 11 -6 2",
+    "flower4t": "m 0 3 b -19 9 -40 16 -30 45 b 0 45 0 23 0 3 b 0 23 0 45 31 45 b 40 16 19 9 0 3 b 19 9 40 16 50 -14 b 25 -32 12 -14 0 3 b 12 -14 25 -32 0 -50 b -25 -32 -12 -14 0 3 b -12 -14 -25 -32 -50 -14 b -40 16 -19 9 0 3 b -50 5 -38 -30 0 3 b -19 -43 20 -43 0 3 b 37 -30 50 5 0 3 b 43 29 12 50 0 3 b -12 50 -43 29 0 3 m -45 -11 b -45 -18 -35 -18 -35 -11 b -35 -4 -45 -4 -45 -11 m 34 -11 b 34 -18 44 -18 44 -11 b 44 -4 34 -4 34 -11 m -5 -39 b -5 -46 5 -46 5 -39 b 5 -32 -5 -32 -5 -39 m -29 37 b -29 30 -19 30 -19 37 b -19 44 -29 44 -29 37 m 20 37 b 20 30 30 30 30 37 b 30 44 20 44 20 37",
+    "flower5t": "m 0 3 b -19 9 -40 16 -30 45 b 0 45 0 23 0 3 b 0 23 0 45 31 45 b 40 16 19 9 0 3 b 19 9 40 16 50 -14 b 25 -32 12 -14 0 3 b 12 -14 25 -32 0 -50 b -25 -32 -12 -14 0 3 b -12 -14 -25 -32 -50 -14 b -40 16 -19 9 0 3 b -50 5 -38 -30 0 3 b -19 -43 20 -43 0 3 b 37 -30 50 5 0 3 b 43 29 12 50 0 3 b -12 50 -43 29 0 3",
+    "flower6t": "m 0 5.5 b -19 11.5 -40 18.5 -30 47.5 b 0 47.5 0 25.5 0 5.5 b 0 25.5 0 47.5 31 47.5 b 40 18.5 19 11.5 0 5.5 b 19 11.5 40 18.5 50 -11.5 b 25 -29.5 12 -11.5 0 5.5 b 12 -11.5 25 -29.5 0 -47.5 b -25 -29.5 -12 -11.5 0 5.5 b -12 -11.5 -25 -29.5 -50 -11.5 b -40 18.5 -19 11.5 0 5.5 b -12 21.5 -4 43.5 -27 43.5 b -34 21.5 -12 21.5 0 5.5 b -19 -1.5 -36 13.5 -44 -9.5 b -26 -23.5 -19 -1.5 0 5.5 b 0 -14.5 -19 -27.5 0 -41.5 b 19 -27.5 0 -14.5 0 5.5 b 19 -1.5 25 -22.5 44 -9.5 b 37 13.5 19 -1.5 0 5.5 b 12 21.5 35 20.5 28 43.5 b 4 43.5 12 21.5 0 5.5 m -6 -28.5 b -6 -19.5 6 -19.5 6 -28.5 b 6 -37.5 -6 -37.5 -6 -28.5 m -26 32.5 b -26 41.5 -14 41.5 -14 32.5 b -14 23.5 -26 23.5 -26 32.5 m 14 32.5 b 14 41.5 26 41.5 26 32.5 b 26 23.5 14 23.5 14 32.5 m -38 -5.5 b -38 3.5 -26 3.5 -26 -5.5 b -26 -14.5 -38 -14.5 -38 -5.5 m 26 -5.5 b 26 3.5 38 3.5 38 -5.5 b 38 -14.5 26 -14.5 26 -5.5 m -10 5.5 b -10 19.5 10 19.5 10 5.5 b 10 -7.5 -10 -7.5 -10 5.5",
+    "flower7t": "m 0 5.5 b -19 11.5 -40 18.5 -30 47.5 b 0 47.5 0 25.5 0 5.5 b 0 25.5 0 47.5 31 47.5 b 40 18.5 19 11.5 0 5.5 b 19 11.5 40 18.5 50 -11.5 b 25 -29.5 12 -11.5 0 5.5 b 12 -11.5 25 -29.5 0 -47.5 b -25 -29.5 -12 -11.5 0 5.5 b -12 -11.5 -25 -29.5 -50 -11.5 b -40 18.5 -19 11.5 0 5.5 b -12 21.5 -4 43.5 -27 43.5 b -34 21.5 -12 21.5 0 5.5 b -19 -1.5 -36 13.5 -44 -9.5 b -26 -23.5 -19 -1.5 0 5.5 b 0 -14.5 -19 -27.5 0 -41.5 b 19 -27.5 0 -14.5 0 5.5 b 19 -1.5 25 -22.5 44 -9.5 b 37 13.5 19 -1.5 0 5.5 b 12 21.5 35 20.5 28 43.5 b 4 43.5 12 21.5 0 5.5 m -6 -28.5 b -6 -19.5 6 -19.5 6 -28.5 b 6 -37.5 -6 -37.5 -6 -28.5 m -26 32.5 b -26 41.5 -14 41.5 -14 32.5 b -14 23.5 -26 23.5 -26 32.5 m 14 32.5 b 14 41.5 26 41.5 26 32.5 b 26 23.5 14 23.5 14 32.5 m -38 -5.5 b -38 3.5 -26 3.5 -26 -5.5 b -26 -14.5 -38 -14.5 -38 -5.5 m 26 -5.5 b 26 3.5 38 3.5 38 -5.5 b 38 -14.5 26 -14.5 26 -5.5",
+    "flower8t": "m 0 5.5 b -19 11.5 -40 18.5 -30 47.5 b 0 47.5 0 25.5 0 5.5 b 0 25.5 0 47.5 31 47.5 b 40 18.5 19 11.5 0 5.5 b 19 11.5 40 18.5 50 -11.5 b 25 -29.5 12 -11.5 0 5.5 b 12 -11.5 25 -29.5 0 -47.5 b -25 -29.5 -12 -11.5 0 5.5 b -12 -11.5 -25 -29.5 -50 -11.5 b -40 18.5 -19 11.5 0 5.5 b -12 21.5 -4 43.5 -27 43.5 b -34 21.5 -12 21.5 0 5.5 b -19 -1.5 -36 13.5 -44 -9.5 b -26 -23.5 -19 -1.5 0 5.5 b 0 -14.5 -19 -27.5 0 -41.5 b 19 -27.5 0 -14.5 0 5.5 b 19 -1.5 25 -22.5 44 -9.5 b 37 13.5 19 -1.5 0 5.5 b 12 21.5 35 20.5 28 43.5 b 4 43.5 12 21.5 0 5.5",
+    "flower9t": "m 0 5.5 b -19 11.5 -40 18.5 -30 47.5 b 0 47.5 0 25.5 0 5.5 b 0 25.5 0 47.5 31 47.5 b 40 18.5 19 11.5 0 5.5 b 19 11.5 40 18.5 50 -11.5 b 25 -29.5 12 -11.5 0 5.5 b 12 -11.5 25 -29.5 0 -47.5 b -25 -29.5 -12 -11.5 0 5.5 b -12 -11.5 -25 -29.5 -50 -11.5 b -40 18.5 -19 11.5 0 5.5",
+    "flower10t": "m 0 3 b -19 9 -40 16 -30 45 b 0 45 0 23 0 3 b 0 23 0 45 31 45 b 40 16 19 9 0 3 b 19 9 40 16 50 -14 b 25 -32 12 -14 0 3 b 12 -14 25 -32 0 -50 b -25 -32 -12 -14 0 3 b -12 -14 -25 -32 -50 -14 b -40 16 -19 9 0 3 b -50 5 -38 -30 0 3 b -19 -43 20 -43 0 3 b 37 -30 50 5 0 3 b 43 29 12 50 0 3 b -12 50 -43 29 0 3 m -39 14 b -39 21 -29 21 -29 14 b -29 7 -39 7 -39 14 m 30 14 b 30 21 40 21 40 14 b 40 7 30 7 30 14 m -5 39 b -5 46 5 46 5 39 b 5 32 -5 32 -5 39 m -26 -27 b -26 -20 -16 -20 -16 -27 b -16 -34 -26 -34 -26 -27 m 16 -27 b 16 -20 26 -20 26 -27 b 26 -34 16 -34 16 -27",
+    "flower11t": "m 50 30 b 29 41 7 31 7 4 b 30 17 50 -21 50 30 m -1 8 b -1 34 42 34 -1 58 b -22 46 -25 22 -1 8 m -9 4 b -31 17 -12 52 -50 30 b -50 7 -32 -10 -9 4 m -9 -4 b -30 -18 -50 19 -50 -30 b -31 -41 -9 -32 -9 -4 m -1 -9 b -1 -35 -42 -35 -1 -58 b 18 -47 21 -22 -1 -9 m 7 -4 b 30 -18 8 -53 50 -30 b 50 -4 31 9 7 -4",
+    "flower12t": "m -50 29 b -29 41 -7 31 -7 4 b -30 17 -50 -20 -50 29 m 0 8 b 0 34 -42 34 0 58 b 21 45 24 22 0 8 m 7 4 b 30 17 11 51 50 29 b 50 7 31 -9 7 4 m 7 -4 b 29 -17 50 19 50 -29 b 30 -41 7 -31 7 -4 m 0 -8 b 0 -34 42 -34 0 -58 b -20 -47 -23 -21 0 -8 m -7 -4 b -30 -17 -8 -54 -50 -29 b -50 -4 -31 9 -7 -4 m -6 0 b -6 8 6 8 6 0 b 6 -8 -6 -8 -6 0 m -26 24 b -26 32 -38 32 -38 24 b -38 16 -26 16 -26 24 m 10 39 b 10 47 -2 47 -2 39 b -2 31 10 31 10 39 m 43 18 b 43 26 31 26 31 18 b 31 10 43 10 43 18 m 41 -24 b 41 -16 29 -16 29 -24 b 29 -32 41 -32 41 -24 m 4 -41 b 4 -33 -8 -33 -8 -41 b -8 -49 4 -49 4 -41 m -30 -19 b -30 -11 -42 -11 -42 -19 b -42 -27 -30 -27 -30 -19",
+    "flower13t": "m -50 29 b -29 41 -7 31 -7 4 b -30 17 -50 -20 -50 29 m 0 8 b 0 34 -42 34 0 58 b 21 45 24 22 0 8 m 7 4 b 30 17 11 51 50 29 b 50 7 31 -9 7 4 m 7 -4 b 29 -17 50 19 50 -29 b 30 -41 7 -31 7 -4 m 0 -8 b 0 -34 42 -34 0 -58 b -20 -47 -23 -21 0 -8 m -7 -4 b -30 -17 -8 -54 -50 -29 b -50 -4 -31 9 -7 -4 m -6 0 b -6 8 6 8 6 0 b 6 -8 -6 -8 -6 0",
+    "flower14t": "m -50 29 b -29 41 -7 31 -7 4 b -30 17 -50 -20 -50 29 m 0 8 b 0 34 -42 34 0 58 b 21 45 24 22 0 8 m 7 4 b 30 17 11 51 50 29 b 50 7 31 -9 7 4 m 7 -4 b 29 -17 50 19 50 -29 b 30 -41 7 -31 7 -4 m 0 -8 b 0 -34 42 -34 0 -58 b -20 -47 -23 -21 0 -8 m -7 -4 b -30 -17 -8 -54 -50 -29 b -50 -4 -31 9 -7 -4 m -6 0 b -6 8 6 8 6 0 b 6 -8 -6 -8 -6 0",
+    "flower15t": "m -20 12 l -17 3 b -34 0 -50 0 -50 29 b -26 43 -17 29 -12 15 l -20 12 m 0 25 l -6 18 b -17 29 -26 43 0 58 b 26 43 18 29 6 18 l 0 25 m 20 12 l 12 15 b 18 29 26 43 50 29 b 50 0 34 0 17 3 l 20 12 m 20 -12 l 17 -3 b 34 0 50 0 50 -29 b 26 -43 17 -29 12 -14 l 20 -12 m 0 -24 l 6 -17 b 17 -29 26 -43 0 -58 b -26 -43 -17 -29 -6 -17 l 0 -24 m -20 -12 l -12 -14 b -17 -29 -26 -43 -50 -29 b -50 0 -34 0 -17 -3 l -20 -12 m -50 -24 b -50 -34 -36 -34 -36 -24 b -36 -14 -50 -14 -50 -24 m -50 24 b -50 14 -36 14 -36 24 b -36 34 -50 34 -50 24 m -7 49 b -7 39 7 39 7 49 b 7 59 -7 59 -7 49 m -7 -49 b -7 -59 7 -59 7 -49 b 7 -39 -7 -39 -7 -49 m 36 24 b 36 14 50 14 50 24 b 50 34 36 34 36 24 m 36 -24 b 36 -34 50 -34 50 -24 b 50 -14 36 -14 36 -24",
+    "flower16t": "m -20 12 l -17 3 b -34 0 -50 0 -50 29 b -26 44 -17 29 -12 15 l -20 12 m 0 25 l -6 18 b -17 29 -26 44 0 58 b 26 44 18 29 6 18 l 0 25 m 20 12 l 12 15 b 18 29 26 44 50 29 b 50 0 34 0 17 3 l 20 12 m 20 -12 l 17 -3 b 34 0 50 0 50 -29 b 26 -44 17 -29 12 -14 l 20 -12 m 0 -24 l 6 -17 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -6 -17 l 0 -24 m -20 -12 l -12 -14 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 -3 l -20 -12 m -24 -29 b -24 -39 -10 -39 -10 -29 b -10 -19 -24 -19 -24 -29 m 10 -29 b 10 -39 24 -39 24 -29 b 24 -19 10 -19 10 -29 m -41 0 b -41 -10 -27 -10 -27 0 b -27 10 -41 10 -41 0 m 27 0 b 27 -10 41 -10 41 0 b 41 10 27 10 27 0 m -24 29 b -24 19 -10 19 -10 29 b -10 39 -24 39 -24 29 m 10 29 b 10 19 24 19 24 29 b 24 39 10 39 10 29",
+    "flower17t": "m -20 12 l -17 3 b -34 0 -50 0 -50 29 b -26 44 -17 29 -12 15 l -20 12 m 0 25 l -6 18 b -17 29 -26 44 0 58 b 26 44 18 29 6 18 l 0 25 m 20 12 l 12 15 b 18 29 26 44 50 29 b 50 0 34 0 17 3 l 20 12 m 20 -12 l 17 -3 b 34 0 50 0 50 -29 b 26 -44 17 -29 12 -14 l 20 -12 m 0 -24 l 6 -17 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -6 -17 l 0 -24 m -20 -12 l -12 -14 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 -3 l -20 -12",
+    "flower18t": "m -20 12 l -17 3 b -34 0 -50 0 -50 29 b -26 44 -17 29 -12 15 l -20 12 m 0 24 l -7 17 b -17 29 -26 44 0 58 b 26 44 18 29 7 17 l 0 24 m 20 12 l 12 15 b 18 29 26 44 50 29 b 50 0 34 0 17 3 l 20 12 m 20 -12 l 17 -3 b 34 0 50 0 50 -29 b 26 -44 17 -29 12 -14 l 20 -12 m 0 -24 l 7 -16 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -7 -16 l 0 -24 m -20 -12 l -12 -14 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 -3 l -20 -12 m 8 -24 l -8 -24 l 0 -37 l 8 -24 m 32 -18 l 24 -5 l 16 -18 l 32 -18 m -16 -18 l -24 -5 l -32 -18 l -16 -18 m 8 24 l 0 37 l -8 24 l 8 24 m -16 18 l -32 18 l -24 5 l -16 18 m 32 18 l 16 18 l 24 5 l 32 18 m -45 -23 b -45 -30 -35 -30 -35 -23 b -35 -16 -45 -16 -45 -23 m -45 23 b -45 16 -35 16 -35 23 b -35 30 -45 30 -45 23 m 35 23 b 35 16 45 16 45 23 b 45 30 35 30 35 23 m 35 -23 b 35 -30 45 -30 45 -23 b 45 -16 35 -16 35 -23 m -5 46 b -5 39 5 39 5 46 b 5 53 -5 53 -5 46 m -5 -46 b -5 -53 5 -53 5 -46 b 5 -39 -5 -39 -5 -46",
+    "flower19t": "m -20 12 l -17 3 b -34 0 -50 0 -50 29 b -26 44 -17 29 -12 15 l -20 12 m 0 24 l -7 17 b -17 29 -26 44 0 58 b 26 44 18 29 7 17 l 0 24 m 20 12 l 12 15 b 18 29 26 44 50 29 b 50 0 34 0 17 3 l 20 12 m 20 -12 l 17 -3 b 34 0 50 0 50 -29 b 26 -44 17 -29 12 -14 l 20 -12 m 0 -24 l 7 -16 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -7 -16 l 0 -24 m -20 -12 l -12 -14 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 -3 l -20 -12 m 8 -24 l -8 -24 l 0 -37 l 8 -24 m 32 -18 l 24 -5 l 16 -18 l 32 -18 m -16 -18 l -24 -5 l -32 -18 l -16 -18 m 8 24 l 0 37 l -8 24 l 8 24 m -16 18 l -32 18 l -24 5 l -16 18 m 32 18 l 16 18 l 24 5 l 32 18",
+    "flower20t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12 m -31 -15 b -31 -23 -19 -23 -19 -15 b -19 -7 -31 -7 -31 -15 m -31 15 b -31 7 -19 7 -19 15 b -19 23 -31 23 -31 15 m 19 -15 b 19 -23 31 -23 31 -15 b 31 -7 19 -7 19 -15 m 19 15 b 19 7 31 7 31 15 b 31 23 19 23 19 15 m -6 29 b -6 21 6 21 6 29 b 6 37 -6 37 -6 29 m -6 -30 b -6 -38 6 -38 6 -30 b 6 -22 -6 -22 -6 -30 m -6 0 b -6 -8 6 -8 6 0 b 6 8 -6 8 -6 0 m -50 0 b -50 -8 -38 -8 -38 0 b -38 8 -50 8 -50 0 m 38 0 b 38 -8 50 -8 50 0 b 50 8 38 8 38 0 m -28 38 b -28 30 -16 30 -16 38 b -16 46 -28 46 -28 38 m 16 -38 b 16 -46 28 -46 28 -38 b 28 -30 16 -30 16 -38 m -28 -38 b -28 -46 -16 -46 -16 -38 b -16 -30 -28 -30 -28 -38 m 17 38 b 17 30 29 30 29 38 b 29 46 17 46 17 38",
+    "flower21t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12 m -50 0 b -50 -8 -38 -8 -38 0 b -38 8 -50 8 -50 0 m 38 0 b 38 -8 50 -8 50 0 b 50 8 38 8 38 0 m -28 38 b -28 30 -16 30 -16 38 b -16 46 -28 46 -28 38 m 16 -38 b 16 -46 28 -46 28 -38 b 28 -30 16 -30 16 -38 m -28 -38 b -28 -46 -16 -46 -16 -38 b -16 -30 -28 -30 -28 -38 m 17 38 b 17 30 29 30 29 38 b 29 46 17 46 17 38",
+    "flower22t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12 m -31 -15 b -31 -23 -19 -23 -19 -15 b -19 -7 -31 -7 -31 -15 m -31 15 b -31 7 -19 7 -19 15 b -19 23 -31 23 -31 15 m 19 -15 b 19 -23 31 -23 31 -15 b 31 -7 19 -7 19 -15 m 19 15 b 19 7 31 7 31 15 b 31 23 19 23 19 15 m -6 29 b -6 21 6 21 6 29 b 6 37 -6 37 -6 29 m -6 -30 b -6 -38 6 -38 6 -30 b 6 -22 -6 -22 -6 -30 m -6 0 b -6 -8 6 -8 6 0 b 6 8 -6 8 -6 0",
+    "flower23t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12 m 6 -10 l 28 -16 l 11 0 l 28 17 l 6 9 l 0 30 l -6 9 l -27 17 l -11 0 l -27 -16 l -6 -10 l 0 -30 l 6 -10",
+    "flower24t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12 m 6 -10 l 44 -25 l 11 0 l 44 26 l 6 9 l 0 51 l -6 9 l -44 26 l -11 0 l -44 -25 l -6 -10 l 0 -50 l 6 -10",
+    "flower25t": "m -20 12 l -17 0 b -34 0 -50 0 -50 29 b -26 44 -17 29 -9 14 l -20 12 m 0 23 l -9 14 b -17 29 -26 44 0 58 b 26 44 18 29 9 14 l 0 23 m 20 12 l 9 14 b 18 29 26 44 50 29 b 50 0 34 0 17 0 l 20 12 m 20 -12 l 17 0 b 34 0 50 0 50 -29 b 26 -44 17 -29 9 -15 l 20 -12 m 0 -24 l 9 -15 b 17 -29 26 -44 0 -58 b -26 -44 -17 -29 -9 -15 l 0 -24 m -20 -12 l -9 -15 b -17 -29 -26 -44 -50 -29 b -50 0 -34 0 -17 0 l -20 -12",
+    "flower26t": "m 0 0 b -17 43 -6 55 0 55 b 4 55 14 43 0 0 b 28 33 45 31 47 28 b 50 24 44 8 0 0 b -44 8 -50 24 -48 28 b -46 31 -29 33 0 0 b -29 -32 -46 -30 -48 -27 b -50 -24 -44 -9 0 0 b 44 -9 50 -24 47 -27 b 45 -30 28 -32 0 0 b 14 -41 3 -55 0 -55 b -5 -55 -17 -41 0 0 m 50 0 b 50 -13 33 -13 33 0 b 33 13 50 13 50 0 m -33 0 b -33 -13 -50 -13 -50 0 b -50 13 -33 13 -33 0 m 28 36 b 28 23 11 23 11 36 b 11 48 28 48 28 36 m -13 36 b -13 23 -30 23 -30 36 b -30 48 -13 48 -13 36 m 28 -36 b 28 -48 11 -48 11 -36 b 11 -23 28 -23 28 -36 m -13 -36 b -13 -48 -30 -48 -30 -36 b -30 -23 -13 -23 -13 -36 m 12 0 b 12 -17 -12 -17 -12 0 b -12 17 12 17 12 0",
+    "flower27t": "m 0 0 b -15 43 -5 55 0 55 b 5 55 15 43 0 0 b 29 33 46 32 48 28 b 50 25 45 8 0 0 b -43 8 -50 25 -48 28 b -46 32 -29 33 0 0 b -29 -32 -46 -30 -48 -27 b -50 -24 -43 -8 0 0 b 45 -8 50 -24 48 -27 b 46 -30 29 -32 0 0 b 15 -41 5 -55 0 -55 b -5 -55 -15 -41 0 0 m 12 0 b 12 -17 -12 -17 -12 0 b -12 17 12 17 12 0",
+    "flower28t": "m 0 0 b -15 43 -5 55 0 55 b 5 55 15 43 0 0 b 29 33 46 32 48 28 b 50 25 45 8 0 0 b -43 8 -50 25 -48 28 b -46 32 -29 33 0 0 b -29 -32 -46 -30 -48 -27 b -50 -24 -43 -8 0 0 b 45 -8 50 -24 48 -27 b 46 -30 29 -32 0 0 b 15 -41 5 -55 0 -55 b -5 -55 -15 -41 0 0",
+    "flower29t": "m 0 0 b -17 43 -6 55 0 55 b 4 55 14 43 0 0 b 28 33 45 31 47 28 b 50 24 44 8 0 0 b -44 8 -50 24 -48 28 b -46 31 -29 33 0 0 b -29 -32 -46 -30 -48 -27 b -50 -24 -44 -9 0 0 b 44 -9 50 -24 47 -27 b 45 -30 28 -32 0 0 b 14 -41 3 -55 0 -55 b -5 -55 -17 -41 0 0 m 50 0 b 50 -13 33 -13 33 0 b 33 13 50 13 50 0 m -33 0 b -33 -13 -50 -13 -50 0 b -50 13 -33 13 -33 0 m 28 36 b 28 23 11 23 11 36 b 11 48 28 48 28 36 m -13 36 b -13 23 -30 23 -30 36 b -30 48 -13 48 -13 36 m 28 -36 b 28 -48 11 -48 11 -36 b 11 -23 28 -23 28 -36 m -13 -36 b -13 -48 -30 -48 -30 -36 b -30 -23 -13 -23 -13 -36",
+    "crystal17": "m 6 0 l 14 50 l -12 28 l 6 0 m 6 0 l -26 50 l -50 15 l 6 0 m 6 0 l -50 15 l -22 -11 l 6 0 m 6 0 l -19 -50 l -50 -22 l 6 0 m 6 0 l 28 -50 l -8 -28 l 6 0 m 6 0 l 50 -10 l 18 -27 l 6 0 m 6 0 l 50 -10 l 11 30 l 6 0 m 50 -10 l 11 30 l 6 0 m 50 -10 l 27 14 l 50 50 l 50 -10 m 11 30 l 50 50 l 27 14 l 11 30 m 11 30 l 14 50 l 50 50 l 11 30 m -12 28 l -26 50 l 14 50 l -12 28 m -50 15 l -50 50 l -26 50 l -50 15 m -50 -22 l -50 15 l -22 -11 l -50 -22 m -19 -50 l -50 -50 l -50 -22 l -19 -50 m 28 -50 l -19 -50 l -8 -28 l 28 -50 m 50 -50 l 18 -27 l 50 -10 l 50 -50 m 50 -50 l 28 -50 l 18 -27 l 50 -50",
+    "geometric10": "m -50 0 l -50 50 l 50 50 l 50 0 l 40 0 l 40 40 l -40 40 l -40 0 l -50 0 m -50 0 l -40 0 l -40 -40 l 40 -40 l 40 0 l 50 0 l 50 -50 l -50 -50 l -50 0 m 0 40 l 0 30 l -30 30 l -30 -30 l 0 -30 l 0 -40 l -40 -40 l -40 40 l 0 40 m 0 40 l 40 40 l 40 -40 l 0 -40 l 0 -30 l 30 -30 l 30 30 l 0 30 l 0 40 m -30 0 l -30 30 l 30 30 l 30 0 l 20 0 l 20 20 l -20 20 l -20 0 l -30 0 m -30 0 l -20 0 l -20 -20 l 20 -20 l 20 0 l 30 0 l 30 -30 l -30 -30 l -30 0 m 0 20 l 0 10 l -10 10 l -10 -10 l 0 -10 l 0 -20 l -20 -20 l -20 20 l 0 20 m 0 20 l 20 20 l 20 -20 l 0 -20 l 0 -10 l 10 -10 l 10 10 l 0 10 l 0 20 m -10 0 l -10 10 l 10 10 l 10 0 l -10 0 m -10 0 l 10 0 l 10 -10 l -10 -10 l -10 0",
+    "diagonal13r": "m -35 -50 l -50 -50 l -50 -35 l -35 -50 m -35 -50 l -50 -35 l -50 -20 l -20 -50 l -35 -50 m -20 -50 l -50 -20 l -50 -5 l -5 -50 l -20 -50 m -5 -50 l -50 -5 l -50 10 l 10 -50 l -5 -50 m 10 -50 l -50 10 l -50 25 l 25 -50 l 10 -50 m 25 -50 l -50 25 l -50 40 l 40 -50 l 25 -50 m 40 -50 l -50 40 l -50 50 l -45 50 l 50 -45 l 50 -50 l 40 -50 m 50 -45 l -45 50 l -30 50 l 50 -30 l 50 -45 m 50 -30 l -30 50 l -15 50 l 50 -15 l 50 -30 m 50 -15 l -15 50 l 0 50 l 50 0 l 50 -15 m 50 0 l 0 50 l 15 50 l 50 15 l 50 0 m 50 15 l 15 50 l 30 50 l 50 30 l 50 15 m 50 30 l 30 50 l 50 50 l 50 30",
+    "diagonal13l": "m -50 35 l -50 50 l -35 50 l -50 35 m -50 35 l -35 50 l -20 50 l -50 20 l -50 35 m -50 20 l -20 50 l -5 50 l -50 5 l -50 20 m -50 5 l -5 50 l 10 50 l -50 -10 l -50 5 m -50 -10 l 10 50 l 25 50 l -50 -25 l -50 -10 m -50 -25 l 25 50 l 40 50 l -50 -40 l -50 -25 m -50 -40 l 40 50 l 50 50 l 50 45 l -45 -50 l -50 -50 l -50 -40 m -45 -50 l 50 45 l 50 30 l -30 -50 l -45 -50 m -30 -50 l 50 30 l 50 15 l -15 -50 l -30 -50 m -15 -50 l 50 15 l 50 0 l 0 -50 l -15 -50 m 0 -50 l 50 0 l 50 -15 l 15 -50 l 0 -50 m 15 -50 l 50 -15 l 50 -30 l 30 -50 l 15 -50 m 30 -50 l 50 -30 l 50 -50 l 30 -50"
 }
 
 SHAPES_LIB_MAP = {k: (lambda ctx=None, p=v: p) for k, v in RAW_PRESET_SHAPES.items()}
@@ -3802,6 +4766,34 @@ def resolve_shape_value(shp_val, context=None):
     # Raw ASSDraw command check
     if s_val.startswith("m ") or s_val.startswith("m-") or s_val.startswith("m0") or bool(re.match(r'^[mclbsp]\s+-?\d+', s_val, re.IGNORECASE)):
         return s_val
+
+    # Resolve context variable or parenthesised expression before falling back to text vectorisation
+    if isinstance(context, dict):
+        if s_val.startswith("(") and s_val.endswith(")"):
+            inner_expr = s_val[1:-1].strip()
+            if inner_expr:
+                try:
+                    from domain.string_evaluator import _evaluate_single_ternary_expr
+                    eval_res = _evaluate_single_ternary_expr(inner_expr, context)
+                    if eval_res is not None and str(eval_res).strip() and str(eval_res).strip() != s_val:
+                        return resolve_shape_value(eval_res, context)
+                except Exception:
+                    pass
+        user_vars = context.get("_user_defined_vars")
+        if isinstance(user_vars, (set, frozenset)) and s_val in user_vars and s_val in context:
+            var_val = context[s_val]
+            if var_val is not None and str(var_val).strip() and str(var_val).strip() != s_val:
+                return resolve_shape_value(var_val, context)
+        if s_val in context and isinstance(context[s_val], str):
+            cand_s = context[s_val].strip()
+            if cand_s and cand_s != s_val:
+                c_tags, c_body = split_shape_and_tags(cand_s)
+                if (
+                    cand_s.lower().startswith("shape.")
+                    or cand_s.startswith("m ") or cand_s.startswith("m-") or cand_s.startswith("m0")
+                    or (c_tags and (c_body.startswith("m ") or c_body.startswith("m-") or c_body.startswith("m0")))
+                ):
+                    return resolve_shape_value(cand_s, context)
 
     # Unprefixed strings are treated strictly as typographic text and converted to vector outlines
     try:
@@ -3919,15 +4911,7 @@ def apply_geometric_anchor(drawing, anchor="center", context=None, ref_bbox=None
         cx = (min_x + max_x) / 2.0
         cy = (min_y + max_y) / 2.0
 
-    pos_x, pos_y = 0.0, 0.0
-    if isinstance(context, dict):
-        unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
-        try:
-            pos_x = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
-        except: pos_x = 0.0
-        try:
-            pos_y = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
-        except: pos_y = 0.0
+    pos_x, pos_y = resolve_unit_origin(context)
 
     if anchor_str == "origin":
         ref_x, ref_y = min_x, min_y
@@ -3998,7 +4982,8 @@ def eval_shapes_lib_node(context=None, **kwargs):
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get("video_x_correct_factor", 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     if abs(v_factor - 1.0) > 1e-5 and v_factor > 0:
@@ -5387,11 +6372,7 @@ def shape_array_node(
     if not line and unit and hasattr(unit, 'line'):
         line = getattr(unit, 'line', None)
 
-    parent_x = float(getattr(unit, 'center', getattr(unit, 'x', getattr(line, 'center', getattr(line, 'x', 0.0))))) if (unit or line) else 0.0
-    parent_y = float(getattr(unit, 'middle', getattr(unit, 'y', getattr(line, 'middle', getattr(line, 'y', 0.0))))) if (unit or line) else 0.0
-    if isinstance(context, dict) and context.get('pos_overridden'):
-        parent_x = float(context.get('pos_x', parent_x))
-        parent_y = float(context.get('pos_y', parent_y))
+    parent_x, parent_y = resolve_unit_origin(context)
 
     pieces, unified_relative_shape = shape_array_core(
         particle=particle,
@@ -6211,37 +7192,35 @@ def _finish_multi_pieces(pieces, anchor="center", tags="", context=None, return_
         cx = (min_x + max_x) / 2.0
         cy = (min_y + max_y) / 2.0
 
-    pos_x, pos_y = 0.0, 0.0
-    if isinstance(context, dict):
-        unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
-        line_obj = context.get('active_line') or context.get('line')
-        try:
-            pos_x = float(context.get('fx_pos_x', context.get('x', context.get('pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(line_obj, 'x', getattr(line_obj, 'center', 0.0))))))))
-        except Exception: pos_x = 0.0
-        try:
-            pos_y = float(context.get('fx_pos_y', context.get('y', context.get('pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(line_obj, 'y', getattr(line_obj, 'middle', 0.0))))))))
-        except Exception: pos_y = 0.0
+    pos_x, pos_y = resolve_unit_origin(context)
+    center_ref_x, center_ref_y = canonical_center if canonical_center is not None else (cx, cy)
 
-    if anchor_str in ("origin", "topleft"):
+    if return_list:
+        # In Loops mode, return pieces in canonical local coordinates without baking screen
+        # offsets yet; shape_multi applies per-piece anchoring or clip translation once.
+        if anchor_str in ("origin", "topleft"):
+            ref_x, ref_y = min_x, min_y
+        else:
+            ref_x, ref_y = center_ref_x, center_ref_y
+        base_x, base_y = 0.0, 0.0
+    elif anchor_str in ("origin", "topleft"):
         ref_x, ref_y = min_x, min_y
         base_x, base_y = 0.0, 0.0
     elif anchor_str in ("absolute", "abs"):
-        ref_x, ref_y = 0.0, 0.0
+        ref_x, ref_y = center_ref_x, center_ref_y
         base_x, base_y = pos_x, pos_y
     elif "rel" in anchor_str or anchor_str in ("pieces", "piece", "parent_org", "pos"):
         ref_x, ref_y = 0.0, 0.0
         base_x, base_y = 0.0, 0.0
     else:  # "center" fallback
-        if canonical_center is not None:
-            ref_x, ref_y = canonical_center
-        else:
-            ref_x, ref_y = cx, cy
+        ref_x, ref_y = center_ref_x, center_ref_y
         base_x, base_y = 0.0, 0.0
 
     v_factor = 1.0
     if isinstance(context, dict):
         try:
-            v_factor = float(context.get('video_x_correct_factor', 1.0))
+            from domain.source_metadata import get_video_x_correct_factor
+            v_factor = get_video_x_correct_factor(context)
         except Exception:
             v_factor = 1.0
     is_anamorphic = abs(v_factor - 1.0) > 1e-5 and v_factor > 0
@@ -7804,24 +8783,7 @@ def shape_multi(
         if not line and unit and hasattr(unit, 'line'):
             line = getattr(unit, 'line', None)
 
-        parent_x = float(context.get('pos_x', context.get('line_x', context.get('syl_x', context.get('x', 0.0))))) if isinstance(context, dict) else 0.0
-        parent_y = float(context.get('pos_y', context.get('line_y', context.get('syl_y', context.get('y', 0.0))))) if isinstance(context, dict) else 0.0
-        if isinstance(context, dict) and context.get('pos_overridden'):
-            parent_x = float(context.get('pos_x', parent_x))
-            parent_y = float(context.get('pos_y', parent_y))
-        elif unit:
-            if hasattr(unit, 'center') and unit.center is not None: parent_x = float(unit.center)
-            elif hasattr(unit, 'pos_x') and unit.pos_x is not None: parent_x = float(unit.pos_x)
-            elif hasattr(unit, 'x') and unit.x is not None: parent_x = float(unit.x)
-
-            if hasattr(unit, 'middle') and unit.middle is not None: parent_y = float(unit.middle)
-            elif hasattr(unit, 'pos_y') and unit.pos_y is not None: parent_y = float(unit.pos_y)
-            elif hasattr(unit, 'y') and unit.y is not None: parent_y = float(unit.y)
-        elif line:
-            if hasattr(line, 'center') and line.center is not None: parent_x = float(line.center)
-            elif hasattr(line, 'x') and line.x is not None: parent_x = float(line.x)
-            if hasattr(line, 'middle') and line.middle is not None: parent_y = float(line.middle)
-            elif hasattr(line, 'y') and line.y is not None: parent_y = float(line.y)
+        parent_x, parent_y = resolve_unit_origin(context)
 
         if total_pieces == 0:
             pos_str = f"\\pos({parent_x:.2f},{parent_y:.2f})".rstrip('0').rstrip('.') if (parent_x != 0 or parent_y != 0) else ""
@@ -7861,86 +8823,89 @@ def shape_multi(
         is_clip_out = ("clip" in out_mode_clean)
         from domain.clipper_engine import ClipperEngine
 
-        if "abs" in anc_clean or "absoluto" in anc_clean:
-            if not is_clip_out and isinstance(context, dict):
-                context['pos_overridden'] = False
-                context['has_org'] = False
-                context['pos_x'] = parent_x
-                context['pos_y'] = parent_y
-                context['fx_pos_x'] = parent_x
-                context['fx_pos_y'] = parent_y
-            final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=parent_x, offset_y=parent_y)
-        elif "rel" in anc_clean:
-            if not is_clip_out and isinstance(context, dict):
-                context['pos_overridden'] = False
-                context['has_org'] = True
-                context['org_x'] = parent_x
-                context['org_y'] = parent_y
-                context['pos_x'] = parent_x
-                context['pos_y'] = parent_y
-                context['fx_pos_x'] = parent_x
-                context['fx_pos_y'] = parent_y
-            final_code = piece_code
-        elif any(k in anc_clean for k in ["pieza", "piece", "true"]):
-            if not is_clip_out and isinstance(context, dict):
-                context['x'] = abs_x
-                context['y'] = abs_y
-                context['fx_pos_x'] = abs_x
-                context['fx_pos_y'] = abs_y
-                context['pos_x'] = abs_x
-                context['pos_y'] = abs_y
-                context['pos_overridden'] = True
-                context['has_org'] = True
-                context['org_x'] = abs_x
-                context['org_y'] = abs_y
-            final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
-        elif "parent_org" in anc_clean or anc_clean == "org":
-            if not is_clip_out and isinstance(context, dict):
-                context['x'] = abs_x
-                context['y'] = abs_y
-                context['fx_pos_x'] = abs_x
-                context['fx_pos_y'] = abs_y
-                context['pos_x'] = abs_x
-                context['pos_y'] = abs_y
-                context['pos_overridden'] = True
-                context['has_org'] = True
-                context['org_x'] = parent_x
-                context['org_y'] = parent_y
-            final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
-        elif "relative2" in anc_clean or "origin" in anc_clean or "topleft" in anc_clean:
-            if not is_clip_out and isinstance(context, dict):
-                context['pos_overridden'] = False
-                context['has_org'] = False
-                context['pos_x'] = parent_x
-                context['pos_y'] = parent_y
-                context['fx_pos_x'] = parent_x
-                context['fx_pos_y'] = parent_y
-            final_code = piece_code
-        elif "pos" in anc_clean:
-            # Keep \pos tag only on the exclusive pos_str output when emitting \clip/\iclip
-            if not is_clip_out and isinstance(context, dict):
-                context['x'] = abs_x
-                context['y'] = abs_y
-                context['fx_pos_x'] = abs_x
-                context['fx_pos_y'] = abs_y
-                context['pos_x'] = abs_x
-                context['pos_y'] = abs_y
-                context['pos_overridden'] = True
-                context['has_org'] = False
-            final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
-        else:  # "center" or default
-            if not is_clip_out and isinstance(context, dict):
-                context['pos_overridden'] = False
-                context['has_org'] = False
-                context['pos_x'] = parent_x
-                context['pos_y'] = parent_y
-                context['fx_pos_x'] = parent_x
-                context['fx_pos_y'] = parent_y
-            final_code = piece_code
-
         if is_clip_out:
-            final_piece = ClipperEngine.format_clip_tag(final_code, is_iclip=("iclip" in out_mode_clean), braces=True)
+            # ASS \clip/\iclip always operates in absolute screen coordinates and ignores \pos/\an.
+            # Translate the locally-centred piece once by the resolved unit origin (respecting origin_align)
+            # without altering the text's own \pos or \org context.
+            final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=parent_x, offset_y=parent_y)
+            final_piece = ClipperEngine.format_clip_tag(final_code, is_iclip=("iclip" in out_mode_clean), braces=False)
         else:
+            if "abs" in anc_clean or "absoluto" in anc_clean:
+                if isinstance(context, dict):
+                    context['pos_overridden'] = False
+                    context['has_org'] = False
+                    context['pos_x'] = parent_x
+                    context['pos_y'] = parent_y
+                    context['fx_pos_x'] = parent_x
+                    context['fx_pos_y'] = parent_y
+                final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=parent_x, offset_y=parent_y)
+            elif "relative2" in anc_clean or "origin" in anc_clean or "topleft" in anc_clean:
+                if isinstance(context, dict):
+                    context['pos_overridden'] = False
+                    context['has_org'] = False
+                    context['pos_x'] = parent_x
+                    context['pos_y'] = parent_y
+                    context['fx_pos_x'] = parent_x
+                    context['fx_pos_y'] = parent_y
+                final_code = piece_code
+            elif "rel" in anc_clean:
+                if isinstance(context, dict):
+                    context['pos_overridden'] = False
+                    context['has_org'] = True
+                    context['org_x'] = parent_x
+                    context['org_y'] = parent_y
+                    context['pos_x'] = parent_x
+                    context['pos_y'] = parent_y
+                    context['fx_pos_x'] = parent_x
+                    context['fx_pos_y'] = parent_y
+                final_code = piece_code
+            elif any(k in anc_clean for k in ["pieza", "piece", "true"]):
+                if isinstance(context, dict):
+                    context['x'] = abs_x
+                    context['y'] = abs_y
+                    context['fx_pos_x'] = abs_x
+                    context['fx_pos_y'] = abs_y
+                    context['pos_x'] = abs_x
+                    context['pos_y'] = abs_y
+                    context['pos_overridden'] = True
+                    context['has_org'] = True
+                    context['org_x'] = abs_x
+                    context['org_y'] = abs_y
+                final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
+            elif "parent_org" in anc_clean or anc_clean == "org":
+                if isinstance(context, dict):
+                    context['x'] = abs_x
+                    context['y'] = abs_y
+                    context['fx_pos_x'] = abs_x
+                    context['fx_pos_y'] = abs_y
+                    context['pos_x'] = abs_x
+                    context['pos_y'] = abs_y
+                    context['pos_overridden'] = True
+                    context['has_org'] = True
+                    context['org_x'] = parent_x
+                    context['org_y'] = parent_y
+                final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
+            elif "pos" in anc_clean:
+                if isinstance(context, dict):
+                    context['x'] = abs_x
+                    context['y'] = abs_y
+                    context['fx_pos_x'] = abs_x
+                    context['fx_pos_y'] = abs_y
+                    context['pos_x'] = abs_x
+                    context['pos_y'] = abs_y
+                    context['pos_overridden'] = True
+                    context['has_org'] = False
+                final_code = ClipperEngine.transform_shape(piece_code, mode="Offset", offset_x=-piece_cx, offset_y=-piece_cy)
+            else:  # "center" or default
+                if isinstance(context, dict):
+                    context['pos_overridden'] = False
+                    context['has_org'] = False
+                    context['pos_x'] = parent_x
+                    context['pos_y'] = parent_y
+                    context['fx_pos_x'] = parent_x
+                    context['fx_pos_y'] = parent_y
+                final_code = piece_code
+
             if d_tags and not tags_val:
                 anc_tags, pure_code = split_shape_and_tags(final_code)
                 final_tags = merge_override_tags(d_tags, anc_tags)
@@ -7954,7 +8919,11 @@ def shape_multi(
     combined_code = str(res)
     if "clip" in out_mode_clean:
         from domain.clipper_engine import ClipperEngine
-        final_res = ClipperEngine.format_clip_tag(combined_code, is_iclip=("iclip" in out_mode_clean), braces=True)
+        # Translate to absolute screen coordinates if _finish_multi_pieces did not already apply absolute offset
+        if anc_val not in ("absolute", "abs"):
+            parent_x, parent_y = resolve_unit_origin(context)
+            combined_code = ClipperEngine.transform_shape(combined_code, mode="Offset", offset_x=parent_x, offset_y=parent_y)
+        final_res = ClipperEngine.format_clip_tag(combined_code, is_iclip=("iclip" in out_mode_clean), braces=False)
     else:
         if d_tags and not tags_val:
             final_res = f"{d_tags}{combined_code}"
@@ -7978,27 +8947,35 @@ def shape_union_divide_node(context, drawing="", shape_b="", mode=None, anchor=N
     """
     Decomposes or merges complex vector shapes via Clipper2 topological PolyTree.
 
+    Dual Anchor Architecture (strictly separated by operational mode):
+    - 'divide' / 'subpaths' (Piece generator): Uses the canonical `piece` anchor profile
+      ('pieces', 'relative', 'relative2', 'parent_org', 'pos', 'absolute') via
+      `resolve_piece_anchor`, matching `Shape/Slicer` and `Shape/Array`.
+    - 'union' (Monolithic shape): Uses the canonical `shape` anchor profile
+      ('center', 'origin', 'relative', 'absolute') via `apply_geometric_anchor`,
+      matching `Shape/Manipulator`.
+
     Operational modes:
     - 'divide': Decomposes vector shapes into true topological islands using Clipper2 PolyTree,
       correctly associating outer parent boundaries with internal hole contours, resolving
       self-intersections and sorting resulting islands according to spatial 2D ordering.
     - 'union': Merges multiple shapes (primary drawing and secondary shape_b, or lists of shapes)
       into a single unified polygon using boolean union with configurable fill winding rules.
-    - 'subpaths': Naive decomposition separating raw contours by ASSdraw move ('m') commands
-      without full topological hierarchy reconstruction.
+    - 'subpaths': Separates raw contours by ASSdraw move ('m') commands without full
+      topological hierarchy reconstruction.
 
     Args:
         context (dict): Node evaluation context containing active line, syllable, and loop iterators.
         drawing (str | list[str] | Any): Primary ASS vector drawing, shape list, or variable reference.
-        shape_b (str | list[str] | Any): Secondary clipping/subject shape for union operations.
+        shape_b (str | list[str] | Any): Secondary subject shape for union operations.
         mode (str): Operational mode ('divide', 'union', 'subpaths').
-        anchor (str): Spatial anchor reference ('pieces', 'relative', 'parent_org', 'pos', 'absolute').
+        anchor (str): Spatial anchor reference matching the active mode profile.
         fill_type (str): Polygon winding fill rule ('evenodd', 'nonzero', 'positive', 'negative').
         clean_self_intersect (bool | int | str): Whether to pre-clean self-intersecting polygon loops.
         index_j (int | str, optional): Legacy 1-based piece index selector.
         index_d (int | str, optional): Canonical 1-based piece index selector (d_i / divide_i).
         order (str): 2D spatial sorting order (Numpad: '79','97','13','31','71','17','93','39',
-            Radials: '5','-5','cw','ccw', or stochastic 'rand').
+            Radials: '5','-5','cw','ccw', stochastic 'rand', or path 'path','path_inv').
         **kwargs: Extended parameters (return_all_pieces, return_list, etc.).
 
     Returns:
@@ -8007,9 +8984,9 @@ def shape_union_divide_node(context, drawing="", shape_b="", mode=None, anchor=N
     from domain.clipper_engine import ClipperEngine
     from domain.node_engine import _eval_num_expr
 
-    raw_shp = resolve_shape_value(drawing if (drawing is not None and str(drawing).strip() != "") else kwargs.get("shape", kwargs.get("shape_in", kwargs.get("shape_a", ""))), context)
-    
-    _shp_b_in = shape_b if (shape_b is not None and str(shape_b).strip() != "") else kwargs.get("shape_2", kwargs.get("clip_shape", ""))
+    raw_shp = resolve_shape_value(drawing if (drawing is not None and str(drawing).strip() != "") else kwargs.get("shape", ""), context)
+
+    _shp_b_in = shape_b if (shape_b is not None and str(shape_b).strip() != "") else ""
     raw_shp_b = resolve_shape_value(_shp_b_in, context) if (_shp_b_in is not None and str(_shp_b_in).strip() != "") else ""
 
     tags_prefix = ""
@@ -8038,13 +9015,17 @@ def shape_union_divide_node(context, drawing="", shape_b="", mode=None, anchor=N
 
     raw_mode = mode if (mode is not None and str(mode).strip() != "") else kwargs.get("mode", "divide")
     mode_clean = str(raw_mode).strip().lower()
-    raw_anchor = anchor if (anchor is not None and str(anchor).strip() != "") else kwargs.get("anchor", "pieces")
+    is_union = "union" in mode_clean
+    is_subpaths = "subpath" in mode_clean or "sub-path" in mode_clean
+
+    default_anchor = "center" if is_union else "pieces"
+    raw_anchor = anchor if (anchor is not None and str(anchor).strip() != "") else kwargs.get("anchor", default_anchor)
     anchor_clean = str(raw_anchor).strip().lower()
-    fill_clean = str(fill_type if (fill_type is not None and str(fill_type).strip() != "") else kwargs.get("fill_rule", kwargs.get("fill_type", "evenodd"))).strip().lower()
+    fill_clean = str(fill_type if (fill_type is not None and str(fill_type).strip() != "") else kwargs.get("fill_type", "evenodd")).strip().lower()
     order_val = str(order if (order is not None and str(order).strip() != "") else kwargs.get("order", "79")).strip()
 
     try:
-        raw_idx = index_d if index_d is not None else (index_j if index_j is not None else kwargs.get("idx", kwargs.get("d_i", kwargs.get("j", None))))
+        raw_idx = index_d if index_d is not None else (index_j if index_j is not None else kwargs.get("d_i", None))
         if raw_idx is None and isinstance(context, dict):
             raw_idx = context.get('d_i', 1)
         if raw_idx is None:
@@ -8053,9 +9034,17 @@ def shape_union_divide_node(context, drawing="", shape_b="", mode=None, anchor=N
     except Exception:
         idx_val = 1
 
-    auto_clean = bool(clean_self_intersect if clean_self_intersect is not None else kwargs.get("clean", 1))
+    clean_raw_val = clean_self_intersect if clean_self_intersect is not None else 1
+    if isinstance(clean_raw_val, str):
+        auto_clean = clean_raw_val.strip().lower() not in ("0", "false", "no", "")
+    else:
+        auto_clean = bool(clean_raw_val)
 
-    if "union" in mode_clean or "merge" in mode_clean:
+    _PIECE_ANCHORS = ("pieces", "relative", "relative2", "parent_org", "pos", "absolute")
+    _SHAPE_ANCHORS = ("center", "origin", "relative", "absolute")
+
+    if is_union:
+        anchor_effective = anchor_clean if anchor_clean in _SHAPE_ANCHORS else "center"
         shapes_to_merge = []
         if isinstance(raw_shp, list):
             shapes_to_merge.extend(raw_shp)
@@ -8069,90 +9058,95 @@ def shape_union_divide_node(context, drawing="", shape_b="", mode=None, anchor=N
 
         global_bbox = get_drawing_bbox(shapes_to_merge)
         merged = ClipperEngine.merge_multiple_shapes(shapes_to_merge, fill_rule=fill_clean)
-        anchored_merged = apply_geometric_anchor(merged, anchor=anchor_clean, context=context, ref_bbox=global_bbox) if merged else ""
+        anchored_merged = apply_geometric_anchor(merged, anchor=anchor_effective, context=context, ref_bbox=global_bbox) if merged else ""
         final_tags = tags_prefix if tags_prefix else tags_b
         res = (final_tags + anchored_merged) if final_tags else anchored_merged
         if kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False):
             return [res] if res else []
         return res
 
-    elif "subpath" in mode_clean or "sub-path" in mode_clean or "naive" in mode_clean:
-        if not raw_shp:
-            return ""
-        anchor_effective = "center" if anchor_clean == "relative" else anchor_clean
-        pos_tuple = (0.0, 0.0)
-        if isinstance(context, dict):
-            unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
-            try:
-                px = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
-            except:
-                px = 0.0
-            try:
-                py = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
-            except:
-                py = 0.0
-            pos_tuple = (px, py)
+    if not raw_shp:
+        return [] if (kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False)) else ""
 
-        raw_shp_key = tuple(raw_shp) if isinstance(raw_shp, list) else str(raw_shp)
-        subpath_cache_key = ("subpaths", raw_shp_key, order_val, anchor_effective, pos_tuple if anchor_effective in ("absolute", "pos") else None)
-        cached_pieces = _SHAPE_DIVIDE_ISLANDS_CACHE.get(subpath_cache_key)
-        if cached_pieces is not None:
-            _SHAPE_DIVIDE_ISLANDS_CACHE.move_to_end(subpath_cache_key)
-            anchored_pieces = cached_pieces
-        else:
-            pieces = ClipperEngine.decompose_shape_subpaths(raw_shp, bbox_mode="marco", order=order_val)
-            if not pieces:
-                return ""
-            global_bbox = get_drawing_bbox(raw_shp)
-            anchored_pieces = [apply_geometric_anchor(p, anchor=anchor_effective, context=context, ref_bbox=global_bbox) for p in pieces]
-            _lru_cache_put(_SHAPE_DIVIDE_ISLANDS_CACHE, _SHAPE_DIVIDE_ISLANDS_MAX_CACHE, subpath_cache_key, anchored_pieces)
+    anchor_effective = anchor_clean if anchor_clean in _PIECE_ANCHORS else "pieces"
+    parent_x, parent_y = resolve_unit_origin(context)
+    pos_tuple = (round(parent_x, 4), round(parent_y, 4))
 
-        if kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False):
-            if tags_prefix:
-                return [(tags_prefix + p) for p in anchored_pieces]
-            return list(anchored_pieces)
-        target_idx = max(1, min(len(anchored_pieces), idx_val)) - 1
-        target_piece = anchored_pieces[target_idx]
-        return (tags_prefix + target_piece) if tags_prefix else target_piece
-
+    raw_shp_key = tuple(raw_shp) if isinstance(raw_shp, list) else str(raw_shp)
+    cache_mode_tag = "subpaths" if is_subpaths else "divide"
+    cache_key = (
+        cache_mode_tag,
+        raw_shp_key,
+        fill_clean if not is_subpaths else None,
+        auto_clean if not is_subpaths else None,
+        order_val,
+        anchor_effective,
+        pos_tuple if anchor_effective == "absolute" else None,
+    )
+    cached_entry = _SHAPE_DIVIDE_ISLANDS_CACHE.get(cache_key)
+    if cached_entry is not None:
+        _SHAPE_DIVIDE_ISLANDS_CACHE.move_to_end(cache_key)
+        anchored_pieces, piece_meta = cached_entry
     else:
-        if not raw_shp:
-            return ""
-        anchor_effective = "center" if anchor_clean == "relative" else anchor_clean
-        pos_tuple = (0.0, 0.0)
-        if isinstance(context, dict):
-            unit = context.get('syl') or context.get('char') or context.get('word') or context.get('line') or context.get('active_unit')
-            try:
-                px = float(context.get('fx_pos_x', getattr(unit, 'x', getattr(unit, 'center', getattr(context.get('line', None), 'x', 0.0)))))
-            except:
-                px = 0.0
-            try:
-                py = float(context.get('fx_pos_y', getattr(unit, 'y', getattr(unit, 'middle', getattr(context.get('line', None), 'y', 0.0)))))
-            except:
-                py = 0.0
-            pos_tuple = (px, py)
-
-        raw_shp_key = tuple(raw_shp) if isinstance(raw_shp, list) else str(raw_shp)
-        divide_cache_key = ("divide", raw_shp_key, fill_clean, auto_clean, order_val, anchor_effective, pos_tuple if anchor_effective in ("absolute", "pos") else None)
-        cached_pieces = _SHAPE_DIVIDE_ISLANDS_CACHE.get(divide_cache_key)
-        if cached_pieces is not None:
-            _SHAPE_DIVIDE_ISLANDS_CACHE.move_to_end(divide_cache_key)
-            anchored_pieces = cached_pieces
+        if is_subpaths:
+            pieces = ClipperEngine.decompose_shape_subpaths(raw_shp, bbox_mode="marco", order=order_val)
         else:
-            pieces = ClipperEngine.decompose_shape_islands(raw_shp, fill_rule=fill_clean, bbox_mode="marco", clean_self_intersect=auto_clean, order=order_val)
-            if not pieces:
-                return ""
-            global_bbox = get_drawing_bbox(raw_shp)
-            anchored_pieces = [apply_geometric_anchor(p, anchor=anchor_effective, context=context, ref_bbox=global_bbox) for p in pieces]
-            _lru_cache_put(_SHAPE_DIVIDE_ISLANDS_CACHE, _SHAPE_DIVIDE_ISLANDS_MAX_CACHE, divide_cache_key, anchored_pieces)
+            pieces = ClipperEngine.decompose_shape_islands(
+                raw_shp,
+                fill_rule=fill_clean,
+                bbox_mode="marco",
+                clean_self_intersect=auto_clean,
+                order=order_val,
+            )
+        if not pieces:
+            return [] if (kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False)) else ""
 
-        if kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False):
-            if tags_prefix:
-                return [(tags_prefix + p) for p in anchored_pieces]
-            return list(anchored_pieces)
-        target_idx = max(1, min(len(anchored_pieces), idx_val)) - 1
-        target_piece = anchored_pieces[target_idx]
-        return (tags_prefix + target_piece) if tags_prefix else target_piece
+        anchored_pieces = []
+        piece_meta = []
+        for p in pieces:
+            p_bx = get_drawing_bbox(p)
+            if p_bx:
+                p_cx = (p_bx[0] + p_bx[2]) * 0.5
+                p_cy = (p_bx[1] + p_bx[3]) * 0.5
+            else:
+                p_cx, p_cy = 0.0, 0.0
+
+            anc_res = resolve_piece_anchor(
+                p,
+                piece_cx=p_cx,
+                piece_cy=p_cy,
+                parent_x=parent_x,
+                parent_y=parent_y,
+                anchor=anchor_effective,
+                context=None,
+            )
+            anchored_pieces.append(anc_res["formatted_code"])
+            piece_meta.append((p, p_cx, p_cy))
+
+        _lru_cache_put(_SHAPE_DIVIDE_ISLANDS_CACHE, _SHAPE_DIVIDE_ISLANDS_MAX_CACHE, cache_key, (anchored_pieces, piece_meta))
+
+    if kwargs.get("return_all_pieces", False) or kwargs.get("return_list", False):
+        if tags_prefix:
+            return [(tags_prefix + p) for p in anchored_pieces]
+        return list(anchored_pieces)
+
+    target_idx = max(1, min(len(anchored_pieces), idx_val)) - 1
+    if isinstance(context, dict) and target_idx < len(piece_meta):
+        p_raw_piece, p_cx, p_cy = piece_meta[target_idx]
+        resolve_piece_anchor(
+            p_raw_piece,
+            piece_cx=p_cx,
+            piece_cy=p_cy,
+            parent_x=parent_x,
+            parent_y=parent_y,
+            anchor=anchor_effective,
+            context=context,
+        )
+        context["d_x"] = float(round(parent_x + p_cx, 3))
+        context["d_y"] = float(round(parent_y + p_cy, 3))
+
+    target_piece = anchored_pieces[target_idx]
+    return (tags_prefix + target_piece) if tags_prefix else target_piece
 
 
 NODE_REGISTRY["Shape/Union & Divide"] = shape_union_divide_node
@@ -8176,7 +9170,7 @@ def shape_clipper_node(
     strictly_simple=0,
     reverse_subj=0,
     reverse_clip=0,
-    anchor="center",
+    anchor="relative",
     out_mode="shape",
     scale=10000.0,
     arc_tolerance=0.25,
@@ -8291,7 +9285,7 @@ def shape_clipper_node(
     raw_rev_c = reverse_clip if reverse_clip is not None else kwargs.get("rev_clip", 0)
     is_rev_c = bool(int(float(_eval_num_expr(raw_rev_c, context, 0)))) if str(raw_rev_c).strip() != "" else False
 
-    raw_anchor = anchor if (anchor is not None and str(anchor).strip() != "") else kwargs.get("anchor", "center")
+    raw_anchor = anchor if (anchor is not None and str(anchor).strip() != "") else kwargs.get("anchor", "relative")
     anchor_clean = str(raw_anchor).strip().lower()
 
     raw_out = out_mode if (out_mode is not None and str(out_mode).strip() != "") else kwargs.get("out_mode", "shape")
@@ -8349,7 +9343,11 @@ def shape_clipper_node(
         return ClipperEngine.calc_bbox_raw(anchored_combined)
 
     if "clip" in out_mode_clean:
-        return ClipperEngine.format_clip_tag(anchored_combined, is_iclip=("iclip" in out_mode_clean), braces=True)
+        clip_geom = anchored_combined
+        if anchor_clean not in ("absolute", "abs"):
+            parent_x, parent_y = resolve_unit_origin(context)
+            clip_geom = ClipperEngine.transform_shape(anchored_combined, mode="Offset", offset_x=parent_x, offset_y=parent_y)
+        return ClipperEngine.format_clip_tag(clip_geom, is_iclip=("iclip" in out_mode_clean), braces=False)
 
     if final_tags:
         return final_tags + anchored_combined
@@ -8358,5 +9356,337 @@ def shape_clipper_node(
 
 NODE_REGISTRY["Shape/Clipper"] = shape_clipper_node
 NODE_REGISTRY["Clipper"] = shape_clipper_node
+
+
+_REVEAL_SUBJECT_CACHE = OrderedDict()
+_REVEAL_SUBJECT_CACHE_MAX = 128
+_ADDITIVE_REVEAL_MODES = frozenset({"ink_drops", "noise_dissolve", "halftone", "blocks", "voronoi", "brush_path"})
+_SMOOTH_EDGE_STYLES = frozenset({"wave", "jagged", "brush", "burn"})
+
+
+def shape_reveal_node(
+    context=None,
+    shape="",
+    progress=1.0,
+    mode="wipe",
+    angle=0.0,
+    edge_style="clean",
+    amplitude=12.0,
+    frequency=0.08,
+    subdivs=0,
+    seed=1,
+    order="normal",
+    anchor="center",
+    out_mode="clip",
+    action="draw",
+    path_mode="onepath",
+    subpath_offset=0.0,
+    guide_path="",
+    iris_shape="",
+    slats=6,
+    stagger=0.35,
+    drops=8,
+    cols=12,
+    rows=8,
+    bias=0.4,
+    dot_shape="circle",
+    cells=24,
+    brush_width=24,
+    island_mode="step",
+    output_slot=None,
+    need_mask=True,
+    need_edge=True,
+    **kwargs,
+):
+    """Evaluate the stateless Shape/Reveal node for progressive filled-shape reveals.
+
+    Generates a reveal mask polygon and an active-front edge polyline in subject-shape
+    coordinate space via ``domain.reveal_engines.generate_reveal_mask``, then projects
+    all three outputs (``Output``, ``Mask Shape``, ``Edge Path``) into the canonical
+    geometric anchor frame (``center``, ``origin``, ``relative``, ``absolute``).
+
+    Args:
+        context: Active DAG evaluation context dictionary.
+        shape: Source ASSDraw geometry, ``shape.<name>`` preset, or text string.
+        progress: Normalized progress in ``[0.0, 1.0]`` (Type A expression).
+        mode: Canonical reveal engine identifier (default: ``"wipe"``).
+        angle: Directional sweep angle in degrees.
+        edge_style: Edge profile identifier (``clean``, ``wave``, ``zigzag``, ``jagged``,
+            ``brush``, ``burn``, ``pixel_steps``).
+        amplitude: Edge pattern size / displacement in pixels.
+        frequency: Spatial frequency along the reveal front.
+        subdivs: Subdivision count along the active front.
+        seed: Deterministic integer seed for organic/stochastic profiles.
+        order: Contextual order enum for the active engine.
+        anchor: Geometric anchor (``center``, ``origin``, ``relative``, ``absolute``).
+        out_mode: Output emission mode (``clip``, ``iclip``, ``shape``).
+        action: Reveal direction (``draw`` = 0%->100%, ``erase`` = 100%->0%).
+        guide_path: Optional guide path ASSDraw string for ``brush_path`` mode.
+        iris_shape: Optional custom iris ASSDraw string for ``shaped_iris`` mode.
+        slats: Number of strips for ``blinds`` mode.
+        stagger: Strip delay stagger for ``blinds`` mode.
+        drops: Drop count for ``ink_drops`` mode.
+        cols: Grid columns for ``noise_dissolve``, ``halftone``, ``blocks``.
+        rows: Grid rows for ``noise_dissolve``, ``halftone``, ``blocks``.
+        bias: Directional gradient bias for ``noise_dissolve`` and ``halftone``.
+        dot_shape: Dot primitive (``circle``, ``diamond``, ``square``) for ``halftone``.
+        cells: Voronoi cell count for ``voronoi`` mode.
+        brush_width: Stroke width in pixels for ``brush_path`` mode.
+        island_mode: Island progression mode (``step`` or ``progressive``) for ``islands``.
+        output_slot: Optional output index (0=Output, 1=Mask Shape, 2=Edge Path).
+        **kwargs: Additional ignored keyword arguments.
+
+    Returns:
+        tuple[str, str, str] | str: ``(output_str, mask_shape_str, edge_path_str)``,
+        or the single indexed string when ``output_slot`` is specified.
+    """
+    from domain.clipper_engine import ClipperEngine
+    from domain.engine.context import _eval_num_expr
+    from domain.reveal_engines import (
+        REVEAL_ANCHORS,
+        generate_reveal_mask,
+        polys_to_assdraw,
+    )
+
+    def _empty_result():
+        if output_slot is not None:
+            return ""
+        return ("", "", "")
+
+    raw_shape = resolve_shape_value(shape, context)
+    if not raw_shape or not str(raw_shape).strip():
+        return _empty_result()
+
+    source_tags, clean_shape = split_shape_and_tags(raw_shape)
+    if not clean_shape:
+        return _empty_result()
+
+    subj_entry = _REVEAL_SUBJECT_CACHE.get(clean_shape)
+    if subj_entry is not None:
+        _REVEAL_SUBJECT_CACHE.move_to_end(clean_shape)
+        ref_bbox = subj_entry["bbox"]
+    else:
+        ref_bbox = get_drawing_bbox(clean_shape)
+        if ref_bbox is None:
+            return _empty_result()
+        subj_entry = {"bbox": ref_bbox, "subj_paths": None}
+        _REVEAL_SUBJECT_CACHE[clean_shape] = subj_entry
+        if len(_REVEAL_SUBJECT_CACHE) > _REVEAL_SUBJECT_CACHE_MAX:
+            _REVEAL_SUBJECT_CACHE.popitem(last=False)
+
+    def _safe_float(val, default):
+        if val is None or str(val).strip() == "":
+            return float(default)
+        try:
+            return float(val)
+        except Exception:
+            return float(_eval_num_expr(val, context, default=float(default)))
+
+    def _safe_int(val, default):
+        return int(round(_safe_float(val, default)))
+
+    prog_val = max(0.0, min(1.0, _safe_float(progress, 1.0)))
+    angle_val = _safe_float(angle, 0.0)
+    amp_val = _safe_float(amplitude, 12.0)
+    freq_val = _safe_float(frequency, 0.08)
+    subdivs_val = max(0, _safe_int(subdivs, 0))
+    seed_val = _safe_int(seed, 1)
+
+    mode_clean = str(mode or "wipe").strip().lower()
+    edge_clean = str(edge_style or "clean").strip().lower()
+    order_clean = str(order or "normal").strip().lower()
+    anchor_clean = str(anchor or "center").strip().lower()
+    if anchor_clean not in REVEAL_ANCHORS:
+        anchor_clean = "center"
+    out_mode_clean = str(out_mode or "clip").strip().lower()
+    action_clean = str(action or "draw").strip().lower()
+    path_mode_clean = str(path_mode or "onepath").strip().lower()
+    if path_mode_clean not in ("onepath", "subpaths"):
+        path_mode_clean = "onepath"
+    subpath_offset_val = _safe_float(subpath_offset, 0.0)
+    dot_shape_clean = str(dot_shape or "circle").strip().lower()
+    t_eff = (1.0 - prog_val) if action_clean == "erase" else prog_val
+
+    raw_iris_input = str(iris_shape or "").strip()
+    resolved_iris = ""
+    if raw_iris_input and mode_clean == "shaped_iris":
+        _ri = resolve_shape_value(raw_iris_input, context)
+        if _ri:
+            _, resolved_iris = split_shape_and_tags(_ri)
+
+    raw_guide_input = str(guide_path or "").strip()
+    resolved_guide = ""
+    if raw_guide_input and mode_clean == "brush_path":
+        _rg = resolve_shape_value(raw_guide_input, context)
+        if _rg:
+            _, resolved_guide = split_shape_and_tags(_rg)
+
+    is_subpaths = (path_mode_clean == "subpaths")
+    skip_union = bool(
+        is_subpaths
+        or (
+            out_mode_clean == "shape"
+            and edge_clean == "clean"
+            and not need_mask
+            and not need_edge
+            and mode_clean in _ADDITIVE_REVEAL_MODES
+        )
+    )
+
+    mask_polys, edge_paths = generate_reveal_mask(
+        mode=mode_clean,
+        bbox=ref_bbox,
+        progress=prog_val,
+        action=action_clean,
+        angle=angle_val,
+        edge_style=edge_clean,
+        amplitude=amp_val,
+        frequency=freq_val,
+        subdivs=subdivs_val,
+        seed=seed_val,
+        order=order_clean,
+        slats=max(1, _safe_int(slats, 6)),
+        stagger=_safe_float(stagger, 0.35),
+        drops=max(1, _safe_int(drops, 8)),
+        cols=max(1, _safe_int(cols, 12)),
+        rows=max(1, _safe_int(rows, 8)),
+        bias=_safe_float(bias, 0.4),
+        dot_shape=dot_shape_clean,
+        cells=max(1, _safe_int(cells, 24)),
+        brush_width=_safe_float(brush_width, 24.0),
+        island_mode=str(island_mode or "step").strip().lower(),
+        guide_path=resolved_guide,
+        iris_shape=resolved_iris,
+        clean_shape=clean_shape,
+        skip_union=skip_union,
+        subpath_offset=subpath_offset_val if is_subpaths else None,
+    )
+
+    # Direct anchor translation offset (avoids string parse/tokenize round-trips)
+    min_x, min_y, max_x, max_y = (
+        float(ref_bbox[0]), float(ref_bbox[1]), float(ref_bbox[2]), float(ref_bbox[3])
+    )
+    pos_x, pos_y = resolve_unit_origin(context)
+    if anchor_clean == "origin":
+        anchor_dx, anchor_dy = -min_x, -min_y
+    elif anchor_clean == "absolute":
+        anchor_dx, anchor_dy = pos_x, pos_y
+    elif anchor_clean == "relative":
+        anchor_dx, anchor_dy = 0.0, 0.0
+    else:  # "center"
+        anchor_dx, anchor_dy = -0.5 * (min_x + max_x), -0.5 * (min_y + max_y)
+
+    # Emit cubic Bezier curves by default (subdivs == 0) for curved reveal profiles
+    use_bezier = False
+    if subdivs_val <= 0:
+        if mode_clean in ("radial", "clock"):
+            use_bezier = edge_clean not in ("zigzag", "pixel_steps")
+        elif mode_clean in ("ink_drops", "brush_path"):
+            use_bezier = edge_clean not in ("zigzag", "pixel_steps")
+        elif mode_clean == "halftone":
+            use_bezier = (dot_shape_clean == "circle" and edge_clean not in ("zigzag", "pixel_steps")) or (
+                edge_clean in _SMOOTH_EDGE_STYLES
+            )
+        elif mode_clean == "islands":
+            use_bezier = str(island_mode or "step").strip().lower() == "progressive" and edge_clean in _SMOOTH_EDGE_STYLES
+        else:
+            use_bezier = edge_clean in _SMOOTH_EDGE_STYLES
+
+    anchored_mask = (
+        polys_to_assdraw(mask_polys, close=True, use_bezier=use_bezier, offset_x=anchor_dx, offset_y=anchor_dy)
+        if (need_mask and mask_polys)
+        else ""
+    )
+    anchored_edge = (
+        polys_to_assdraw(edge_paths, close=False, use_bezier=use_bezier, offset_x=anchor_dx, offset_y=anchor_dy)
+        if (need_edge and edge_paths)
+        else ""
+    )
+
+    if out_mode_clean == "shape":
+        if t_eff <= 0.0 or not mask_polys:
+            output_str = ""
+        elif t_eff >= 1.0 and not is_subpaths:
+            anchored_full = apply_geometric_anchor(
+                clean_shape, anchor=anchor_clean, context=context, ref_bbox=ref_bbox
+            )
+            output_str = (source_tags + anchored_full) if source_tags else anchored_full
+        else:
+            import pyclipper
+
+            scale = 10000.0
+            inv_scale = 1.0 / scale
+            subj_paths = subj_entry["subj_paths"]
+            if subj_paths is None:
+                subj_contours = ClipperEngine.parse_assdraw(clean_shape)
+                subj_paths = ClipperEngine.clean_subject_paths(subj_contours, scale=scale) if subj_contours else []
+                subj_entry["subj_paths"] = subj_paths
+
+            clip_paths = []
+            for poly in mask_polys:
+                if poly and len(poly) >= 3:
+                    ip = [(int(round(px * scale)), int(round(py * scale))) for px, py in poly]
+                    if len(ip) >= 3 and abs(pyclipper.Area(ip)) >= 1.0:
+                        clip_paths.append(ip)
+
+            if subj_paths and clip_paths:
+                cut_polys = []
+                if is_subpaths:
+                    # Intersect each mask polygon independently so overlapping subpaths emit separate m commands
+                    for cp in clip_paths:
+                        pc = pyclipper.Pyclipper()
+                        pc.AddPaths(subj_paths, pyclipper.PT_SUBJECT, True)
+                        pc.AddPath(cp, pyclipper.PT_CLIP, True)
+                        sol = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, pyclipper.PFT_NONZERO)
+                        if sol:
+                            for path in sol:
+                                if len(path) >= 3:
+                                    cut_polys.append([(pt[0] * inv_scale, pt[1] * inv_scale) for pt in path])
+                else:
+                    pc = pyclipper.Pyclipper()
+                    pc.AddPaths(subj_paths, pyclipper.PT_SUBJECT, True)
+                    pc.AddPaths(clip_paths, pyclipper.PT_CLIP, True)
+                    clip_fill = pyclipper.PFT_NONZERO if skip_union else pyclipper.PFT_EVENODD
+                    sol = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD, clip_fill)
+                    if sol:
+                        cut_polys = [
+                            [(pt[0] * inv_scale, pt[1] * inv_scale) for pt in path]
+                            for path in sol
+                            if len(path) >= 3
+                        ]
+                if cut_polys:
+                    anchored_cut = polys_to_assdraw(
+                        cut_polys, close=True, use_bezier=False, offset_x=anchor_dx, offset_y=anchor_dy
+                    )
+                    output_str = (source_tags + anchored_cut) if (source_tags and anchored_cut) else anchored_cut
+                else:
+                    output_str = ""
+            else:
+                output_str = ""
+    else:
+        is_iclip = out_mode_clean == "iclip"
+        if t_eff <= 0.0 or not mask_polys:
+            output_str = "\\iclip(0,0,0,0)" if is_iclip else "\\clip(0,0,0,0)"
+        else:
+            clip_dx = anchor_dx if anchor_clean == "absolute" else (anchor_dx + pos_x)
+            clip_dy = anchor_dy if anchor_clean == "absolute" else (anchor_dy + pos_y)
+            clip_geom = polys_to_assdraw(
+                mask_polys, close=True, use_bezier=use_bezier, offset_x=clip_dx, offset_y=clip_dy
+            )
+            if not clip_geom:
+                output_str = "\\iclip(0,0,0,0)" if is_iclip else "\\clip(0,0,0,0)"
+            else:
+                output_str = ClipperEngine.format_clip_tag(clip_geom, is_iclip=is_iclip, braces=False)
+
+    res = (output_str, anchored_mask, anchored_edge)
+    if output_slot is not None:
+        idx = int(output_slot)
+        if 0 <= idx < len(res):
+            return res[idx]
+        return res[0]
+    return res
+
+
+NODE_REGISTRY["Shape/Reveal"] = shape_reveal_node
 
 

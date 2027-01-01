@@ -120,7 +120,7 @@
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
                             <input type="text" class="pyxis-help-search-input" id="pyxis-help-search-input" 
-                                   placeholder="Search nodes or topics..." data-i18n-placeholder="help.search_placeholder" spellcheck="false">
+                                   placeholder="Search nodes or topics..." data-i18n-placeholder="help.search_placeholder">
                             <button class="pyxis-help-search-clear" id="pyxis-help-search-clear" style="display:none;">&times;</button>
                         </div>
                         <div class="pyxis-help-toc" id="pyxis-help-toc">
@@ -259,6 +259,30 @@
                 e.stopPropagation();
             }, { passive: true });
 
+            // Handle internal markdown anchor links and external URLs safely
+            if (this.contentPane) {
+                this.contentPane.addEventListener("click", (e) => {
+                    const link = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+                    if (!link) return;
+                    const href = String(link.getAttribute("href") || "").trim();
+                    if (!href) return;
+                    if (href.startsWith("#")) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const rawAnchor = href.slice(1);
+                        let decoded = rawAnchor;
+                        try { decoded = decodeURIComponent(rawAnchor); } catch (_) {}
+                        this.scrollToAnchor(decoded);
+                    } else if (/^https?:\/\//i.test(href)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (window.PyxisApiClient && window.PyxisApiClient.shell && typeof window.PyxisApiClient.shell.openExternalUrl === "function") {
+                            window.PyxisApiClient.shell.openExternalUrl(href);
+                        }
+                    }
+                });
+            }
+
             // Doble clic en cabecera para maximizar/restaurar
             this.header.addEventListener("dblclick", (e) => {
                 if (e.target.closest(".pyxis-floating-header-actions")) return;
@@ -271,6 +295,7 @@
             clearBtn.addEventListener("click", () => {
                 this.searchInput.value = "";
                 clearBtn.style.display = "none";
+                this.clearContentHighlights();
                 this.renderTOC(this.tocData);
             });
 
@@ -352,7 +377,7 @@
          * Persists window size, location, and sidebar split width into LocalStorage.
          */
         saveBounds() {
-            if (this.isMaximized) return;
+            if (this.isMaximized || this.isMinimized) return;
             try {
                 const rect = this.container.getBoundingClientRect();
                 const state = {
@@ -609,6 +634,15 @@
                 this.isSplitterDragging = false;
                 this.container.classList.remove("is-resizing-splitter");
             }
+            if (this.isMinimized) {
+                this.isMinimized = false;
+                this.container.classList.remove("is-minimized");
+                const minBtn = this.container.querySelector("#pyxis-help-btn-minimize");
+                if (minBtn) {
+                    minBtn.setAttribute("data-i18n-tooltip", "help.minimize_tooltip");
+                    minBtn.setAttribute("data-tooltip", this.t("help.minimize_tooltip", null, "Minimize"));
+                }
+            }
             document.body.style.userSelect = "";
             document.body.style.cursor = "";
             this.container.style.display = "none";
@@ -637,8 +671,10 @@
             this.container.classList.toggle("is-minimized", this.isMinimized);
             const btn = this.container.querySelector("#pyxis-help-btn-minimize");
             if (this.isMinimized) {
+                btn.setAttribute("data-i18n-tooltip", "help.restore_tooltip");
                 btn.setAttribute("data-tooltip", this.t("help.restore_tooltip", null, "Restore"));
             } else {
+                btn.setAttribute("data-i18n-tooltip", "help.minimize_tooltip");
                 btn.setAttribute("data-tooltip", this.t("help.minimize_tooltip", null, "Minimize"));
                 // Al restaurar, garantizar que no quede desbordado fuera de la pantalla
                 const rect = this.container.getBoundingClientRect();
@@ -677,6 +713,7 @@
                     t: this.container.style.top
                 };
                 maxIcon.innerHTML = `<rect x="5" y="7" width="14" height="14" rx="2" ry="2"></rect><polyline points="9 7 9 3 19 3 19 13 15 13"></polyline>`;
+                maxBtn.setAttribute("data-i18n-tooltip", "help.restore_tooltip");
                 maxBtn.setAttribute("data-tooltip", this.t("help.restore_tooltip", null, "Restore"));
             } else {
                 if (this.savedBounds) {
@@ -686,6 +723,7 @@
                     this.container.style.top = this.savedBounds.t;
                 }
                 maxIcon.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>`;
+                maxBtn.setAttribute("data-i18n-tooltip", "help.maximize_tooltip");
                 maxBtn.setAttribute("data-tooltip", this.t("help.maximize_tooltip", null, "Maximize"));
             }
         }
@@ -727,23 +765,124 @@
          * @param {Array<object>} chapters - List of chapter descriptor objects.
          * @param {string} [filterText=""] - Optional search query to filter chapters and nodes.
          */
+        normalizeSearchText(str) {
+            return String(str || "")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+        }
+
+        buildSearchSnippet(rawText, queryNorm) {
+            const text = String(rawText || "");
+            if (!text || !queryNorm) return "";
+            const norm = this.normalizeSearchText(text);
+            const idx = norm.indexOf(queryNorm);
+            if (idx === -1) return "";
+            const radius = 32;
+            const start = Math.max(0, idx - radius);
+            const end = Math.min(text.length, idx + queryNorm.length + radius);
+            const prefix = start > 0 ? "..." : "";
+            const suffix = end < text.length ? "..." : "";
+            const before = this.escapeHtml(text.slice(start, idx));
+            const hit = this.escapeHtml(text.slice(idx, idx + queryNorm.length));
+            const after = this.escapeHtml(text.slice(idx + queryNorm.length, end));
+            return `${prefix}${before}<mark class="pyxis-toc-search-mark">${hit}</mark>${after}${suffix}`;
+        }
+
+        clearContentHighlights() {
+            if (!this.contentPane) return;
+            const marks = this.contentPane.querySelectorAll("mark.pyxis-help-search-hit");
+            marks.forEach((mark) => {
+                const parent = mark.parentNode;
+                if (!parent) return;
+                parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
+                parent.normalize();
+            });
+        }
+
+        highlightSearchInContent(query, scrollToFirst = false) {
+            this.clearContentHighlights();
+            const qNorm = this.normalizeSearchText(query).trim();
+            if (!qNorm || qNorm.length < 2 || !this.contentPane) return;
+
+            const walker = document.createTreeWalker(this.contentPane, NodeFilter.SHOW_TEXT, {
+                acceptNode: (node) => {
+                    const parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    const tag = parent.tagName;
+                    if (tag === "SCRIPT" || tag === "STYLE" || tag === "MARK" || parent.closest(".katex")) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return this.normalizeSearchText(node.nodeValue).includes(qNorm)
+                        ? NodeFilter.FILTER_ACCEPT
+                        : NodeFilter.FILTER_SKIP;
+                }
+            });
+
+            const textNodes = [];
+            while (walker.nextNode()) {
+                textNodes.push(walker.currentNode);
+                if (textNodes.length >= 120) break;
+            }
+
+            let firstMark = null;
+            for (const tNode of textNodes) {
+                const raw = tNode.nodeValue || "";
+                const norm = this.normalizeSearchText(raw);
+                const idx = norm.indexOf(qNorm);
+                if (idx === -1) continue;
+                const frag = document.createDocumentFragment();
+                if (idx > 0) frag.appendChild(document.createTextNode(raw.slice(0, idx)));
+                const mark = document.createElement("mark");
+                mark.className = "pyxis-help-search-hit";
+                mark.textContent = raw.slice(idx, idx + qNorm.length);
+                frag.appendChild(mark);
+                if (idx + qNorm.length < raw.length) {
+                    frag.appendChild(document.createTextNode(raw.slice(idx + qNorm.length)));
+                }
+                tNode.parentNode.replaceChild(frag, tNode);
+                if (!firstMark) firstMark = mark;
+            }
+
+            if (scrollToFirst && firstMark) {
+                firstMark.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+
         renderTOC(chapters, filterText = "") {
             this.tocContainer.innerHTML = "";
-            const lowerFilter = (filterText || "").trim().toLowerCase();
+            const rawFilter = (filterText || "").trim();
+            const lowerFilter = this.normalizeSearchText(rawFilter);
 
             chapters.forEach((ch) => {
-                let matchedNodes = ch.nodes;
-                let chMatch = false;
+                let matchedNodes = ch.nodes || [];
+                let chTitleMatch = false;
+                let chBodySnippet = "";
+                const nodeSnippets = new Map();
 
                 if (lowerFilter) {
-                    chMatch = ch.title.toLowerCase().includes(lowerFilter) || ch.file.toLowerCase().includes(lowerFilter);
-                    matchedNodes = ch.nodes.filter(n => 
-                        n.type.toLowerCase().includes(lowerFilter) || 
-                        n.label.toLowerCase().includes(lowerFilter) ||
-                        n.title.toLowerCase().includes(lowerFilter)
-                    );
-                    if (!chMatch && matchedNodes.length === 0) {
-                        return; // Ocultar capítulo si nada coincide
+                    chTitleMatch = this.normalizeSearchText(ch.title).includes(lowerFilter)
+                        || this.normalizeSearchText(ch.file).includes(lowerFilter);
+
+                    matchedNodes = (ch.nodes || []).filter((n) => {
+                        const titleMatch = this.normalizeSearchText(n.type).includes(lowerFilter)
+                            || this.normalizeSearchText(n.label).includes(lowerFilter)
+                            || this.normalizeSearchText(n.title).includes(lowerFilter);
+                        if (titleMatch) return true;
+                        if (n.search_text && this.normalizeSearchText(n.search_text).includes(lowerFilter)) {
+                            nodeSnippets.set(n.type, this.buildSearchSnippet(n.search_text, lowerFilter));
+                            return true;
+                        }
+                        return false;
+                    });
+
+                    const chBodyMatch = Boolean(ch.search_text && this.normalizeSearchText(ch.search_text).includes(lowerFilter));
+                    if (chBodyMatch && matchedNodes.length === 0 && !chTitleMatch) {
+                        chBodySnippet = this.buildSearchSnippet(ch.search_text, lowerFilter);
+                    }
+
+                    if (!chTitleMatch && matchedNodes.length === 0 && !chBodyMatch) {
+                        return; // Hide chapter if nothing matches in title, nodes, or body
                     }
                 }
 
@@ -761,10 +900,9 @@
                         <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
                     </span>
                     <span class="pyxis-toc-chapter-title" title="${ch.title}">${ch.title}</span>
-                    ${hasNodes ? `<span class="pyxis-toc-badge">${ch.nodes.length}</span>` : ""}
+                    ${hasNodes ? `<span class="pyxis-toc-badge">${lowerFilter && matchedNodes.length > 0 ? matchedNodes.length : ch.nodes.length}</span>` : ""}
                 `;
 
-                // Clic en el chevron: solo pliega / despliega la sección sin recargar ni navegar
                 const chevronEl = chHeader.querySelector(".pyxis-toc-chevron");
                 if (chevronEl && hasNodes) {
                     chevronEl.addEventListener("click", (e) => {
@@ -773,39 +911,55 @@
                     });
                 }
 
-                // Clic en la cabecera:
                 chHeader.addEventListener("click", () => {
-                    if (this.currentChapter === ch.file) {
-                        // Si ya es el capítulo actual, alternar plegado sin recargar ni reiniciar scroll
+                    if (this.currentChapter === ch.file && !rawFilter) {
                         chGroup.classList.toggle("is-expanded");
                     } else {
-                        // Si es un capítulo diferente, expandirlo y cargarlo
                         chGroup.classList.add("is-expanded");
-                        this.loadChapter(ch.file);
+                        this.loadChapter(ch.file, null, rawFilter || null);
                     }
                 });
 
                 chGroup.appendChild(chHeader);
 
+                if (chBodySnippet) {
+                    const snipEl = document.createElement("div");
+                    snipEl.className = "pyxis-toc-search-snippet";
+                    snipEl.innerHTML = chBodySnippet;
+                    snipEl.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        this.loadChapter(ch.file, null, rawFilter || null);
+                    });
+                    chGroup.appendChild(snipEl);
+                }
+
                 if (hasNodes) {
                     const nodeList = document.createElement("div");
                     nodeList.className = "pyxis-toc-node-list";
 
-                    const nodesToRender = lowerFilter && !chMatch ? matchedNodes : ch.nodes;
+                    const nodesToRender = lowerFilter && matchedNodes.length > 0 ? matchedNodes : (lowerFilter && !chTitleMatch ? [] : ch.nodes);
                     nodesToRender.forEach((n) => {
                         const nodeItem = document.createElement("div");
                         nodeItem.className = `pyxis-toc-node-item ${this.currentNode === n.type ? "is-active" : ""}`;
                         nodeItem.setAttribute("data-node-type", n.type);
                         const nodeDisplayName = n.name || (n.type.includes("/") ? n.type.split("/")[1] : n.type);
                         const nodeTooltip = n.type + (n.label ? ` (${n.label})` : "");
+                        const snip = nodeSnippets.get(n.type);
                         nodeItem.innerHTML = `
                             <span class="pyxis-toc-node-bullet"></span>
                             <span class="pyxis-toc-node-name" title="${nodeTooltip}">${nodeDisplayName}</span>
                         `;
+                        if (snip) {
+                            nodeItem.classList.add("has-snippet");
+                            const snipDiv = document.createElement("div");
+                            snipDiv.className = "pyxis-toc-search-snippet is-node";
+                            snipDiv.innerHTML = snip;
+                            nodeItem.appendChild(snipDiv);
+                        }
 
                         nodeItem.addEventListener("click", (e) => {
                             e.stopPropagation();
-                            this.jumpToNode(n.type, ch.file, n.anchor);
+                            this.jumpToNode(n.type, ch.file, n.anchor, rawFilter || null);
                         });
 
                         nodeList.appendChild(nodeItem);
@@ -831,6 +985,9 @@
             const clearBtn = this.container.querySelector("#pyxis-help-search-clear");
             clearBtn.style.display = val ? "block" : "none";
             this.renderTOC(this.tocData, val);
+            if (!val.trim()) {
+                this.clearContentHighlights();
+            }
         }
 
         // =========================================================================
@@ -841,8 +998,9 @@
          * Loads and displays a documentation chapter markdown document.
          * @param {string} chapterFile - Filename of the target chapter (e.g. '03 Basics.md').
          * @param {string|null} [targetAnchor=null] - Optional section/node anchor to scroll to.
+         * @param {string|null} [searchQuery=null] - Optional search term to highlight in rendered content.
          */
-        async loadChapter(chapterFile, targetAnchor = null) {
+        async loadChapter(chapterFile, targetAnchor = null, searchQuery = null) {
             this.isProgrammaticScroll = true;
             clearTimeout(this._programmaticScrollTimer);
             this._programmaticScrollTimer = setTimeout(() => {
@@ -886,12 +1044,16 @@
 
             this.renderMarkdown(content);
 
+            if (searchQuery) {
+                this.highlightSearchInContent(searchQuery, !targetAnchor);
+            }
+
             if (targetAnchor) {
                 requestAnimationFrame(() => {
                     this.scrollToAnchor(targetAnchor);
                     setTimeout(() => this.scrollToAnchor(targetAnchor), 80);
                 });
-            } else {
+            } else if (!searchQuery) {
                 this.contentPane.scrollTo({ top: 0, behavior: "auto" });
             }
         }
@@ -1126,9 +1288,29 @@
             }
 
             if (!el) {
-                const allHeads = this.contentPane.querySelectorAll("h2.pyxis-help-node-heading, h2, h3, a[name]");
+                const allHeads = this.contentPane.querySelectorAll("h1, h2, h3, h4, a[name]");
                 for (const h of allHeads) {
                     if (h.id === anchor || h.getAttribute("name") === anchor) {
+                        el = h;
+                        break;
+                    }
+                }
+            }
+
+            // Fallback: match GitHub-style heading slug (handles links like #1-nodo-variablessys-var-...)
+            if (!el) {
+                const toSlug = (str) => String(str || "")
+                    .toLowerCase()
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .replace(/[^a-z0-9\s-]/g, "")
+                    .trim()
+                    .replace(/\s+/g, "-");
+                const targetSlug = toSlug(anchor);
+                const allHeads = this.contentPane.querySelectorAll("h1, h2, h3, h4");
+                for (const h of allHeads) {
+                    const hSlug = toSlug(h.textContent || "");
+                    if (hSlug && (hSlug === targetSlug || hSlug.startsWith(targetSlug) || targetSlug.startsWith(hSlug))) {
                         el = h;
                         break;
                     }
@@ -1182,7 +1364,7 @@
          * @param {string|null} [chapterFile=null] - Optional chapter filename hint.
          * @param {string|null} [nodeAnchor=null] - Optional anchor string override.
          */
-        async jumpToNode(nodeType, chapterFile = null, nodeAnchor = null) {
+        async jumpToNode(nodeType, chapterFile = null, nodeAnchor = null, searchQuery = null) {
             this.open();
             this.currentNode = nodeType;
 
@@ -1225,8 +1407,11 @@
 
             if (targetChapter) {
                 if (this.currentChapter !== targetChapter) {
-                    await this.loadChapter(targetChapter, targetAnchor);
+                    await this.loadChapter(targetChapter, targetAnchor, searchQuery);
                 } else {
+                    if (searchQuery) {
+                        this.highlightSearchInContent(searchQuery, false);
+                    }
                     this.scrollToAnchor(targetAnchor);
                 }
             }

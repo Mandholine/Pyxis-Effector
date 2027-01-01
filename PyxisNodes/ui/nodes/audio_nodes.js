@@ -153,16 +153,14 @@ function setupAudioWaveformNode(node) {
                                 this._btnX = btnX;
                                 this._btnW = btnW;
 
-                                ctx.fillStyle = "#12161f";
-                                ctx.strokeStyle = "#8b5cf6";
+                                ctx.fillStyle = window.PyxisUITokens.COLORS.controlBg;
+                                ctx.strokeStyle = window.PyxisUITokens.COLORS.controlBorder;
                                 ctx.lineWidth = 1.5;
-                                ctx.beginPath();
-                                if (ctx.roundRect) ctx.roundRect(btnX, drawY, btnW, btnH, 5);
-                                else ctx.rect(btnX, drawY, btnW, btnH);
+                                window.PyxisUICanvasKit.traceRoundedRect(ctx, btnX, drawY, btnW, btnH, 5);
                                 ctx.fill();
                                 ctx.stroke();
 
-                                ctx.fillStyle = "#a7f3d0";
+                                ctx.fillStyle = window.PyxisUITokens.COLORS.controlText;
                                 ctx.textAlign = "center";
                                 ctx.fillText(aObj.short, btnX + btnW / 2, drawY + 13);
                                 ctx.restore();
@@ -174,10 +172,8 @@ function setupAudioWaveformNode(node) {
                                 const nextObj = WAVEFORM_ANCHOR_MODES[nextIdx];
                                 node.properties.anchor = nextObj.full;
                                 this.value = nextObj.full;
-                                if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
+                                window.PyxisUINodeLifecycle.commitNodeState(node, { resize: false, undoTag: "anchor-change" });
                                 if (canvas && canvas.draw) canvas.draw(true, true);
-                                if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("anchor-change");
-                                if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                             }
                         };
                         node.widgets.push(w);
@@ -233,9 +229,7 @@ function setupAudioWaveformNode(node) {
                         const nextFull = WAVEFORM_MODES[nextIdx].full;
                         this.properties.mode = nextFull;
                         if (this.properties.modo !== undefined) delete this.properties.modo;
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("waveform-mode-change");
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "waveform-mode-change" });
                         return true;
                     }
                 }
@@ -279,18 +273,13 @@ function setupAudioWaveformNode(node) {
                 const modeBtnX = nodeW - modeBtnW - 8;
                 const modeBtnY = -25;
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = "#0284c7";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(modeBtnX, modeBtnY, modeBtnW, modeBtnH, 10);
-                else ctx.rect(modeBtnX, modeBtnY, modeBtnW, modeBtnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = "#38bdf8";
-                ctx.textAlign = "center";
-                ctx.fillText(mObj.short, modeBtnX + modeBtnW / 2, modeBtnY + 14);
+                const T = window.PyxisUITokens;
+                window.PyxisUICanvasKit.drawHeaderBadge(ctx, { x: modeBtnX, y: modeBtnY, w: modeBtnW, h: modeBtnH }, mObj.short, {
+                    bg: T.COLORS.headerPillBg,
+                    border: T.COLORS.accents.cyan.secondaryBorder,
+                    textColor: T.COLORS.accents.cyan.text,
+                    font: T.FONTS.headerPill
+                });
                 ctx.restore();
             };
 

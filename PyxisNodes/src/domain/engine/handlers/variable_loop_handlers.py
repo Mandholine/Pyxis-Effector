@@ -54,28 +54,43 @@ def eval_get_var(self, node_id, node, props, context, output_slot_index=0):
 
 
 def eval_define_vars(self, node_id, node, props, context, output_slot_index=0):
-    """Evaluate ``Variables/Define Vars`` variable injection into active context."""
+    """Evaluate ``Variables/Define Vars`` variable injection and typed pass-through."""
     input_val = self.get_input_value(node, 0, context)
     vars_str = str(_get_prop_value(props, "variables", "")).strip()
     if vars_str:
-        self._apply_set_vars_to_context(vars_str, context, context.get("active_unit"))
-    return str(input_val) if input_val is not None else ""
+        if isinstance(context, dict):
+            active_vars = list(context.get("_active_set_vars", []))
+            entry = (node_id, vars_str)
+            if entry not in active_vars:
+                active_vars.append(entry)
+                context["_active_set_vars"] = active_vars
+        self._apply_set_vars_to_context(vars_str, context, context.get("active_unit"), node_id=node_id)
+    return input_val if input_val is not None else ""
 
 
 def eval_memory(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Variables/Memory`` persistent key-value store."""
-    mode = str(props.get("mode", "remember")).strip().lower()
-    key_val = self.get_input_value(node, 0, context)
-    if key_val == "":
-        key_val = str(props.get("key", "ref")).strip()
+    from domain.property_schema import resolve_port_or_prop, resolve_text_ref
 
-    input_val = self.get_input_value(node, 1, context)
-    if input_val == "":
-        input_val = str(props.get("value", props.get("default", ""))).strip()
+    mode = str(props.get("mode", "remember")).strip().lower()
+    key_val = str(resolve_port_or_prop(self, node, 0, "key", context, default="ref")).strip() or "ref"
+
+    def _resolve_mem_val(prop_name):
+        if self.is_port_connected(node, 1):
+            return self.get_input_value(node, 1, context)
+        raw = props.get(prop_name, "")
+        if raw is None or str(raw).strip() == "":
+            return ""
+        raw_s = str(raw)
+        if "\\" in raw_s:
+            return resolve_port_or_prop(self, node, 1, prop_name, context, default="", force_mode="B")
+        return resolve_text_ref(raw_s, context)
 
     if "remember" in mode or mode == "save":
+        input_val = _resolve_mem_val("value")
         return str(self.remember(key_val, input_val))
-    return str(self.recall(key_val, input_val))
+    default_val = _resolve_mem_val("default")
+    return str(self.recall(key_val, default_val))
 
 
 def eval_main_loop(self, node_id, node, props, context, output_slot_index=0):

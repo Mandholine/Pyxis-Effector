@@ -455,9 +455,9 @@ Dentro del mismo ciclo del iterador indicado, las llamadas repetidas devuelven e
 
 ![Basics/Concatenate](img/concatenate.png)
 
-### 7.1. Puertos de Entrada y Expansión Dinőmica
-* **`In1`, `In2`, $\dots$, `InN`:** Puertos de entrada secuenciales. Al conectar o añadir puertos mediante el botón `(+)`, el nodo agrega ranuras adicionales de forma continua.
-* **Precedencia:** Si un puerto no tiene cable de enlace conectado, el nodo toma el valor escrito manualmente en su campo de texto inline.
+### 7.1. Puertos de Entrada y Expansión Dinámica
+* **`In1`, `In2`, ..., `InN`:** Puertos de entrada secuenciales. Al conectar o añadir puertos mediante el botón `(+)`, el nodo agrega ranuras adicionales de forma continua.
+* **Precedencia y Evaluación Inline:** Si un puerto tiene un cable conectado, usa directamente el valor recibido sin volver a evaluarlo. Si no tiene cable conectado, evalúa las etiquetas ASS, variables y expresiones escritas en su campo inline (ej. `\pos(ink.center+by.char.Rs(0.4*ink.width),ink.top+0.1*ink.height)`) de forma idéntica a `Basics/String`.
 
 ### 7.2. Puertos de Salida (*Outputs*)
 1. **`[1.1] String`:** Cadena de texto resultante tras ensamblar las entradas activas según el modo seleccionado.
@@ -724,6 +724,7 @@ Mientras `Builder` construye la línea pieza por pieza, inyecta tres variables l
 * **`bu_n`** y **`max_bu`**: Cantidad total de piezas ensambladas en el nodo.
 * **Aleatoriedad por pieza (`by.bu_i.R(min, max)`)**: Permite generar valores aleatorios distintos pero estables para cada bloque de la línea (ej. `\frz(by.bu_i.R(-15, 15))`).
 * **Prioridad de escala en modo `shape`**: Por defecto, `Builder` inserta `\p1\fscx100\fscy100` en cada bloque de dibujo para evitar que el tamaño de fuente del estilo distorsione las figuras. Si conectas tu propio `\fscx`, `\fscy` o `\fscxy` en `Tags`, tu escala reemplaza automáticamente el valor `100` por defecto.
+* **Tags embebidos y orden de prioridad (`Output.Tags > Builder.Tags > entrada`)**: Tanto en modo `shape` como en modo `text`, `Builder` separa los bloques `{...}` que vienen en cada entrada (`In1`, `In2`, ...) sin partirlos al dividir por `char`, `word` o `syl` (reiniciando la herencia al pasar de un input al siguiente, o ante un `\r` dentro del mismo texto). Cuando `Builder` alimenta `System/Output.Return`, el puerto `Output.Tags` se evalúa por cada bloque `bu_i` y prevalece sobre `Builder.Tags` y sobre los tags de entrada; los tags de línea (`\pos`, `\move`, `\org`, `\an`, `\q`, `\fad`, `\fade`, `\clip`, `\iclip`) se aplican solo en el primer bloque.
 
 ### 12.5. Sinergias y Buenas Prácticas
 * **Reemplazo de `Concatenate` (modo merge) y `Union & Divide` (modo fusión):**

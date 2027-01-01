@@ -12,7 +12,7 @@ La categoría **Shape** contiene los nodos de generación, ingestión, manipulac
 ## 1. Nodo `Shape/Library` (Primitivas Geométricas)
 
 * **Categoría Canónica:** `Shape` (UI: *Shape / Library*)
-* **Propósito:** Emite primitivas geométricas paramétricas precalculadas normalizadas en una caja delimitadora base $[0, 100]$ y centradas en el origen cartesiano local `(0, 0)`.
+* **Propósito:** Emite primitivas geométricas paramétricas precalculadas normalizadas en una caja delimitadora centrada en el origen cartesiano local `(0, 0)` (rango `[-50, 50]` en su eje mayor), listas para rotar y deformar con `\an7` o `\an5`.
 
 ![Shape/Library](img/library.png)
 
@@ -116,8 +116,8 @@ Estos parámetros y botones de configuración están presentes o aplican de mane
      * **Trazado Vectorial:** Las coordenadas absolutas en pantalla se hornean directamente dentro del código ASSdraw de la pieza mediante desplazamiento `(+parent_x, +parent_y)`.
 5. **`[2.5] Out:` (Modo de Salida Vectorial):** Botón selector del formato devuelto en el puerto `Piece`:
    * **`Shape`:** Emite el código ASSdraw directo del fragmento cortado (`m ... l ... b ...`).
-   * **`\clip`:** Emite la etiqueta de recorte ASS `\clip(x1,y1,x2,y2)` cuando el fragmento es un único rectángulo alineado a los ejes ($0^\circ, 90^\circ, 180^\circ, 270^\circ$) o `\clip(m ...)` para geometrías poligonales/curvas.
-   * **`\iclip`:** Emite la etiqueta de recorte invertido ASS `\iclip(x1,y1,x2,y2)` cuando el fragmento es un rectángulo alineado a los ejes o `\iclip(m ...)` para geometrías poligonales/curvas.
+   * **`\clip`:** Emite la etiqueta de recorte ASS `\clip(x1,y1,x2,y2)` cuando el fragmento es un único rectángulo alineado a los ejes ($0^\circ, 90^\circ, 180^\circ, 270^\circ$) o `\clip(m ...)` para geometrías poligonales/curvas. En `\clip`/`\iclip` (tanto en `Loops` como en `Shape`), el motor traslada automáticamente los fragmentos a coordenadas absolutas de pantalla coincidentes con `origin_align` (`\an5`) sin alterar el `\pos` del texto en `Salida.Retorno`.
+   * **`\iclip`:** Emite la etiqueta de recorte invertido ASS `\iclip(x1,y1,x2,y2)` cuando el fragmento es un rectángulo alineado a los ejes o `\iclip(m ...)` para geometrías poligonales/curvas en coordenadas absolutas de pantalla.
 6. **`[2.6] Bleed`:** Sangrado o solapamiento perimetral entre fragmentos adyacentes. Aplica una dilatación por pieza para erradicar cualquier costura o renderizado imperfecto de líneas divisorias entre piezas contiguas.
 7. **`[2.7] Order:` (Ordenamiento Espacial de Fragmentos):** Botón selector del orden de iteración basado en el teclado numérico de 9 posiciones:
    * **`79 (TL->BR)`:** De Arriba-Izquierda (*Top-Left*) a Abajo-Derecha (*Bottom-Right*).
@@ -128,7 +128,7 @@ Estos parámetros y botones de configuración están presentes o aplican de mane
    * **`17 (BL->TL)`:** Vertical ascendente columna por columna de izquierda a derecha.
    * **`39 (BR->TR)`:** Vertical ascendente columna por columna de derecha a izquierda.
    * **`5 (Centro)`:** Desde el centroide de la forma original hacia los extremos exteriores.
-8. **`[2.8] s_i, s_n`:** Variables de iteración expuestas en el pie del nodo (`s_i` = índice actual de fragmento $[1 \dots N]$, `s_n` = total de piezas generadas en el corte).
+8. **`[2.8] s_i, s_n, s_x, s_y`:** Variables expuestas en el contexto de iteración (`s_i` = índice actual de fragmento $[1 \dots N]$, `s_n` = total de piezas generadas en el corte, `s_x` y `s_y` = coordenadas de pantalla $X$ e $Y$ de la pieza activa para usarlas o condicionarlas libremente en expresiones y tags).
 
 ---
 
@@ -411,7 +411,7 @@ Evalúa expresiones algebraicas en tiempo real sobre cada par ordenado $(x_k, y_
 2. **`[2.2] Expr X` (`expr_x`):** Expresión matemática que calcula la nueva posición horizontal del vértice (default: `x`).
 3. **`[2.3] Expr Y` (`expr_y`):** Expresión matemática que calcula la nueva posición vertical del vértice (default: `y`).
 4. **`[2.4] Factor (t)` (`t`):** Factor de modulación temporal o interpolación paramétrica ($0.0 \le t \le 1.0$). Modula suavemente el tránsito entre la geometría original y la calculada (default: `1.0`).
-5. **`[2.5] Subdivs` (`subdivs`):** Factor de refinamiento y subdivisión previa de curvas Bézier y segmentos rectos antes de aplicar las ecuaciones (default: `0`).
+5. **`[2.5] Subdivs` (`subdivs`):** Paso espacial máximo en píxeles (`step = max(0.5, subdivs)`) para re-muestrear segmentos rectos y curvas Bézier antes de aplicar las ecuaciones; `0` desactiva la subdivisión (default: `0`).
 
 ##### Catálogo Exhaustivo de Variables en `Expr X` y `Expr Y`:
 * **Coordenadas Cartesianas Absolutas:**
@@ -464,7 +464,7 @@ Inyecta fluctuaciones estocásticas uniformes a cada vértice dentro de una envo
 1. **`[2.1] Shape / Text` (`shape`):** Trazado ASSdraw base a perturbar.
 2. **`[2.2] Radius X` (`radius_x`):** Radio máximo de dispersión pseudoaleatoria horizontal en píxeles: $\Delta x \in [-R_x, +R_x]$ (default: `5.0`).
 3. **`[2.3] Radius Y` (`radius_y`):** Radio máximo de dispersión pseudoaleatoria vertical en píxeles: $\Delta y \in [-R_y, +R_y]$ (default: `5.0`).
-4. **`[2.4] Subdivs` (`subdivs`):** Nivel de subdivisión previa de curvas Bézier y aristas rectas antes de inyectar la perturbación (default: `2.0`).
+4. **`[2.4] Subdivs` (`subdivs`):** Paso espacial máximo en píxeles (`step = max(0.5, subdivs)`) para subdividir aristas rectas y curvas Bézier antes de inyectar la perturbación; `0` desactiva la subdivisión (default: `2.0`).
 5. **`[2.5] Seed` (`seed`):** Semilla numérica entera para el generador pseudoaleatorio determinista (default: `0`).
 
 ---
@@ -483,10 +483,13 @@ $$\vec{p}_{\text{final}}(t) = \vec{p} + t \cdot (\vec{p}_{\text{calc}} - \vec{p}
 
 Donde $t \in [0.0, 1.0]$. Cuando $t = 0.0$, el trazado permanece inalterado; cuando $t = 1.0$, adopta la deformación calculada al 100%.
 
-#### 4.4.2. Función del Parámetro `Subdivs` (Control de Frecuencia Espacial)
+#### 4.4.2. Función del Parámetro `Subdivs` (Paso de Subdivisión en Píxeles)
 Las figuras tipográficas y primitivas vectoriales suelen definir tramos lineales extensos con solo dos vértices extremos (por ejemplo, el asta vertical de una "I" o los lados de un rectángulo). Si se evalúa una onda sinusoidal o ruido sin subdivisión previa, solo vibran los extremos, manteniendo la recta rígida.
-* **$\text{Subdivs} = 0$:** Preserva la topología original de vértices. Idóneo para deformaciones globales *Low-Poly* o poligonales facetadas.
-* **$\text{Subdivs} \ge 1.0$:** Subdivide recursivamente cada segmento recto y arco Bézier en $2^{\text{subdivs}}$ tramos preservando continuidad $C^1$. Al elevar la densidad de puntos, las ecuaciones de onda se reflejan como curvaturas continuas de alta fidelidad, y el modo `Noise` genera texturas rugosas de micro-frecuencia.
+* **$\text{Subdivs} = 0$:** Desactiva el re-muestreo y preserva la topología original de vértices. Idóneo para deformaciones globales *Low-Poly* o poligonales facetadas.
+* **$\text{Subdivs} > 0$:** Actúa como **longitud máxima de paso en píxeles** ($\text{step} = \max(0.5, \, \text{subdivs})$) aplicada mediante remuestreo uniforme a lo largo de cada segmento recto y arco Bézier. **A menor valor, mayor densidad de vértices** (un segmento de 100 px genera ~20 tramos con `subdivs=5`, ~50 tramos con `subdivs=2` y ~100 tramos con `subdivs=1`).
+
+> [!TIP]
+> **Rendimiento y Contornos Cerrados:** Evite valores muy bajos (`subdivs <= 1`) sobre textos largos o en bucles cuadro a cuadro (*FBF*), ya que multiplican rápidamente la cantidad de vértices del trazado ASS. Además, la subdivisión recorre únicamente los segmentos explícitamente declarados (`l`, `b`); si un contorno no cierra explícitamente volviendo al punto inicial `m`, el segmento de cierre implícito de libass no recibirá vértices intermedios.
 
 #### 4.4.3. Cinemática Acumulativa en Modo `Group`
 Para un trazado segmentado en $M$ piezas con índice $j \in [0, M - 1]$:
@@ -509,14 +512,14 @@ $$y' = y + \Delta y, \quad \Delta y \sim \mathcal{U}(-R_y, \, +R_y)$$
 ### 4.5. Catálogo de Recetas y Fórmulas Prácticas
 
 #### Receta 1: Ondulación Sinusoidal / Efecto Bandera Flotante (Modo `Vertices`)
-Aplica un oleaje transversal a lo largo del eje horizontal con subdivisión para flexionar las astas tipográficas:
-* **`Subdivs`:** `2`
+Aplica un oleaje transversal a lo largo del eje horizontal con subdivisión cada 4 píxeles para flexionar las astas tipográficas:
+* **`Subdivs`:** `4`
 * **`Expr X`:** `x`
 * **`Expr Y`:** `y + sin(rad(x * 6 + t * 360)) * 12`
 
 #### Receta 2: Vórtice / Torsión Polar Gravitatoria (Modo `Vertices`)
 Hace girar los vértices alrededor del centroide con un ángulo proporcional a su distancia $dc$, creando un remolino galáctico:
-* **`Subdivs`:** `1`
+* **`Subdivs`:** `5`
 * **`Expr X`:** `cx + dc * cos(rad(ac + dc * 1.5 * t))`
 * **`Expr Y`:** `cy - dc * sin(rad(ac + dc * 1.5 * t))`
 
@@ -538,13 +541,13 @@ Convierte tipografías vectoriales en trazos de tiza o contornos inestables en c
 ## 5. Nodo `Shape/Transform` (Morfología y Curvatura)
 
 * **Categoría Canónica:** `Shape` (UI: *Shape / Transform*)
-* **Propósito:** Realiza operaciones avanzadas de transformación no lineal sobre trazados vectoriales ASSdraw: hinchado radial (*Inflate*), cizallamiento angular (*Skew*), redondeo/biselado de esquinas (*Round Corners*), flexión sobre splines guía (*Flexor*) y metamorfosis continua entre múltiples formas (*Distort / Distort2*). Las entradas en el cuerpo del nodo se reconfiguran dinámicamente según el modo seleccionado.
+* **Propósito:** Realiza operaciones avanzadas de transformación no lineal sobre trazados vectoriales ASSdraw: hinchado radial (*Inflate*), cizallamiento angular (*Skew*), redondeo/biselado de esquinas (*Round Corners*), flexión sobre splines guía (*Flexor*), metamorfosis continua entre formas (*Distort / Distort2*) y metamorfosis con partición automática multi-pieza (*Distort3*). Las entradas en el cuerpo del nodo se reconfiguran dinámicamente según el modo seleccionado.
 
 ![Shape/Transform](img/transform.png)
 
 ### 5.1. Encabezado y Salidas
 1. **`[1.1] Shape` (Output):** Emite el trazado ASSdraw transformado resultante de la operación morfológica.
-2. **`[1.2] Mode`:** Botón selector que alterna entre los 6 modos de transformación (`Inflate`, `Skew`, `Round Corners`, `Flexor`, `Distort`, `Distort2`).
+2. **`[1.2] Mode`:** Botón selector que alterna entre los 7 modos de transformación (`Inflate`, `Skew`, `Round Corners`, `Flexor`, `Distort`, `Distort2`, `Distort3`).
 
 ---
 
@@ -622,6 +625,31 @@ Permite transiciones morfológicas continuas en tres fases encadenadas: Forma In
 * **`Step (px)` (`Paso`):** Subdivisión métrica por cantidad de píxeles para remuestreo perimetral uniforme (default: `0`).
 * **`Anchor`:** Punto de anclaje espacial de alineación (`center`, `origin`, `relative`, `absolute`).
 
+#### 7. Modo `Distort3` (Metamorfosis por Partición Multi-Pieza Bidireccional)
+Divide automáticamente una figura en tantas porciones complementarias como islas independientes tenga la otra forma, de modo que cada pieza del origen se transforma en su propia fracción del destino (o una figura completa se divide para mutar en varias piezas destino) sin tener que cortar manualmente las formas antes:
+* **`Shape / Text`:** Trazado vectorial o texto de origen en el inicio de la animación (`t = 0.0`).
+* **`Target Shape`:** Trazado vectorial o texto destino al final de la animación (`t = 1.0`).
+* **`Factor (t)`:** Progresión de la transición entre `0.0` y `1.0`.
+* **`Cut Engine` (`cut_mode`):** Botón interactivo que abre la galería visual de motores de corte. Por defecto usa `voronoi_seeded` (*Voronoi por Semillas*, que corta el objeto exactamente según los centros de las piezas para evitar cruces). También incluye **`path_segments`** (*Tramos de Trazo*, que divide cada letra o figura en tramos perpendiculares siguiendo el recorrido interno del trazo sin saltar huecos, con controles **`Segments`** y **`Gap (px)`**), además de los 23 patrones de corte de `Shape/Slicer` (`grid`, `hex`, `tri`, `diamond`, `rings`, `voronoi`, `delaunay`, `brick`, `jigsaw`, `circuit`, `kagome`, `cubes`, `herringbone`, `mondrian`, `truchet`, `scallop`, `ashlar`, `bezier`, `octagon`, `rays`, `web`, `quad`, `modular`). Justo debajo de este botón aparecen dinámicamente **0, 1 o 2 filas cableables** (`cut_size_x`, `cut_size_y`) según el motor para ajustar el tamaño o densidad del corte (vacío o `0` = automático). Si se selecciona **`modular`**, se añade además la entrada cableable **`Cut Shape`** (`cut_pattern_shape`) para usar una forma personalizada como molde de corte.
+* **`Split Side` (`split_side`):** Controla qué figura se particiona:
+  * **`auto` (Por defecto):** Corta automáticamente la forma con menos piezas (si el origen tiene 6 puntos y el destino es 1 letra, corta la letra en 6 partes; si el origen es 1 letra y el destino son 6 puntos, corta la letra origen en 6 partes; si ambas tienen el mismo número de islas, las empareja directamente por cercanía espacial).
+  * **`target`:** Fuerza el corte sobre la forma destino (`Target Shape`).
+  * **`source`:** Fuerza el corte sobre la forma de origen (`Shape / Text`).
+* **`Energy`:** Intensidad de la onda elástica intermedia durante la transición (default: `0.35`).
+* **`Step (px)`:** Paso de subdivisión perimetral en píxeles (default: `0`).
+* **`Anchor`:** Punto de anclaje de alineación espacial (`center`, `origin`, `relative`, `absolute`).
+
+#### Modos de Interpolación (`Interp Mode` / `interp_mode` en `Distort`, `Distort2` y `Distort3`)
+Los tres modos de metamorfosis incluyen el botón cíclico **`Interp:`** para elegir el método matemático de transición entre formas (en todos los modos no lineales, los extremos `t = 0` y `t = 1` devuelven la silueta vectorial original exacta):
+
+| Modo | Nombre en UI | Qué hace en pantalla | Velocidad / Coste |
+| :--- | :--- | :--- | :--- |
+| `linear` *(por defecto)* | **Lineal** | Interpolación directa punto a punto manteniendo curvas Bézier nativas y la onda clásica de `Energy`. | Muy rápido |
+| `rigid_blend` | **Rígida** | Detecta rotación y escala global entre origen y destino para evitar encogimientos o cruces en figuras que giran, conservando curvas Bézier. | Rápido |
+| `intrinsic` | **Intrínseca** | Interpola longitudes de borde y ángulos de giro cerrando el contorno con precisión, ayudando a mantener el grosor de trazos finos en letras. | Rápido–medio |
+| `arap` | **ARAP** | Malla triangular interna que mantiene cada zona lo más rígida posible para reducir auto-intersecciones y colapso de área en formas cóncavas o con huecos. | Medio (cacheado tras el primer ciclo) |
+| `sdf` | **SDF** | Transición líquida por campo de distancias que permite que islas y huecos se fundan o se separen de forma orgánica. En `Distort3` se aplica por pieza cortada. | Más pesado (ideal para animaciones cortas o efectos líquidos) |
+
 ---
 
 ### 5.4. Ejemplo Práctico de Producción
@@ -653,7 +681,7 @@ Permite transiciones morfológicas continuas en tres fases encadenadas: Forma In
 1. **`[1.1] Concentric Borders`:** Título identificador del nodo.
 2. **`[1.2] Modo de Salida Vectorial` (`out_mode`):** Botón selector situado en la esquina superior derecha de la **barra de título**. Define el formato del resultado emitido por el puerto de salida `Shape`:
    * **`Shape`:** Emite el código de dibujo ASSdraw directo del anillo o borde (`m ... l ... b ...`).
-   * **`\clip` (`Clip`):** Emite la etiqueta de recorte ASS `\clip(m ...)` con el trazado posicionado en coordenadas absolutas de pantalla.
+   * **`\clip` (`Clip`):** Emite la etiqueta de recorte ASS `\clip(m ...)` (o `\clip(x1,y1,x2,y2)` en rectángulos ortogonales) con el trazado posicionado automáticamente en coordenadas absolutas de pantalla respetando la cruceta `origin_align` de `Salida`.
    * **`\iclip` (`iClip`):** Emite la etiqueta de recorte invertido ASS `\iclip(m ...)`.
 
 ---
@@ -803,10 +831,10 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 ---
 
-## 9. Nodo `Shape/Union & Divide` (Desglose Topológico y Ufión Booleana)
+## 9. Nodo `Shape/Union & Divide` (Desglose Topológico y Unión Booleana)
 
 * **Categoría Canónica:** `Shape` (UI: *Shape / Union & Divide*)
-* **Propósito:** Nodo multifuncional de topología vectorial basado en *Clipper*, permitiendo descomponer trazados complejos en islas vectoriales reales mediante análisis de jerarquía de polígonos (*PolyTree*), separar subrutas simples o unir siluetas superpuestas mediante ufión booleana. Para ensamblar figuras con etiquetas y gradientes de color de forma monolínea, utilice `Basics/Builder` (mode: shape).
+* **Propósito:** Nodo multifuncional de topología vectorial basado en *Clipper*, permitiendo descomponer trazados complejos en islas vectoriales reales mediante análisis de jerarquía de polígonos (*PolyTree*), separar subrutas simples o unir siluetas superpuestas mediante unión booleana. Para ensamblar figuras con etiquetas y gradientes de color de forma monolínea, utilice `Basics/Builder` (mode: shape).
 
 ![Shape/Union & Divide](img/union_&_divide.png)
 
@@ -814,10 +842,10 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 ### 9.2. Encabezado y Barra de Título
 1. **`[1.1] Union & Divide`:** Título identificador del nodo.
-2. **[1.2] Botón Selector de Modo` (`mode`):** Botón ubicado en la esquina superior derecha de la barra de título que conmuta entre las 3 operaciones modales disponibles:
-   * **[DIVIDE] (`Dividir (PolyTree)`):** Desglose topológico exacto en islas cerradas e independientes distinguiendo agujeros internos.
-   * **[UNION] (`Unir (Boolean Union)`)s:** Fusión geométrica booleana de dos formas o listas de trazados.
-   * **[SUB-PATHS] (`Sub-Ruta (Naive)`):** Separación directa e inmediata por comandos `m ...` de inicio de subtrazo.
+2. **`[1.2] Botón Selector de Modo` (`mode`):** Botón ubicado en la esquina superior derecha de la barra de título que conmuta entre las 3 operaciones modales disponibles:
+   * **`[DIVIDE]` (`Dividir (PolyTree)`):** Desglose topológico exacto en islas cerradas e independientes distinguiendo agujeros internos.
+   * **`[UNION]` (`Unir (Merge/Union)`):** Fusión geométrica booleana de dos formas o listas de trazados.
+   * **`[SUB-PATHS]` (`Dividir (Sub-paths)`):** Separación directa por comandos `m ...` de inicio de subtrazo.
 
 ---
 
@@ -825,26 +853,35 @@ El nodo procesa la geometría delegando en el motor de dilatación bilateral de 
 
 #### 1. Modo `[DIVIDE]` (Dividir PolyTree)
 Analiza la estructura anidada del trazado mediante el árbol de polígonos de Clipper (*PolyTree*). A diferencia de una simple separación por comandos `m`, este modo distingue correctamente entre contornos exteriores e islas con agujeros internos (por ejemplo, en letras como "O", "B", "A", "8" o caracteres kanji complejos), agrupando cada figura externa con sus respectivos huecos en una pieza cerrada autónoma.
-* **`[2.1] Shape In`:** Trazado ASSdraw o texto a descomponer en islas. Soporta prefijos de etiquetas ASS (como `{\\pos(...)\\1c...}`), los cuales se extraen para el cálculo geométrico y se heredan limpiamente en cada pieza resultante.
-* **`[2.2] Rule:� (`fill_type`)s:** Regla de devanado y relleno booleano (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
-* **@[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones de bordes (`Auto (1)` activado, `Off (0)` desactivado).
-* **`[2.4] Anchor` (`Pieces`):** Botón selector de anclaje de referencia espacial (`Pieces` recentra cada pieza en su centroide local, `Relative` mantiene las coordenadas originales, `Center` centra globalmente la forma en (0, 0), `Origin` situa el origen (0, 0) en la esquina superior izquierda de la caja delimitadora, `Parent Org` / `Org Padre`, `Pos`, `Absolute`).
-* **@[2.5] Order:X (`order`):** Criterio de ordenamiento espacial de las piezas para la secuencia de iteración (`79 (TL-.BR)`, `97 (TR->BL)`, `13 (BL-.TR)`, `31 (BR->TL)`, `71 (TL-.BL)`, `17 (BL-.TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centro)`, `-5 (Inverso)`, `cw` horario, `ccw` antihorario, `rand` aleatorio, `path` secuencia de dibujo original, `path_inv` secuencia invertida).
+* **`[2.1] Shape In`:** Trazado ASSdraw o texto a descomponer en islas. Soporta prefijos de etiquetas ASS (como `{\pos(...)\1c...}`), los cuales se extraen para el cálculo geométrico y se heredan limpiamente en cada pieza resultante.
+* **`[2.2] Rule:` (`fill_type`):** Regla de devanado y relleno booleano (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
+* **`[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones de bordes (`Auto (1)` activado, `Off (0)` desactivado).
+* **`[2.4] Anchor` (`Pieces`):** Botón selector de anclaje de piezas (idéntico al estándar de `Shape/Slicer` y `Shape/Array`):
+  * **`Pieces` (`pieces`, por defecto):** Centra cada pieza individual en `(0, 0)` y coloca tanto `\pos` como `\org` en el centro de esa pieza, permitiendo que rote o escale sobre sí misma.
+  * **`Relative` (`relative`):** Mantiene la posición relativa de cada pieza respecto al centro de la forma original y fija `\org` en el centro padre para rotar todo el conjunto alrededor de un eje común.
+  * **`Relative2` (`relative2`):** Igual que `Relative`, pero sin inyectar la etiqueta `\org`.
+  * **`Parent Org` (`parent_org`):** Centra cada pieza en `(0, 0)` colocando `\pos` en el centro de cada pieza, pero fija `\org` en el centro padre original.
+  * **`Pos` (`pos`):** Centra cada pieza en `(0, 0)` y coloca `\pos` en el centro de cada pieza sin inyectar `\org`.
+  * **`Absolute` (`absolute`):** Convierte las coordenadas de cada pieza directamente a su posición absoluta en la pantalla.
+* **`[2.5] Order:` (`order`):** Criterio de ordenamiento espacial de las piezas para la secuencia de iteración (`79 (TL->BR)`, `97 (TR->BL)`, `13 (BL->TR)`, `31 (BR->TL)`, `71 (TL->BL)`, `17 (BL->TL)`, `93 (TR->BR)`, `39 (BR->TR)`, `5 (Centro)`, `-5 (Inverso)`, `cw` horario, `ccw` antihorario, `rand` aleatorio, `path` secuencia de dibujo original, `path_inv` secuencia invertida).
 
 #### 2. Modo `[UNION]` (Unir Boolean Union)
-Combina dos siluetas vectoriales superpuestas en un único trazado unificado, fusionando las masas y eliminando automáticamente cualquier línea perimetral o solapamiento interno.
+Combina dos siluetas vectoriales superpuestas en una única forma monolítica unificada, fusionando las masas y eliminando cualquier línea perimetral o solapamiento interno.
 * **`[2.1] Shape In (A)`:** Primera forma vectorial base (`shape`).
 * **`[2.1b] Shape In (B)`:** Segunda forma vectorial (`shape_b`) a unir con la primera.
-* **`[2.2] Rule:� (`fill_type`)s:** Regla de relleno booleano (`EvenOdd`, `NonZero`).
-* **`[2.3] Clean:` (`clean_self_intersect`)s:** Limpieza automática de auto-intersecciones (`Auto (1)`).
-* **@[2.4] Anchor` (`Pieces`)s:** Punto de anclaje de la figura unificada resultante.
+* **`[2.2] Rule:` (`fill_type`):** Regla de relleno booleano (`EvenOdd`, `NonZero`, `Positive`, `Negative`).
+* **`[2.3] Clean:` (`clean_self_intersect`):** Limpieza automática de auto-intersecciones (`Auto (1)`).
+* **`[2.4] Anchor` (`Center`):** Selector de anclaje geométrico para la forma única resultante (idéntico al estándar de `Shape/Manipulator`):
+  * **`Center` (`center`, por defecto):** Centra la figura unificada en `(0, 0)` según su caja delimitadora.
+  * **`Origin` (`origin`):** Alinea la esquina superior izquierda de la figura unificada en `(0, 0)`.
+  * **`Relative` (`relative`):** Conserva intactas las coordenadas originales de la figura resultante y fija `\org` en el centro padre.
+  * **`Absolute` (`absolute`):** Traslada los vértices de la figura a coordenadas absolutas de pantalla.
 
-#### 3. Modo `[SUB-PATHS]` (Sub-Ruta Naive)
-Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m ...` sin realizar cálculos topológicos de agujeros. Es ideal para formas abiertas, siluetas sencillas o líneas de caligrafía.
+#### 3. Modo `[SUB-PATHS]` (Sub-Ruta)
+Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m ...` sin realizar cálculos topológicos de agujeros. Es útil para formas abiertas, siluetas sencillas o líneas de caligrafía.
 * **`[2.1] Shape In`:** Trazado ASSdraw con múltiples comandos `m`.
-* **`[2.2] Anchor` (`Pieces`):** Punto de anclaje de los subcaminos resultantes.
-* **@[2.3] Order:X (`order`):** Criterio de ordenamiento espacial de los subcaminos (`79`, `(97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
-
+* **`[2.2] Anchor` (`Pieces`):** Selector de anclaje de piezas con los mismos 6 modos descritos en `[DIVIDE]` (`Pieces`, `Relative`, `Relative2`, `Parent Org`, `Pos`, `Absolute`).
+* **`[2.3] Order:` (`order`):** Criterio de ordenamiento espacial de los subcaminos (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`, `path`, `path_inv`).
 ---
 
 ### 9.4. Puertos de Salida (*Outputs*) y Pie del Nodo
@@ -854,7 +891,7 @@ Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m 
 2. **`[3.2] Out List`:** Emite una lista en formato JSON con todas las piezas vectoriales generadas para procesamiento por lotes o encadenamiento con otros nodos.
 3. **[3.3] BBox Data`:** Emite una cadena con los datos métricos del *bounding box* global (`min_x,min_y,max_x,max_y,cx,cy,width,height`).
 
-* **Pie del Nodo (`d_i, d_n`):** Variables de contexto de acceso al sub-bucle/loop interno anidado generado por `Union & Divide` (`d_i` = índice ordinal de la pieza activa $[1 \dots NI$, `d_n` / `d_max` = cantidad total de piezas o islas generadas en la partición).
+* **Pie del Nodo (`d_i, d_n, d_x, d_y`):** Variables de contexto de acceso al sub-bucle/loop interno anidado generado por `Union & Divide` (`d_i` = índice ordinal de la pieza activa $[1 \dots N]$, `d_n` / `d_max` = cantidad total de piezas o islas generadas en la partición, `d_x` y `d_y` = coordenadas de pantalla $X$ e $Y$ de la pieza activa).
 
 ---
 
@@ -895,13 +932,13 @@ Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m 
 11. **`[2.11] Simple:` (`strictly_simple`):** Botón conmutador booleano (`FALSE` / `TRUE`). Garantiza polígonos estrictamente simples sin auto-intersecciones o vértices coincidentes.
 12. **`[2.12] Rev Subj:` (`reverse_subj`):** Botón conmutador booleano (`FALSE` / `TRUE`). Invierte el sentido de devanado de la forma sujeto.
 13. **`[2.13] Rev Clip:` (`reverse_clip`):** Botón conmutador booleano (`FALSE` / `TRUE`). Invierte el sentido de devanado de la forma de corte.
-14. **`[2.14] Anchor:` (`anchor`):** Selector desplegable de anclaje geométrico (`center`, `origin`, `relative`, `absolute`). En modo `relative` preserva el origen espacial sin recentrar a los extremos de la tinta.
-15. **`[2.15] Out Mode:` (`out_mode`):** Botón cíclico de formato de salida devuelto (`Shape` código ASSdraw plano, `Clip` etiqueta `\clip(...)`, `iClip` etiqueta `\iclip(...)`).
+14. **`[2.14] Anchor:` (`anchor`):** Selector desplegable de anclaje geométrico (`relative` por defecto, `center`, `origin`, `absolute`). En modo `relative` preserva el origen espacial y tipográfico sin recentrar a los extremos de la tinta.
+15. **`[2.15] Out Mode:` (`out_mode`):** Botón cíclico de formato de salida devuelto (`Shape` código ASSdraw plano, `Clip` etiqueta `\clip(...)`, `iClip` etiqueta `\iclip(...)`). En `Clip`/`iClip` traslada automáticamente a coordenadas absolutas de pantalla coincidentes con `origin_align` (`\an5`) y emite sin llaves externas `{}`.
 
 ---
 
 ### 10.3. Puertos de Salida (*Outputs*)
-1. **`[1.1] Shape Out`:** Emite el código ASSdraw resultante o la etiqueta formateada `{\clip(...)}` / `{\iclip(...)}`.
+1. **`[1.1] Shape Out`:** Emite el código ASSdraw resultante o la etiqueta formateada `\clip(...)` / `\iclip(...)`.
 2. **`[1.2] Out List`:** Emite la lista de piezas o islas resultantes en formato estructurado para encadenamiento o procesamiento por bucles.
 3. **`[1.3] BBox Data`:** Emite el diccionario con las métricas espaciales del cuadro delimitador (`x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `w`, `h`).
 
@@ -963,7 +1000,7 @@ Descompone el dibujo dividiendo de manera directa por cada comando de inicio `m 
    * **Teclado numérico:** `79 (TL->BR)` (Izquierda a Derecha, Arriba a Abajo), `97` (Derecha a Izquierda, Arriba a Abajo), `13` (Izquierda a Derecha, Abajo a Arriba), `31` (Derecha a Izquierda, Abajo a Arriba), `71` (Vertical descendente por columnas), `17` (Vertical ascendente por columnas).
    * **Centro y Radiales:** `5` (Expansión desde el centroide hacia los bordes), `cw` (Sentido horario), `ccw` (Sentido antihorario).
 6. **`[2.10] Tags`:** Cadena de etiquetas ASS o colores a fusionar cuando se utiliza `out_mode = Shape` o a evaluar por instancia.
-7. **`[2.11] a_i, a_n`:** Variables de iteración expuestas en el pie del nodo (`a_i` = índice del elemento actual $[1 \dots N]$, `a_n` = total de elementos calculados en la formación).
+7. **`[2.11] a_i, a_n, a_x, a_y`:** Variables de iteración y posición expuestas en el contexto (`a_i` = índice del elemento actual $[1 \dots N]$, `a_n` = total de elementos calculados en la formación, `a_x` y `a_y` = coordenadas de pantalla $X$ e $Y$ del elemento activo).
 
 ---
 
@@ -1142,10 +1179,10 @@ El nodo integra 10 algoritmos geométricos especializados:
 6. **`Anchor` (`anchor`):** Sistema de anclaje de referencia espacial:
    * **`center`:** Centra el conjunto de la forma generada por su caja de tinta (*ink bounds*) o centro canónico en el origen cartesiano `(0, 0)`.
    * **`origin`:** Alinea la esquina superior izquierda de la caja delimitadora en `(0, 0)`.
-   * **`relative`:** Conserva intactas las coordenadas relativas originales respecto a `(0, 0)`. Es el modo indispensable para trabajar sobre texto tipográfico en `\an5` o formas ya centradas, garantizando una alineación milimétrica 1:1 sin desfases por descensuras o asimetrías de fuente.
-   * **`absolute`:** Posiciona la forma directamente en las coordenadas absolutas de pantalla `(fx.pos_x, fx.pos_y)`.
+   * **`relative` / `relative2`:** Conserva las coordenadas relativas respecto a `(0, 0)` (`relative` fija `\org` en el origen padre; `relative2` omite `\org`). En modo `Loops` con `out_mode: Shape`, la reconstrucción por piezas coherente en `\an5` se obtiene con `pieces`, `pos` o `parent_org` (cada pieza se centra en `(0, 0)` y su desplazamiento pasa a `\pos`).
+   * **`absolute`:** Centra la geometría por su centro canónico y la traslada una única vez a las coordenadas absolutas de pantalla resueltas según la cruceta de alineación del nodo `Salida` (`origin_align`, por ejemplo `\an5`).
 7. **`Tags` (`tags`):** Cadena de etiquetas ASS o colores a intercalar en el código vectorial emitido.
-8. **`Out Mode` (`out_mode`):** Formato devuelto (`Shape`, `\clip`, `\iclip`).
+8. **`Out Mode` (`out_mode`):** Formato devuelto (`Shape`, `\clip`, `\iclip`). En `\clip` / `\iclip` (tanto en modo `Shape` como en `Loops`), el motor traduce automáticamente la geometría centrada a coordenadas absolutas de pantalla coincidentes con el origen de la unidad (`origin_align` / `\an5`) sin alterar el `\pos` del texto en `Salida.Retorno`, emitiendo `\clip(...)` / `\iclip(...)` sin llaves externas `{}` para permitir concatenación directa en `Tags`.
 9. **`Loop Mode` (`loop_mode`):** Conmuta entre emisión monolítica unificada (`Shape`) e iteración pieza por pieza (`Loops`, exponiendo las variables de contexto `m_i` y `m_n`).
 10. **`Order` (`order`):** Orden de cálculo, aparición bajo factor temporal `t` y secuencia de bucles para las piezas procedurales. Se adapta dinámicamente según el modo seleccionado:
     * **`concentric_squares` / `concentric_rings`:** Concéntricos `["normal", "invert", "odd_even", "rand"]`.
@@ -1175,3 +1212,187 @@ El nodo integra 10 algoritmos geométricos especializados:
   {\p1\pos(line.center, line.middle)\1c&H1A1A2E&\bord2\3c&HE94560&}
   ```
   Dibuja un estandarte poligonal centrado en el medio de la línea de diálogo actuando como placa de fondo estilizada.
+
+---
+
+## 14. Nodo `Shape/Reveal` (Revelado Progresivo de Formas y Texto)
+
+* **Categoría Canónica:** `Shape` (UI: *Shape / Reveal*)
+* **Propósito:** Hace aparecer o desaparecer progresivamente cualquier forma vectorial rellena o texto de subtítulo conforme avanza un valor de progreso `Progress (t)` entre `0.0` (oculto) y `1.0` (completo). Permite elegir entre **13 motores de revelado** (barridos, persianas, reloj, iris con forma, gotas de tinta, ruido, semitono, bloques, Voronoi, trazo de pincel e islas), aplicar **7 perfiles de borde** y extraer únicamente el frente activo en `Edge Path` para encadenarlo con `Shape/Stroke` y crear bordes encendidos o quemados.
+
+![Shape/Reveal](img/reveal.png)
+
+A diferencia de dibujar solo un contorno exterior, `Shape/Reveal` opera sobre la figura rellena completa y **preserva intactos los huecos internos** (como el triángulo interior de la letra `A` o el centro de una `O`). Además, no crea bucles internos propios: simplemente evalúa el progreso `t` en cada ciclo de iteración que reciba desde `Loops/MaxLoop`, `Loops/Module` o `Time/Ipol`.
+
+### 14.1. Cómo se conecta: Flujo Básico Paso a Paso
+
+Para animar un revelado necesitas una fuente de progreso que vaya de `0.0` a `1.0` cuadro a cuadro (habitualmente `Loops/MaxLoop` en modo `fbf` combinado con `Loops/Module` o `Time/Ipol`). A partir de ahí existen dos formas habituales de mostrar el resultado en Aegisub:
+
+#### Opción A — Revelar texto real del subtítulo (`out_mode: clip` o `iclip`)
+Conecta la salida `Output` hacia `Tags` de `System/Output` (directamente o unida con `Basics/Concatenate` junto a tus etiquetas de estilo). El texto original sigue entrando por `Return`:
+
+```
+[Main Loop] ──► [Loops/MaxLoop: fbf] ──► Loop In ──► [System/Output]
+                     │                                   ▲      ▲
+                     ▼                                   │      │
+              [Loops/Module] ──► Progress (t)            │   (Texto en Return)
+                                     │                   │
+[Shape/Text to Shape] ──► Shape ──► [Shape/Reveal: clip] ──► Output ──► Tags
+```
+
+* En este modo, `Shape/Reveal` genera automáticamente la etiqueta `\clip(...)` (o `\iclip(...)`) ya posicionada sobre la línea, palabra o sílaba activa en Aegisub.
+* No necesitas activar `\p1` ni sustituir el texto original.
+
+#### Opción B — Revelar una forma vectorial (`out_mode: shape`)
+Conecta la salida `Output` hacia `Return` de `System/Output` y añade `{\p1}` en `Tags`:
+
+```
+[Shape/Library o Text to Shape] ──► Shape ──► [Shape/Reveal: shape] ──► Output ──► Return ──► [System/Output]
+                                                     ▲
+                                     [Loops/Module] ─┘ (Progress (t))
+```
+
+* En este modo, el nodo recorta físicamente la geometría vectorial y devuelve el dibujo ASSdraw resultante.
+* Es la opción recomendada cuando deseas pasar la silueta ya recortada hacia otros nodos de forma (`Shape/Stroke`, `Shape/Transform`, `Shape/Deform`, `Shape/Clipper`) o cuando trabajas con iconos vectoriales.
+
+### 14.2. Cabecera y Galería Animada de Motores (`mode`)
+
+En la esquina superior derecha de la barra de título aparece la píldora con el motor activo (por ejemplo, `Barrido` / `Wipe`).
+
+* **Clic en la píldora de modo:** Abre la **Galería de Motores de Revelado**, un selector visual con buscador en vivo y tarjetas agrupadas en 4 familias.
+* Cada tarjeta muestra una **previsualización animada en bucle sobre la letra `A`** (con su hueco interior) para ver de inmediato cómo se comporta cada motor antes de elegirlo.
+* Pulsa **`Escape`** o haz clic fuera de la ventana para cerrar la galería sin cambios. Si tienes activada la opción de animaciones reducidas, las tarjetas muestran un fotograma estático intermedio.
+
+Los **13 motores** disponibles se organizan en 4 familias:
+
+#### Familia 1: Lineales y Direccionales
+1. **`wipe` (Barrido):** Un frente recto o estilizado atraviesa la figura en el ángulo `Angle` (`0°` = izquierda a derecha, `90°` = arriba a abajo, `180°` = derecha a izquierda, `270°` = abajo a arriba). Admite los 7 perfiles de borde.
+2. **`split_center` (Centro):** Dos frentes simétricos se abren desde el eje central hacia afuera (`order: 5`) o se cierran desde los bordes hacia el centro (`order: -5`), orientables con `Angle`. Admite los 7 perfiles de borde.
+3. **`blinds` (Persiana):** Divide la figura en `Slats` franjas paralelas que se revelan con un desfase configurable (`Stagger`), orientables con `Angle` y ordenables con `Order` 1D (`normal`, `invert`, `5`, `-5`, `odd_even`, `rand`). Admite los 7 perfiles de borde.
+
+#### Familia 2: Radiales y Angulares
+4. **`radial` (Radial):** Un círculo o perfil estilizado crece desde el centro hacia afuera (`order: 5`) o se cierra desde el perímetro exterior hacia el centro (`order: -5`). Admite los 7 perfiles de borde sin costuras visibles al cerrar la vuelta.
+5. **`clock` (Reloj):** Barrido angular tipo radar o manecilla de reloj a partir de `Angle`. Permite sentido horario (`cw`), antihorario (`ccw`) o doble barrido simétrico en espejo (`mirror`). Admite los 7 perfiles de borde sobre el radio móvil.
+6. **`shaped_iris` (Iris):** Expande o contrae una silueta personalizada recibida por `Iris Shape` (si se deja vacío, utiliza una estrella de 5 puntas por defecto). Soporta expansión desde el centro (`order: 5`) o contracción hacia el centro (`order: -5`) y los 7 perfiles de borde.
+
+#### Familia 3: Orgánicos y Patrones
+7. **`ink_drops` (Tinta):** Genera `Drops` manchas repartidas sobre la figura que brotan de forma escalonada y se fusionan entre sí al crecer, controladas por `Seed` y `Order` 1D. En `edge_style: clean` mantiene su silueta orgánica natural; al elegir cualquiera de los otros 6 perfiles de borde (`wave`, `zigzag`, `jagged`, `brush`, `burn`, `pixel_steps`), cada gota adopta ese contorno.
+8. **`noise_dissolve` (Ruido):** Disuelve o revela la figura siguiendo un mapa de ruido orgánico en una rejilla `Cols × Rows`. El parámetro `Bias` (`0.0` a `1.0`) mezcla cuánto domina el ruido aleatorio (`0.0`) frente a un barrido direccional (`1.0`) guiado por `Angle` u `Order` 2D. Admite los 7 perfiles de borde sobre el perímetro unido.
+9. **`halftone` (Semitono):** Llena la figura con una trama `Cols × Rows` de puntos crecientes (`Dot Shape`: `circle`, `diamond` o `square`) que acaban fusionándose hasta cubrir toda la superficie. Con `Bias = 0` todos crecen al mismo ritmo; con `Bias > 0` avanzan en ola según `Angle` u `Order` 2D. Admite los 7 perfiles de borde sobre cada punto en crecimiento.
+
+#### Familia 4: Celulares y Estructurales
+10. **`blocks` (Bloques):** Divide la figura en una cuadrícula `Cols × Rows` de bloques que se encienden de forma discreta siguiendo cualquiera de los 13 órdenes espaciales 2D (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`). Admite los 7 perfiles de borde sobre el perímetro unido.
+11. **`voronoi` (Voronoi):** Particiona la figura en `Cells` celdas orgánicas poligonales (deterministas por `Seed`) que aparecen progresivamente según el orden espacial 2D seleccionado en `Order`. Admite los 7 perfiles de borde sobre el perímetro unido.
+12. **`brush_path` (Pincel):** Efecto de escritura progresiva (*Write-On Fill*). Traza un pincel de grosor `Brush Width` a lo largo de la ruta conectada en `Guide Path` (o del propio contorno del dibujo si `Guide Path` queda vacío) siguiendo `Order` 1D. Si `Brush Width` es menor que el espesor de los pétalos o astas, el nodo primero dibuja el contorno y luego expande suavemente el trazo hacia el interior hasta cubrir el 100% al final. Admite los 7 perfiles de borde sobre el perímetro del trazo.
+13. **`islands` (Islas):** Detecta automáticamente cada pieza separada de la figura (por ejemplo, cada letra y el punto de la `i` o de `!`) manteniendo sus huecos internos intactos. Soporta dos modos en `Island Mode`:
+    * **`step`:** Enciende las islas una por una de forma discreta en el orden 2D elegido.
+    * **`progressive`:** Cada isla crece suavemente desde su interior con un solapamiento fluido respecto a la siguiente. Admite los 7 perfiles de borde.
+
+### 14.3. Controles del Borde Activo (`edge_style`, `amplitude` y `seed`)
+
+En los **13 motores** (en `islands`, únicamente cuando `Island Mode` está en `progressive`), el nodo muestra una **fila compacta interactiva** para controlar el borde:
+
+* **Botón `Edge Style` (`edge_style`):** Al hacer clic recorre los 7 perfiles disponibles:
+  1. **`clean` (Limpio):** Corte recto o circular completamente liso (en `ink_drops` conserva su perfil natural de mancha orgánica).
+  2. **`wave` (Onda):** Perfil sinusoidal suave y continuo.
+  3. **`zigzag` (Zigzag):** Dientes triangulares regulares.
+  4. **`jagged` (Rasgado):** Corte irregular con aspecto de papel rasgado.
+  5. **`brush` (Pincel):** Borde irregular tipo brocha seca.
+  6. **`burn` (Quemado):** Frente con picos afilados estilo papel en combustión.
+  7. **`pixel_steps` (Píxeles):** Escalones ortogonales estilo pixel art.
+* **Campo de Tamaño del Patrón (`amplitude`):** Aparece automáticamente junto al botón `Edge Style` cuando el perfil es distinto de `clean` (y se adapta al tamaño de su número o descripción). Define en píxeles qué tan profundas o altas son las ondas, dientes o escalones del borde (por defecto `12`).
+* **Campo de Semilla (`seed`):** Aparece automáticamente al lado de `amplitude` cuando eliges un borde orgánico (`jagged`, `brush`, `burn` o `pixel_steps`). Si el modo ya utiliza semilla propia (`ink_drops`, `noise_dissolve`, `blocks`, `voronoi`, `islands`), se reutiliza ese mismo campo para no duplicarlo. Cambia este número entero para obtener una silueta aleatoria distinta pero siempre repetible en cada cuadro del video.
+
+> [!NOTE]
+> **Extremos limpios automáticos:** Aunque uses una amplitud grande en el borde (`amplitude: 30`), la deformación se suaviza automáticamente al acercarse a `Progress = 0.0` y `Progress = 1.0`. Así nunca quedan mordidas residuales al inicio ni huecos sin cubrir al final del revelado.
+
+### 14.4. Entradas y Propiedades del Cuerpo
+
+El cuerpo del nodo muestra únicamente los parámetros útiles para el motor que tengas seleccionado, evitando ruido visual:
+
+#### Entradas comunes
+1. **`Shape` (`shape`):** Forma vectorial ASSdraw de entrada (por ejemplo desde `Shape/Text to Shape`, `Shape/Library` o `Shape/IMG to Shape`). También admite referencias a presets (`shape.star`) o texto plano.
+2. **`Progress (t)` (`progress`):** Progreso del revelado entre `0.0` y `1.0`. Admite expresiones numéricas (por ejemplo `j / maxj` o la salida directa de `Loops/Module` / `Time/Ipol`).
+3. **`Anchor` (`anchor`):** Referencia espacial del resultado (botón cíclico):
+   * **`center`** *(por defecto)*: Centra la geometría por su caja de tinta en `(0, 0)`, listo para usar con `\an7` o `\an5` y la posición de la sílaba/línea.
+   * **`origin`:** Coloca la esquina superior izquierda de la caja delimitadora en `(0, 0)`.
+   * **`relative`:** Conserva las coordenadas relativas originales de la forma de entrada.
+   * **`absolute`:** Proyecta la forma directamente a coordenadas absolutas de pantalla usando el origen activo de la unidad (`origin_align`).
+4. **`Out Mode` (`out_mode`):** Formato emitido por el puerto principal `Output`:
+   * **`clip`:** Etiqueta `\clip(...)` lista para conectar a `Tags` (muestra lo que está dentro de la máscara).
+   * **`iclip`:** Etiqueta `\iclip(...)` (oculta lo que está dentro de la máscara).
+   * **`shape`:** Código vectorial ASSdraw del recorte real entre la forma y la máscara.
+5. **`Action` (`action`):** Dirección de la animación:
+   * **`draw` (Aparecer):** `0.0` = oculto, `1.0` = completamente visible.
+   * **`erase` (Borrar):** Invierte el sentido (`0.0` = completamente visible, `1.0` = oculto) sin tener que cambiar la fórmula de `Progress (t)`.
+
+#### Entradas contextuales según el motor activo
+* **`Angle` (`angle`):** Ángulo en grados del barrido o dirección de ola (`wipe`, `split_center`, `blinds`, `clock`, `noise_dissolve`, `halftone`).
+* **`Frequency` (`frequency`) y `Subdivs` (`subdivs`):** Controlan cuántas ondas o picos caben a lo largo del frente y cómo se traza la curva en cualquier motor con borde activo (`frequency` también controla la escala del ruido en `noise_dissolve`). Con `Subdivs = 0` (valor por defecto), el frente emite curvas Bézier suaves y ligeras; con valores mayores a `0`, subdivide el contorno en segmentos rectos.
+* **`Order` (`order`):** Secuencia de revelado adaptada a cada motor:
+  * En `split_center`, `radial`, `shaped_iris`: `5` (centro hacia afuera) o `-5` (bordes hacia adentro).
+  * En `clock`: `cw` (horario), `ccw` (antihorario) o `mirror` (espejo doble).
+  * En `blinds`, `ink_drops`, `brush_path`: orden 1D (`normal`, `invert`, `5`, `-5`, `odd_even`, `rand`).
+  * En `noise_dissolve`, `halftone`, `blocks`, `voronoi`, `islands`: orden espacial 2D completo (`79`, `97`, `13`, `31`, `71`, `17`, `93`, `39`, `5`, `-5`, `cw`, `ccw`, `rand`).
+* **`Slats` (`slats`) y `Stagger` (`stagger`):** Cantidad de franjas y retardo escalonado entre ellas en `blinds`.
+* **`Iris Shape` (`iris_shape`):** Forma vectorial personalizada que actúa como iris en `shaped_iris`.
+* **`Drops` (`drops`):** Número de manchas iniciales en `ink_drops`.
+* **`Cols` (`cols`) y `Rows` (`rows`):** Columnas y filas de la rejilla en `noise_dissolve`, `halftone` y `blocks`.
+* **`Bias` (`bias`):** Peso del gradiente direccional (`0.0` a `1.0`) en `noise_dissolve` y `halftone`.
+* **`Dot Shape` (`dot_shape`):** Forma del punto (`circle`, `diamond`, `square`) en `halftone`.
+* **`Cells` (`cells`):** Cantidad de celdas poligonales en `voronoi`.
+* **`Guide Path` (`guide_path`) y `Brush Width` (`brush_width`):** Trazo guía opcional y grosor en píxeles del pincel en `brush_path`.
+* **`Island Mode` (`island_mode`):** Modo de activación de islas (`step` o `progressive`) en `islands`.
+
+### 14.5. Salidas (`Outputs`) y Uso de `Edge Path`
+
+1. **`Output`:** Resultado principal listo para usar: la etiqueta `\clip(...)` / `\iclip(...)` (en modos `clip`/`iclip`) o la forma vectorial ya recortada (en modo `shape`).
+2. **`Mask Shape`:** La geometría cruda de la máscara de revelado antes de intersectarla con el dibujo original. Útil si quieres reutilizar esa misma máscara en otro nodo como `Shape/Clipper` o visualizar el área de corte.
+3. **`Edge Path`:** Devuelve **exclusivamente el frente activo que se está moviendo**, sin las paredes estáticas del contorno del área y completamente vacío en `t = 0.0` y `t = 1.0`.
+   * En `wipe`: solo la línea o curva frontal que barre la figura.
+   * En `split_center`: las dos líneas frontales simétricas.
+   * En `blinds`: únicamente los frentes de las franjas que están en movimiento en ese instante.
+   * En `clock`: únicamente el radio móvil (o los dos radios en modo `mirror`).
+   * En los demás motores: el perímetro del frente en expansión.
+   * **Para qué sirve:** Conecta `Edge Path` directamente a `Shape/Stroke` para convertir el borde móvil en una línea brillante, un corte láser o una brasa encendida que desaparece sola al terminar el revelado.
+
+### 14.6. Recetas Prácticas Paso a Paso
+
+#### Receta 1 — Aparición de texto con barrido ondulado (`clip`)
+1. Crea un bucle `Main Loop` (`syl` o `line`) conectado a `Loops/MaxLoop` (`mode: fbf`, `step_ms: 41.7`).
+2. Conecta `MaxLoop` a `Loops/Module` (por ejemplo con curva `ease_out_cubic`) para obtener un progreso suave de `0.0` a `1.0`.
+3. Añade `Shape/Text to Shape` (tomando el texto de la sílaba o línea) y conéctalo a `Shape/Reveal (Shape)`.
+4. Conecta `Loops/Module` a `Shape/Reveal (Progress (t))`.
+5. Configura `Shape/Reveal` en `mode: wipe`, `edge_style: wave`, `amplitude: 16`, `out_mode: clip`, `anchor: center`.
+6. Une `Shape/Reveal (Output)` con tus etiquetas de texto mediante `Basics/Concatenate` y envíalo a `System/Output (Tags)`:
+   ```
+   {\an5\pos(syl.center, syl.middle)} + Output de Shape/Reveal
+   ```
+El texto original aparece en pantalla con un frente ondulado limpio y sin perder suavizado tipográfico.
+
+#### Receta 2 — Efecto de papel quemado o corte láser encendido (`Edge Path` + `Shape/Stroke`)
+Usa dos nodos `System/Output` alimentados desde el mismo `Shape/Reveal` (`mode: wipe`, `edge_style: burn`, `amplitude: 18`, `seed: 7`, `out_mode: shape`, `anchor: center`):
+
+```
+                             ┌──► Output    ──► Return ──► [System/Output #1 (Capa 1: Relleno)]
+[Shape/Reveal: burn, shape] ─┤
+                             └──► Edge Path ──► [Shape/Stroke: width=4] ──► Return ──► [System/Output #2 (Capa 2: Brasa)]
+```
+
+* **Capa 1 (`System/Output #1`):** Recibe `Output` con el color normal del subtítulo (`{\p1\an7\pos(fx.pos_x, fx.pos_y)\1c&HFFFFFF&\bord0}`).
+* **Capa 2 (`System/Output #2`):** Recibe `Edge Path` pasado por `Shape/Stroke` (`width: 4`) con color naranja brillante y desenfoque (`{\p1\an7\pos(fx.pos_x, fx.pos_y)\1c&H2288FF&\blur4\bord0}`).
+* Al avanzar `Progress (t)` de `0.0` a `1.0`, la línea encendida recorre exactamente el borde irregular de la letra y desaparece automáticamente al alcanzar `1.0`.
+
+#### Receta 3 — Escritura progresiva sobre una silueta (`brush_path`)
+1. Conecta tu forma vectorial o letra a `Shape/Reveal (Shape)` y cambia el motor a `brush_path`.
+2. Ajusta `Brush Width` (por ejemplo `28` a `40` píxeles) para que el trazo cubra el grosor de las astas de la letra.
+3. Si dejas `Guide Path` vacío, el pincel seguirá el contorno de la propia forma; si conectas una curva personalizada en `Guide Path` (por ejemplo un trazo dibujado en ASSdraw), el pincel seguirá exactamente ese recorrido.
+
+#### Receta 4 — Desaparición inversa y revelado por piezas (`erase` e `islands`)
+* **Entrada y salida con el mismo ajuste:** Duplica la configuración de tu revelado de entrada y cambia únicamente el botón `Action` de `draw` (`Aparecer`) a `erase` (`Borrar`). No necesitas invertir la expresión de `Progress (t)`.
+* **Palabras o iconos con varias partes:** Cambia el motor a `islands`. Usa `Island Mode = step` para que cada letra o punto aparezca de golpe en el orden 2D elegido (`79` de izquierda a derecha, `5` desde el centro, `rand` aleatorio), o `progressive` para que cada isla brote suavemente desde su propio centro.
+
+#### Consejos Rápidos de Alineación y Rendimiento
+* Mantén `Anchor = center` al trabajar con `Shape/Text to Shape` y posiciona el `System/Output` con `\an7` (o `\an5` cuando uses `clip` sobre texto) para que la máscara coincida al píxel con la tinta.
+* Mantén `Subdivs` en `0` (por defecto) para generar curvas Bézier suaves y ligeras en Aegisub; súbelo a un valor positivo (por ejemplo `32` o `48`) solo si necesitas un trazado poligonal de líneas rectas.
+* Si cambias de motor y notas puertos adicionales o distintos en el nodo, recuerda que `Shape/Reveal` oculta automáticamente las entradas que no pertenecen al motor activo y conserva tus cables al volver atrás.

@@ -74,7 +74,7 @@
                         if (node.size && node.size[0] >= 200) {
                             node.properties.pinned_width = Math.round(node.size[0]);
                         }
-                    } else if (node.size && Array.isArray(node.size) && node.size[0] >= 200 && node.size[1] >= 140) {
+                    } else if (window.PyxisUICanvasKit.isVec2(node.size) && node.size[0] >= 200 && node.size[1] >= 140) {
                         node.properties.previewer_width = Math.round(node.size[0]);
                         node.properties.previewer_height = Math.round(node.size[1]);
                     }
@@ -101,7 +101,7 @@
                         if (!isNaN(fh) && fh > 0) node.properties.floating_height = Math.round(fh);
                         else if (p.savedFloatingHeight) node.properties.floating_height = Math.round(parseFloat(p.savedFloatingHeight));
                     }
-                } else if (node.size && Array.isArray(node.size) && node.size[0] > 0 && node.size[1] >= 140) {
+                } else if (window.PyxisUICanvasKit.isVec2(node.size) && node.size[0] > 0 && node.size[1] >= 140) {
                     node.properties.is_pinned = false;
                     delete node.properties.pinned_width;
                     delete node.properties.floating_x;
@@ -197,11 +197,14 @@
                     links: links
                 };
             });
+            const isVec = (v) => (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                ? window.PyxisUICanvasKit.isVec2(v)
+                : Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2);
             return {
                 id: n.id,
                 type: n.type,
-                pos: Array.isArray(n.pos) ? [Math.round(n.pos[0] * 10) / 10, Math.round(n.pos[1] * 10) / 10] : [0, 0],
-                size: Array.isArray(n.size) ? [Math.round(n.size[0] * 10) / 10, Math.round(n.size[1] * 10) / 10] : [0, 0],
+                pos: isVec(n.pos) ? [Math.round(n.pos[0] * 10) / 10, Math.round(n.pos[1] * 10) / 10] : [0, 0],
+                size: isVec(n.size) ? [Math.round(n.size[0] * 10) / 10, Math.round(n.size[1] * 10) / 10] : [0, 0],
                 properties: canonicalize(n.properties || {}),
                 flags: {
                     collapsed: !!(n.flags && n.flags.collapsed),

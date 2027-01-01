@@ -60,7 +60,7 @@
         if (raw === "Main Loop" || raw === "MaxLoop" || raw === "Module" || raw === "Bucle Principal" || raw === "Bucle Primario") return "Loops";
         if (raw === "Output" || raw === "Previewer" || raw === "Benchmark Math" || raw === "Script Code" || raw === "Salida" || raw === "Previsualizador" || raw === "Código Script") return "System";
         if (raw === "Define Vars" || raw === "Get Var" || raw === "Memory" || raw === "Sys Var" || raw === "Definir Variables" || raw === "Obtener Variable" || raw === "Memoria") return "Variables";
-        if (raw === "Tag Oscillator" || raw === "Tag Manipulator" || raw === "Glitter" || raw === "Conditioner" || raw === "Color Gradient" || raw === "Clip Gradient" || raw === "IMG to pixels" || raw === "Move Tag" || raw === "Move Text" || raw === "Animation" || raw === "Bezier Curve" || raw === "Polar to Cartesian" || raw === "Interpolator" || raw === "Text on Path" || raw === "Text to Shape" || raw === "Particles") return "Functions";
+        if (raw === "Tag Oscillator" || raw === "Tag Manipulator" || raw === "Glitter" || raw === "Conditioner" || raw === "Color Gradient" || raw === "Clip Gradient" || raw === "IMG to pixels" || raw === "Move by Tags" || raw === "Move by Return" || raw === "Move by Shadtrick" || raw === "Animation" || raw === "Bezier Curve" || raw === "Polar to Cartesian" || raw === "Interpolator" || raw === "Text on Path" || raw === "Text to Shape" || raw === "Particles") return "Functions";
         if (raw === "Library" || raw === "Slicer" || raw === "Transform" || raw === "Stroke" || raw === "Walker" || raw === "Array" || raw === "Union & Divide" || raw === "Multi" || raw === "Manipulator" || raw === "Filter" || raw === "Concentric Borders" || raw === "IMG to Shape") return "Shape";
         if (raw === "Modulator" || raw === "Waveform" || raw === "Modulador" || raw === "Forma de Onda") return "Audio";
         if (raw === "Lead In" || raw === "Lead Out" || raw === "Middle 1" || raw === "Middle 2" || raw === "Loop 1" || raw === "Loop 2" || raw === "Ipol" || raw === "Synced" || raw === "Offset" || raw === "Duration" || raw === "Duración" || raw === "Duracion" || raw === "Parse ASS Time" || raw === "Format ASS Time" || raw === "Time to Frame" || raw === "Frame to Time" || raw === "Retime" || raw === "Tiempo a Frame" || raw === "Frame a Tiempo") return "Time";
@@ -535,6 +535,7 @@
             const config = {
                 theme: currentTheme,
                 grid_mode: window.gridMode !== undefined ? window.gridMode : 1,
+                canvas_drag_mode: (window.canvas && window.canvas.pan_mode) ? "pan" : "select",
                 undo_steps: window.PyxisUndoManager ? window.PyxisUndoManager.getMaxSteps() : 30,
                 has_bg_image: removeBg ? false : hasBg,
                 remove_bg_image: !!removeBg,
@@ -545,6 +546,7 @@
                 bg_image_opacity: window.backgroundImageSettings ? window.backgroundImageSettings.opacity : 0.85,
                 convert_video: window.convertVideoSetting !== undefined ? !!window.convertVideoSetting : true,
                 daemon_mode: isDaemon,
+                reduced_canvas_animations: !!window.pyxisReducedAnimations,
                 language: window.PyxisI18n ? window.PyxisI18n.currentLang : "es"
             };
             window.PyxisApiClient.config.saveUserConfig(config);
@@ -667,7 +669,7 @@
                     <div class="pyxis-color-chip" style="background-color: ${hex};" ${dataAttrs}>
                         <input type="color" id="${baseId}-native" name="${baseId}-native" class="pyxis-color-native-input" value="${hex}" ${dataAttrs}>
                     </div>
-                    <input type="text" id="${baseId}-hex" name="${baseId}-hex" class="pyxis-color-hex-text" value="${hex}" maxlength="7" ${dataAttrs} spellcheck="false">
+                    <input type="text" id="${baseId}-hex" name="${baseId}-hex" class="pyxis-color-hex-text" value="${hex}" maxlength="7" ${dataAttrs}>
                     <button type="button" class="pyxis-color-pro-btn" title="${window.t ? window.t("theme_editor.pro_picker_tooltip") : "Selector avanzado HSV/RGB"}" ${dataAttrs}>
                         <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/><circle cx="12" cy="12" r="4"/></svg>
                     </button>
@@ -821,13 +823,13 @@
                         <div class="pyxis-color-chip" id="global-cat-chip-col" style="background-color: #8B5CF6;">
                             <input type="color" class="pyxis-color-native-input" id="global-cat-native-col" name="global-cat-native-col" value="#8B5CF6">
                         </div>
-                        <input type="text" class="pyxis-color-hex-text" id="global-cat-col-inp" name="global-cat-col-inp" value="#8B5CF6" maxlength="7" spellcheck="false">
+                        <input type="text" class="pyxis-color-hex-text" id="global-cat-col-inp" name="global-cat-col-inp" value="#8B5CF6" maxlength="7">
                     </div>
                     <div class="pyxis-color-field" title="${window.t ? window.t("theme_editor.global_cat_end_tooltip") : "Global End / Gradient Color"}">
                         <div class="pyxis-color-chip" id="global-cat-chip-grad" style="background-color: #6366F1;">
                             <input type="color" class="pyxis-color-native-input" id="global-cat-native-grad" name="global-cat-native-grad" value="#6366F1">
                         </div>
-                        <input type="text" class="pyxis-color-hex-text" id="global-cat-grad-inp" name="global-cat-grad-inp" value="#6366F1" maxlength="7" spellcheck="false">
+                        <input type="text" class="pyxis-color-hex-text" id="global-cat-grad-inp" name="global-cat-grad-inp" value="#6366F1" maxlength="7">
                     </div>
                     <button type="button" class="pyxis-btn pyxis-btn-primary" id="btn-apply-all-categories" title="${window.t ? window.t("theme_editor.apply_all_tooltip") : "Apply to all categories"}">
                         <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;stroke-width:2.5;fill:none;"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1606,6 +1608,15 @@
                         <input type="checkbox" id="setting-daemon-mode" name="setting-daemon-mode" ${window.pyxisDaemonMode !== false ? 'checked' : ''} style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent-primary);">
                     </div>
 
+                    <!-- Reduced Canvas Animations -->
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;" title="${window.t ? window.t("settings.reduced_animations_tooltip") : "Uses a fast opacity fade instead of travel and stagger animations when folding trees or expanding Previewer tabs."}">
+                        <div style="display: flex; flex-direction: column;">
+                            <span style="font-size: 13px; color: var(--text-main); font-weight: 500;">${window.t ? window.t("settings.reduced_animations") : "Reduced Canvas Animations:"}</span>
+                            <span style="font-size: 11px; color: var(--text-muted);">${window.t ? window.t("settings.reduced_animations_desc") : "Fast fade without motion (auto-enabled above 50 nodes)"}</span>
+                        </div>
+                        <input type="checkbox" id="setting-reduced-animations" name="setting-reduced-animations" ${window.pyxisReducedAnimations ? 'checked' : ''} style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent-primary);">
+                    </div>
+
                     <!-- Estilo de Rejilla -->
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
                         <span style="font-size: 13px; color: var(--text-main)">${window.t ? window.t("settings.grid_style") : "Grid Style:"}</span>
@@ -1747,6 +1758,14 @@
         if (daemonCheck) {
             daemonCheck.onchange = function() {
                 window.pyxisDaemonMode = this.checked;
+                saveConfig();
+            };
+        }
+
+        const reducedAnimCheck = modal.querySelector("#setting-reduced-animations");
+        if (reducedAnimCheck) {
+            reducedAnimCheck.onchange = function() {
+                window.pyxisReducedAnimations = this.checked;
                 saveConfig();
             };
         }
@@ -1972,6 +1991,102 @@
     applyTheme(currentTheme);
     syncCustomThemesWithBackend();
 
+    /**
+     * Resolves a stable accent colour for a System/Output node or token.
+     * Priority 1: User-customised outputNode.color (when different from default System colours of any theme).
+     * Priority 2: Cohesive cyberpunk neon palette derived from the active theme's accentPrimary.
+     *
+     * @param {object|null} outputNode - LiteGraph System/Output node (or null for manual token).
+     * @param {number} [slotIndex=0] - Deterministic slot index for fallback palette rotation.
+     * @returns {string} Hex colour string (#rrggbb).
+     */
+    function resolveOutputAccentColor(outputNode, slotIndex = 0) {
+        function parseHexToRgb(hex) {
+            const clean = String(hex || "").trim().replace(/^#/, "");
+            if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+                return {
+                    r: parseInt(clean[0] + clean[0], 16),
+                    g: parseInt(clean[1] + clean[1], 16),
+                    b: parseInt(clean[2] + clean[2], 16)
+                };
+            }
+            if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+                return {
+                    r: parseInt(clean.slice(0, 2), 16),
+                    g: parseInt(clean.slice(2, 4), 16),
+                    b: parseInt(clean.slice(4, 6), 16)
+                };
+            }
+            return null;
+        }
+
+        function rgbToHsl(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            let h = 0, s = 0;
+            const l = (max + min) / 2;
+            if (max !== min) {
+                const d = max - min;
+                s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+                if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+                else if (max === g) h = ((b - r) / d + 2) / 6;
+                else h = ((r - g) / d + 4) / 6;
+            }
+            return { h: h * 360, s: s * 100, l: l * 100 };
+        }
+
+        function hslToHex(h, s, l) {
+            h = ((h % 360) + 360) % 360;
+            s = Math.max(0, Math.min(100, s)) / 100;
+            l = Math.max(0, Math.min(100, l)) / 100;
+            const a = s * Math.min(l, 1 - l);
+            const f = (n) => {
+                const k = (n + h / 30) % 12;
+                const col = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * col).toString(16).padStart(2, "0");
+            };
+            return "#" + f(0) + f(8) + f(4);
+        }
+
+        const allThemes = getAllThemes();
+        const themeObj = allThemes[currentTheme] || DEFAULT_THEMES.teal;
+        const defaultIgnore = new Set(["#8b0000", "#2563eb", "#105a8c"]);
+        Object.values(allThemes).forEach(t => {
+            const sysCol = t && t.categories && t.categories.System && t.categories.System.color;
+            if (sysCol) defaultIgnore.add(String(sysCol).trim().toLowerCase());
+        });
+
+        if (outputNode && outputNode.color) {
+            const rawColor = String(outputNode.color).trim().toLowerCase();
+            if (rawColor && !defaultIgnore.has(rawColor)) {
+                const rgb = parseHexToRgb(rawColor);
+                if (rgb) {
+                    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+                    const safeL = hsl.l < 42 ? 52 : (hsl.l > 78 ? 72 : hsl.l);
+                    return hslToHex(hsl.h, hsl.s, safeL);
+                }
+            }
+        }
+
+        const anchorHex = (themeObj && themeObj.accentPrimary)
+            ? themeObj.accentPrimary
+            : ((themeObj && Array.isArray(themeObj.colors) && themeObj.colors[0])
+                ? themeObj.colors[0]
+                : ((typeof getComputedStyle === "function" && typeof document !== "undefined" && document.documentElement)
+                    ? (getComputedStyle(document.documentElement).getPropertyValue("--accent-primary").trim() || "#22858C")
+                    : "#22858C"));
+        const anchorRgb = parseHexToRgb(anchorHex) || { r: 34, g: 133, b: 140 };
+        const anchorHsl = rgbToHsl(anchorRgb.r, anchorRgb.g, anchorRgb.b);
+        const offsets = [0, 26, -26, 54, -54, 14, -14, 40, -40, 72, -72, 92];
+        const rawIdx = Math.max(0, Math.floor(Number(slotIndex) || 0));
+        const hue = anchorHsl.h + offsets[rawIdx % offsets.length] + Math.floor(rawIdx / offsets.length) * 7;
+        const sat = 88 + (rawIdx % 3) * 4;
+        const light = 57 + (rawIdx % 2) * 4;
+        return hslToHex(hue, sat, light);
+    }
+
+    window.resolveOutputAccentColor = resolveOutputAccentColor;
+
     window.PyxisThemeManager = {
         THEMES: THEMES,
         DEFAULT_THEMES: DEFAULT_THEMES,
@@ -1983,6 +2098,7 @@
         deleteCustomTheme: deleteCustomTheme,
         getCurrentTheme: () => currentTheme,
         saveConfig: saveConfig,
-        syncCustomThemesWithBackend: syncCustomThemesWithBackend
+        syncCustomThemesWithBackend: syncCustomThemesWithBackend,
+        resolveOutputAccentColor: resolveOutputAccentColor
     };
 })(window);

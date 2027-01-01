@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="es">
+<html lang="es" spellcheck="false">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -41,15 +41,15 @@
             });
         })();
     </script>
-    <link rel="stylesheet" type="text/css" href="litegraph.css?v=1.1.8">
-    <link rel="stylesheet" type="text/css" href="pyxis_ui.css?v=1.1.8">
+    <link rel="stylesheet" type="text/css" href="litegraph.css?v=1.1.9">
+    <link rel="stylesheet" type="text/css" href="pyxis_ui.css?v=1.1.9">
     <link rel="stylesheet" type="text/css" href="libs/katex/katex.min.css">
     <script type="text/javascript" src="litegraph.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='litegraph.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
     <script type="text/javascript" src="command_manager.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='command_manager.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
-    <script type="text/javascript" src="version.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='version.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
-    <script type="text/javascript" src="api_client.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='api_client.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
-    <script type="text/javascript" src="i18n.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='i18n.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
-    <script type="text/javascript" src="theme_manager.js?v=1.1.8" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='theme_manager.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="version.js?v=1.1.9" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='version.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="api_client.js?v=1.1.9" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='api_client.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="i18n.js?v=1.1.9" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='i18n.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
+    <script type="text/javascript" src="theme_manager.js?v=1.1.9" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='theme_manager.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
     <script type="text/javascript" src="libs/artplayer/artplayer.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='libs/artplayer/artplayer.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
     <script type="text/javascript" src="libs/jassub/jassub.umd.js" onerror="this.onerror=null;setTimeout(()=>{const s=document.createElement('script');s.src='libs/jassub/jassub.umd.js?r='+Date.now();document.head.appendChild(s);},150);"></script>
     <script type="text/javascript" src="libs/marked/marked.min.js"></script>
@@ -86,7 +86,7 @@
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="shortcut icon" href="icon.png">
 </head>
-<body>
+<body spellcheck="false">
     
     <div id="pyxis-loading-overlay">
         <div class="pyxis-cosmic-universe">
@@ -131,17 +131,17 @@
                 <div class="pyxis-debug-console-toolbar">
                     <div class="pyxis-debug-search-box">
                         <svg class="pyxis-debug-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        <input type="text" class="pyxis-debug-search-input" id="pyxis-debug-search-input" name="pyxis-debug-search-input" placeholder="Search logs..." data-i18n-placeholder="ui.console.search_placeholder" spellcheck="false">
+                        <input type="text" class="pyxis-debug-search-input" id="pyxis-debug-search-input" name="pyxis-debug-search-input" placeholder="Search logs..." data-i18n-placeholder="ui.console.search_placeholder">
                     </div>
-                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-copy" title="Copy entire log history to clipboard" data-i18n-title="ui.console.copy_tooltip" data-i18n-tooltip="ui.console.copy_tooltip">
+                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-copy" data-i18n-tooltip="ui.console.copy_tooltip" data-tooltip="Copy entire log history to clipboard">
                         <svg class="svg-icon" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                         <span id="pyxis-debug-copy-label" data-i18n="ui.console.copy">Copy</span>
                     </button>
-                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-clear" title="Clear log history" data-i18n-title="ui.console.clear_tooltip" data-i18n-tooltip="ui.console.clear_tooltip">
+                    <button class="pyxis-debug-btn" id="pyxis-debug-btn-clear" data-i18n-tooltip="ui.console.clear_tooltip" data-tooltip="Clear log history">
                         <svg class="svg-icon" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span data-i18n="ui.console.clear">Clear</span>
                     </button>
-                    <button class="pyxis-debug-console-close" id="pyxis-debug-btn-close" title="Close console (Esc / F1)" data-i18n-title="ui.console.close_tooltip" data-i18n-tooltip="ui.console.close_tooltip">
+                    <button class="pyxis-debug-console-close" id="pyxis-debug-btn-close" data-i18n-tooltip="ui.console.close_tooltip" data-tooltip="Close console (Esc / F1)">
                         <svg class="svg-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                     </button>
                 </div>
@@ -772,6 +772,9 @@
             <button class="pyxis-tb-btn" onclick="zoomOut()" data-i18n-tooltip="toolbar.zoom_out" data-tooltip="Zoom out (-)">
                 <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             </button>
+            <button class="pyxis-tb-btn" id="btn-tb-drag-mode" onmousedown="event.preventDefault();" onclick="window.toggleCanvasDragMode && window.toggleCanvasDragMode()" aria-pressed="false" data-i18n-tooltip="toolbar.drag_mode_select" data-tooltip="Drag Mode: Select Box">
+                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><line x1="12" y1="4" x2="12.01" y2="4"/><line x1="12" y1="20" x2="12.01" y2="20"/><line x1="4" y1="12" x2="4.01" y2="12"/><line x1="20" y1="12" x2="20.01" y2="12"/></svg>
+            </button>
             <div class="pyxis-tb-divider"></div>
             <button class="pyxis-tb-btn" onclick="loadDefaultGraph(); resetView();" data-i18n-tooltip="toolbar.load_default" data-tooltip="Reset to default preset">
                 <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
@@ -780,23 +783,29 @@
     </div>
 
     <!-- Pyxis Frontend Modular Architecture -->
-    <script type="text/javascript" src="canvas_controller.js?v=1.1.8"></script>
-    <script type="text/javascript" src="ui_modal_pickers.js?v=1.1.8"></script>
-    <script type="text/javascript" src="code_editor.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/core/ui_tokens.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/core/ui_canvas_kit.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/core/ui_node_lifecycle.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/core/ui_preview_card_kit.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/core/ui_editor_kit.js?v=1.1.9"></script>
+    <script type="text/javascript" src="canvas_controller.js?v=1.1.9"></script>
+    <script type="text/javascript" src="ui_modal_pickers.js?v=1.1.9"></script>
+    <script type="text/javascript" src="code_editor.js?v=1.1.9"></script>
     <!-- Category Node Setups -->
-    <script type="text/javascript" src="nodes/basics_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/shape_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/time_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/functions_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/variable_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/loop_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/audio_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/system_nodes.js?v=1.1.8"></script>
-    <script type="text/javascript" src="nodes/nodes_common.js?v=1.1.8"></script>
-    <script type="text/javascript" src="debug_console.js?v=1.1.8"></script>
-    <script src="session_persistence.js?v=1.1.8"></script>
-    <script src="template_library.js?v=1.1.8"></script>
-    <script type="text/javascript" src="preview_manager.js?v=1.1.8"></script>
-    <script type="text/javascript" src="bug_report.js?v=1.1.8"></script>
+    <script type="text/javascript" src="nodes/basics_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/shape_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/time_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/functions_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/variable_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/loop_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/audio_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/system_nodes.js?v=1.1.9"></script>
+    <script type="text/javascript" src="nodes/nodes_common.js?v=1.1.9"></script>
+    <script type="text/javascript" src="app_bootstrap.js?v=1.1.9"></script>
+    <script type="text/javascript" src="debug_console.js?v=1.1.9"></script>
+    <script src="session_persistence.js?v=1.1.9"></script>
+    <script src="template_library.js?v=1.1.9"></script>
+    <script type="text/javascript" src="preview_manager.js?v=1.1.9"></script>
+    <script type="text/javascript" src="bug_report.js?v=1.1.9"></script>
 </body>
 </html>

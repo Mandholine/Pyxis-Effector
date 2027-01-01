@@ -41,7 +41,7 @@ Ubicada de forma fija en el margen superior de la ventana:
 ```
 
 1. **Identificador de Versión:**
-   * Nombre del motor y distintivo de versión activa (`v1.1.4`).
+   * Nombre del motor y distintivo de versión activa.
 
 2. **Guardar (`Save` / `Ctrl+S`):**
    * Guarda los cambios directamente sobre la plantilla o archivo actualmente abierto.
@@ -87,7 +87,8 @@ Situada en la esquina inferior izquierda:
 3. **Centrar Vista (`Home` / `Reset View`):** Reubica la cámara centrando todo el grafo en pantalla con un factor de zoom óptimo.
 4. **Acercar Zoom (`Zoom In` / `+`):** Aumenta el nivel de ampliación focalizado en el centro de la vista.
 5. **Alejar Zoom (`Zoom Out` / `-`):** Reduce el zoom para una vista panorámica del grafo completo.
-6. **Cargar Grafo Predeterminado (`Default Preset`):** Restablece el lienzo a la estructura estándar inicial (`Main Loop` $\to$ `Output`).
+6. **Modo de Arrastre (`Englobar / Mover Vista`):** Alterna la acción del clic izquierdo al arrastrar sobre fondo vacío entre trazar un recuadro de selección múltiple (por defecto) o desplazar la vista del lienzo. Resulta especialmente útil en trackpads de Mac, tabletas táctiles o ratones sin botón central. Con el modo *Mover Vista* activo, mantener pulsada la tecla `Ctrl` permite seguir englobando nodos, y la preferencia se guarda automáticamente entre sesiones de Aegisub.
+7. **Cargar Grafo Predeterminado (`Default Preset`):** Restablece el lienzo a la estructura estándar inicial (`Main Loop` $\to$ `Output`).
 
 ---
 
@@ -135,7 +136,7 @@ Estructura estándar de las cajas de nodos en el lienzo:
 
 ## 5. Clasificación de Nodos por Categoría y Código de Color
 
-Pyxis organiza sus 67 nodos en 8 categorías funcionales identificables mediante colores temáticos:
+Pyxis organiza sus nodos en 8 categorías funcionales identificables mediante colores temáticos:
 
 | Categoría Canónica | Nombre en UI | Rol Funcional | Ejemplos de Nodos | Color Distintivo |
 | :--- | :--- | :--- | :--- | :--- |
@@ -154,10 +155,10 @@ Pyxis organiza sus 67 nodos en 8 categorías funcionales identificables mediante
 
 | Acción | Control de Ratón / Teclado | Resultado |
 | :--- | :--- | :--- |
-| **Moverse por el lienzo (Paneo)** | Botón central del ratón (pulsar rueda) o Clic derecho y arrastre | Desplaza la cámara en cualquier dirección. |
+| **Moverse por el lienzo (Paneo)** | Botón central del ratón (pulsar rueda), Clic derecho y arrastre, o Clic izquierdo en modo *Mover Vista* | Desplaza la cámara en cualquier dirección. |
 | **Ajustar Zoom** | Rueda del ratón (*Scroll*) | Acerca o aleja la vista de forma continua. |
 | **Seleccionar / Mover Nodo** | Clic izquierdo sobre cabecera y arrastre | Selecciona y reposiciona nodos individualmente. |
-| **Selección Múltiple** | Clic izquierdo sostenido en fondo vacío | Traza un cuadro rectangular de selección masiva. |
+| **Selección Múltiple** | Clic izquierdo sostenido en fondo vacío (o `Ctrl` + arrastre en modo *Mover Vista*) | Traza un cuadro rectangular de selección masiva. |
 | **Crear Conexión (Cable)** | Arrastre desde puerto de salida `(o)` a puerto de entrada `(o)` | Conecta dos nodos compatibles con cable elástico. |
 | **Desconectar Puerto** | Clic sobre un puerto conectado | Desconecta y retira el cable enlazado. |
 | **Menú Contextual de Creación** | Clic derecho en fondo vacío del lienzo | Abre el catálogo y buscador rápido de nodos. |

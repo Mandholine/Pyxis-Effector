@@ -232,6 +232,11 @@ Unidades generadas al iterar con `Main Loop` en modo `syl`, `char` o `word`. Cad
 | | `word.left`, `word.right`, `word.top`, `word.bottom` | Bounding box delimitador de la palabra completa (px). | `word.right` |
 | | `word.width`, `word.height` | Anchura y altura de la palabra completa (px). | `word.width` |
 | | `word.descent`, `word.extlead` | Métricas tipográficas de descenso y espaciado de la palabra (px). | `word.descent` |
+| | `word.syls`, `word.chars` | Listas ordenadas de las sílabas y caracteres de la palabra. Admiten índice numérico (`[0]`, `[1]`) e índice `['n']` para el último elemento. | `word.syls[1].start_time` |
+
+> **Acceso resumido desde niveles superiores:** Cuando `Main Loop` está en modo `line`, `word` o `syl`, las unidades inferiores (`syl`, `word`, `char`) siguen disponibles como resúmenes de solo lectura con conteos (`*.n`, `*.cn`), rango temporal (`*.start_time`, `*.end_time`, `*.dur`), caja envolvente (`*.left`, `*.right`, `*.top`, `*.bottom`, `*.width`, `*.height`, `*.center`, `*.middle`), texto (`*.text`, `*.text_stripped`) e indexado directo (`[0]`, `[1]`, `['n']` para el último elemento). En `word` y `syl`, el resumen se acota automáticamente a las unidades contenidas en esa palabra o sílaba (y respeta el modo `No Blank` / `With Blanks`). Los atributos propios de un único elemento (`i`, `ci`, `x`, `y`, `prev`, `next`) requieren indexar una posición concreta (ej. `syl[0].i` o `syl['n'].end_time`).
+>
+> **Resolución de variables en nodos normales (texto, color y tags):** En los campos de color (`MultiTag`, `Color Picker`, `Color Gradient`, `Colorset`), tags inline (`Glitter`, `Tag Manipulator`, `Tag Oscillator`, `Shape/Multi`, `Time/Retime`, `Variables/Memory`) y referencias de texto/fuente/estilo (`Text to Shape`, `MultiTag fn/r`, `Move by Return`, `MultiRandom Re`, `Parse ASS Time`, clave de `Memory`), el texto entre comillas (`"texto"` o `'texto'`) se trata siempre como literal, mientras que el texto suelto se evalúa como variable o expresión de contexto/sistema (por ejemplo `line.color3`, `syl.fontname`, `syl.text`, `syl.i`). Los nodos especiales `Basics/String`, `Basics/Number` y `Variables/Define Vars` conservan sin cambios sus reglas propias de evaluación.
 
 ### 4.4. Métricas de Tinta Real (`ink`) y Unidades Vecinas (`prev` / `next`)
 

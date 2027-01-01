@@ -34,27 +34,20 @@ def eval_tag_manipulator(self, node_id, node, props, context, output_slot_index=
 
 
 def eval_conditioner(self, node_id, node, props, context, output_slot_index=0):
-    """Evaluate ``Functions/Conditioner`` ternary if-then-else selector."""
-    cond_raw = self.get_input_value(node, 0, context)
-    if cond_raw == "":
-        cond_raw = _get_prop_value(props, "condition", "True")
-    if_true = self.get_input_value(node, 1, context)
-    if if_true == "":
-        if_true = _get_prop_value(props, "if_true", "")
-    if_false = self.get_input_value(node, 2, context)
-    if if_false == "":
-        if_false = _get_prop_value(props, "if_false", "")
+    """Evaluate ``Functions/Conditioner`` ternary if-then-else selector with strict lazy branching."""
+    from domain.nodes.tag_nodes import eval_condition_bool
+    from domain.property_schema import resolve_port_or_prop
 
-    from domain.nodes.tag_nodes import node_conditioner
+    cond_raw = resolve_port_or_prop(self, node, 0, "condition", context, default="True", force_mode="C")
+    is_true = eval_condition_bool(cond_raw, context)
 
-    return str(
-        node_conditioner(
-            context,
-            condition=cond_raw,
-            if_true=if_true,
-            if_false=if_false,
-        )
-    )
+    # Strictly lazy branch evaluation: only the winning branch port or inline property is evaluated.
+    active_port = 1 if is_true else 2
+    active_prop = "if_true" if is_true else "if_false"
+    chosen = resolve_port_or_prop(self, node, active_port, active_prop, context, default="", force_mode="B")
+    if isinstance(chosen, (list, tuple)):
+        return ", ".join(str(x) for x in chosen if x is not None)
+    return str(chosen) if chosen is not None else ""
 
 
 def eval_polar_to_cartesian(self, node_id, node, props, context, output_slot_index=0):
@@ -130,24 +123,18 @@ def eval_bezier_curve(self, node_id, node, props, context, output_slot_index=0):
                 return float(_eval_num_expr(pt_val[0], context, default[0])), float(
                     _eval_num_expr(pt_val[1], context, default[1])
                 )
+            from domain.property_schema import split_top_level
             s = str(pt_val).strip()
-            depth = 0
-            split_idx = -1
-            for i, ch in enumerate(s):
-                if ch in "([{":
-                    depth += 1
-                elif ch in ")]}":
-                    depth -= 1
-                elif ch == "," and depth == 0:
-                    split_idx = i
-                    break
-            if split_idx != -1:
-                part0 = s[:split_idx].strip()
-                part1 = s[split_idx + 1 :].strip()
-                return float(_eval_num_expr(part0, context, default[0])), float(
-                    _eval_num_expr(part1, context, default[1])
+            if not s:
+                return default
+            comma_parts = split_top_level(s, ",")
+            if len(comma_parts) >= 2:
+                return float(_eval_num_expr(comma_parts[0], context, default[0])), float(
+                    _eval_num_expr(comma_parts[1], context, default[1])
                 )
-            if " " in s and depth == 0:
+            # Only treat space as a pair separator when the whole string does NOT look like a single math expression.
+            has_op = any(op in s for op in ("+", "-", "*", "/", "%", "**", "("))
+            if " " in s and not has_op:
                 parts = s.split(None, 1)
                 return float(_eval_num_expr(parts[0], context, default[0])), float(
                     _eval_num_expr(parts[1], context, default[1])
@@ -562,13 +549,14 @@ def eval_bezier_curve(self, node_id, node, props, context, output_slot_index=0):
 def eval_text_to_shape(self, node_id, node, props, context, output_slot_index=0):
     """Evaluate ``Functions/Text to Shape`` glyph vectorisation."""
     try:
+        from domain.property_schema import resolve_text_ref
         txt = self.get_input_value(node, 0, context)
         if txt == "":
-            txt = _get_prop_value(props, "text", "")
+            txt = resolve_text_ref(_get_prop_value(props, "text", ""), context)
 
         font_name = self.get_input_value(node, 1, context)
         if font_name == "":
-            font_name = _get_prop_value(props, "font_name", "")
+            font_name = resolve_text_ref(_get_prop_value(props, "font_name", ""), context)
 
         font_size_raw = self.get_input_value(node, 2, context)
         if font_size_raw == "":
@@ -741,6 +729,16 @@ def eval_tag_oscillator(self, node_id, node, props, context, output_slot_index=0
         trans_val = get_val_by_name_or_prop("Trans (ms)", "trans_ms", "50.0")
         dc_val = get_val_by_name_or_prop("Duty Cycle", "duty_cycle", "")
         tags_val = get_val_by_name_or_prop("Tags", "tags", r"\fscx140\fscy140,\fscx100\fscy100")
+        tags_port_idx = next(
+            (idx for idx, inp in enumerate(node.get("inputs", []) or [])
+             if isinstance(inp, dict) and (inp.get("property") == "tags" or inp.get("name") == "Tags")),
+            None,
+        )
+        tags_connected = tags_port_idx is not None and self.is_port_connected(node, tags_port_idx)
+        if tags_val and isinstance(tags_val, str) and not tags_connected:
+            from domain.property_schema import resolve_property_value
+            tags_val = resolve_property_value("Functions/Tag Oscillator", "tags", tags_val, context, node_id=node_id)
+        custom_mid_val = get_val_by_name_or_prop("Custom Trans In Mid", "custom_trans_in_mid", "")
         accel_val = get_val_by_name_or_prop("Accel", "accel", "1.0")
         dilat_step_val = get_val_by_name_or_prop("Dilate Step", "dilat_step_ms", "0.0")
         dilat_trans_val = get_val_by_name_or_prop("Dilate Trans", "dilat_trans_ms", "0.0")
@@ -764,6 +762,7 @@ def eval_tag_oscillator(self, node_id, node, props, context, output_slot_index=0
             dilat_step_ms=dilat_step_val,
             dilat_trans_ms=dilat_trans_val,
             offset_seq_ms=offset_seq_val,
+            custom_trans_in_mid=custom_mid_val,
             rhythm_pattern=rhythm_val,
             oscillation_mode=mode_osc,
             order_mode=mode_ord,
@@ -794,6 +793,9 @@ def eval_glitter(self, node_id, node, props, context, output_slot_index=0):
         props_clean = dict(props)
         for k in ("start_time", "end_time", "density", "seed"):
             props_clean.pop(k, None)
+        if "tags" in props_clean and isinstance(props_clean["tags"], str) and props_clean["tags"].strip():
+            from domain.property_schema import resolve_property_value
+            props_clean["tags"] = resolve_property_value("Functions/Glitter", "tags", props_clean["tags"], context, node_id=node_id)
 
         has_named_special = any(k in (inp.get("name") or "").lower() for inp in inputs_list for k in ("start", "end", "dens"))
         num_special = sum(1 for inp in inputs_list if any(k in (inp.get("name") or "").lower() for k in ("start", "end", "dens")))
@@ -917,12 +919,18 @@ def eval_particles(self, node_id, node, props, context, output_slot_index=0):
         if order == "":
             order = str(_get_prop_value(props, "order", "79")).strip()
 
-        modo = str(_get_prop_value(props, "mode", "outline_v2")).strip()
+        modo = str(_get_prop_value(props, "mode", "outline")).strip()
         close_raw = _get_prop_value(props, "close_path", False)
         if isinstance(close_raw, str):
             close_path = close_raw.strip().lower() in ("true", "1", "yes")
         else:
             close_path = bool(close_raw)
+
+        outer_raw = _get_prop_value(props, "outer_only", False)
+        if isinstance(outer_raw, str):
+            outer_only = outer_raw.strip().lower() in ("true", "1", "yes")
+        else:
+            outer_only = bool(outer_raw)
 
         if isinstance(context, dict):
             context["pos_overridden"] = upstream_overridden
@@ -950,6 +958,7 @@ def eval_particles(self, node_id, node, props, context, output_slot_index=0):
             order=order,
             anchor=anchor,
             close_path=close_path,
+            outer_only=outer_only,
         )
 
         if output_slot_index == 1:
@@ -1086,6 +1095,30 @@ def eval_color_gradient(self, node_id, node, props, context, output_slot_index=0
         )
     except Exception as e:
         return f"[Err Color Gradient: {e}]"
+
+
+def eval_colorset(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Functions/Colorset`` global video-time colour scheduler."""
+    try:
+        from domain.nodes.tag_nodes import node_colorset
+
+        stops_raw = _get_prop_value(props, "stops", None)
+        if not isinstance(stops_raw, list) or len(stops_raw) == 0:
+            stops_raw = [{"color": "#FFFFFF", "time": "0:00:00.000", "smooth": "0"}]
+        tag_type_raw = str(_get_prop_value(props, "tag_type", "\\1c")).strip()
+        input_colors = [
+            self.get_input_value(node, idx, context)
+            for idx in range(len(stops_raw))
+        ]
+        return node_colorset(
+            context=context,
+            stops=stops_raw,
+            tag_type=tag_type_raw,
+            input_colors=input_colors,
+            output_slot_index=output_slot_index,
+        )
+    except Exception as e:
+        return f"[Err Colorset: {e}]"
 
 
 def eval_interpolator(self, node_id, node, props, context, output_slot_index=0):
@@ -1371,82 +1404,292 @@ def eval_animation(self, node_id, node, props, context, output_slot_index=0):
 
 
 def eval_move_text(self, node_id, node, props, context, output_slot_index=0):
-    """Evaluate ``Functions/Move Text`` kinematic text/shape displacement."""
+    """Evaluate ``Functions/Move by Return`` kinematic text/shape displacement."""
     try:
         from domain.nodes.text_nodes import move_text_node
-        from domain.string_evaluator import _split_top_level_commas
 
-        mode_val = str(_get_prop_value(props, "mode", "linear")).strip().lower()
+        mode_val = str(_get_prop_value(props, "mode", "advanced")).strip().lower()
         inputs_list = node.get("inputs", [])
 
-        if mode_val in ("linear", "shadtrick"):
-            text_val = self.get_input_value(node, 0, context) if len(inputs_list) > 0 else ""
-            if text_val == "":
-                text_val = _get_prop_value(props, "text", "")
+        # Resolve wired inputs strictly by their canonical property key.
+        resolved = {}
+        wired_tags_in = {}
+        for i, inp_obj in enumerate(inputs_list):
+            if not isinstance(inp_obj, dict):
+                continue
+            inp_prop = str(inp_obj.get("property") or "").strip()
+            if not inp_prop:
+                continue
+            val = self.get_input_value(node, i, context)
+            if val is None or str(val) == "":
+                continue
+            if inp_prop.startswith("tags_in_"):
+                idx_str = inp_prop[len("tags_in_"):]
+                if idx_str.isdigit():
+                    wired_tags_in[int(idx_str)] = val
+            else:
+                resolved[inp_prop] = val
 
-            init_pos_val = self.get_input_value(node, 1, context) if len(inputs_list) > 1 else ""
-            if init_pos_val == "":
-                init_pos_val = _get_prop_value(
-                    props, "initial_pos", "0.001, 0.001" if mode_val == "shadtrick" else "0, 0"
-                )
-
-            timings_list = list(props.get("timings") or ["0, fx.dur, 1.0"])
-            xs_list = list(props.get("xs") or ["0"])
-            ys_list = list(props.get("ys") or ["0"])
-
-            for i in range(2, len(inputs_list)):
-                row_idx = i - 2
-                while len(timings_list) <= row_idx:
-                    timings_list.append("0, fx.dur, 1.0")
-                while len(xs_list) <= row_idx:
-                    xs_list.append("0")
-                while len(ys_list) <= row_idx:
-                    ys_list.append("0")
-
-                wired_val = self.get_input_value(node, i, context)
-                if wired_val is not None and str(wired_val).strip() != "":
-                    if isinstance(wired_val, (list, tuple)):
-                        tokens = [str(v).strip() for v in wired_val]
-                    else:
-                        tokens = [tok.strip() for tok in _split_top_level_commas(str(wired_val)) if tok.strip() != ""]
-                    if len(tokens) == 2:
-                        xs_list[row_idx] = tokens[0]
-                        ys_list[row_idx] = tokens[1]
-                    elif len(tokens) == 4:
-                        timings_list[row_idx] = f"{tokens[0]}, {tokens[1]}"
-                        xs_list[row_idx] = tokens[2]
-                        ys_list[row_idx] = tokens[3]
-                    elif len(tokens) >= 5:
-                        timings_list[row_idx] = f"{tokens[0]}, {tokens[1]}, {tokens[2]}"
-                        xs_list[row_idx] = tokens[3]
-                        ys_list[row_idx] = tokens[4]
-
+        if mode_val == "advanced":
+            from domain.property_schema import resolve_text_ref
+            text_val = resolved.get("text")
+            if text_val is None:
+                text_val = resolve_text_ref(_get_prop_value(props, "text", ""), context)
             return str(
                 move_text_node(
                     context=context,
-                    mode=mode_val,
+                    mode="advanced",
+                    input_interpret=_get_prop_value(props, "input_interpret", "trajectory"),
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    order=resolved.get("order", _get_prop_value(props, "order", "normal")),
                     text=text_val,
-                    initial_pos=init_pos_val,
-                    timings=timings_list,
-                    xs=xs_list,
-                    ys=ys_list,
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "0")),
+                    start_time=resolved.get("start_time", _get_prop_value(props, "start_time", "0")),
+                    t1_list=list(props.get("t1_list") or ["0"]),
+                    t2_list=list(props.get("t2_list") or ["fx.dur"]),
+                    accel_list=list(props.get("accel_list") or ["1.0"]),
+                    extra_tags_list=list(props.get("extra_tags_list") or [""]),
+                    tags_in=wired_tags_in,
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
                 )
             )
 
-        kw_args = dict(props)
-        for i, inp_obj in enumerate(inputs_list):
-            inp_name = inp_obj.get("name", "")
-            inp_prop = inp_obj.get("property") or inp_name
-            val = self.get_input_value(node, i, context)
-            if val != "" and inp_prop:
-                kw_args[str(inp_prop)] = val
-        return str(move_text_node(context=context, **kw_args))
+        if mode_val == "trajectory":
+            return str(
+                move_text_node(
+                    context=context,
+                    mode="trajectory",
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    text=resolved.get("text", _get_prop_value(props, "text", "")),
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "7.5")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
+                )
+            )
+
+        if mode_val == "jitter":
+            return str(
+                move_text_node(
+                    context=context,
+                    mode="jitter",
+                    text=resolved.get("text", _get_prop_value(props, "text", "")),
+                    dx=resolved.get("dx", _get_prop_value(props, "dx", "10.0")),
+                    dy=resolved.get("dy", _get_prop_value(props, "dy", "10.0")),
+                    dur=resolved.get("dur", _get_prop_value(props, "dur", "50")),
+                    seed=resolved.get("seed", _get_prop_value(props, "seed", "0")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    extra_tags=resolved.get("extra_tags", _get_prop_value(props, "extra_tags", "")),
+                    tags_in=wired_tags_in,
+                )
+            )
+
+        return str(move_text_node(context=context, mode=mode_val, text=resolved.get("text", _get_prop_value(props, "text", ""))))
     except Exception as e:
         import traceback
 
-        print(f"[Pyxis Node Error] Exception in 'Functions/Move Text': {e}")
+        print(f"[Pyxis Node Error] Exception in 'Functions/Move by Return': {e}")
         traceback.print_exc()
-        return f"[Err Move Text: {e}]"
+        return f"[Err Move by Return: {e}]"
+
+
+def eval_move_tag(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Functions/Move by Tags`` kinetic pivot displacement."""
+    try:
+        from domain.nodes.tag_nodes import move_tag_node
+
+        mode_val = str(_get_prop_value(props, "mode", "trajectory")).strip().lower()
+        inputs_list = node.get("inputs", [])
+
+        # Resolve wired inputs strictly by their canonical property key.
+        resolved = {}
+        wired_tags_in = {}
+        for i, inp_obj in enumerate(inputs_list):
+            if not isinstance(inp_obj, dict):
+                continue
+            inp_prop = str(inp_obj.get("property") or "").strip()
+            if not inp_prop:
+                continue
+            val = self.get_input_value(node, i, context)
+            if val is None or str(val) == "":
+                continue
+            if inp_prop.startswith("tags_in_"):
+                idx_str = inp_prop[len("tags_in_"):]
+                if idx_str.isdigit():
+                    wired_tags_in[int(idx_str)] = val
+            else:
+                resolved[inp_prop] = val
+
+        if mode_val == "advanced":
+            return str(
+                move_tag_node(
+                    context=context,
+                    mode="advanced",
+                    input_interpret=_get_prop_value(props, "input_interpret", "trajectory"),
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    order=resolved.get("order", _get_prop_value(props, "order", "normal")),
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "0")),
+                    start_time=resolved.get("start_time", _get_prop_value(props, "start_time", "0")),
+                    t1_list=list(props.get("t1_list") or ["0"]),
+                    t2_list=list(props.get("t2_list") or ["fx.dur"]),
+                    accel_list=list(props.get("accel_list") or ["1.0"]),
+                    extra_tags_list=list(props.get("extra_tags_list") or [""]),
+                    tags_in=wired_tags_in,
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
+                )
+            )
+
+        if mode_val == "trajectory":
+            return str(
+                move_tag_node(
+                    context=context,
+                    mode="trajectory",
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "7.5")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
+                )
+            )
+
+        if mode_val == "jitter":
+            return str(
+                move_tag_node(
+                    context=context,
+                    mode="jitter",
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    dx=resolved.get("dx", _get_prop_value(props, "dx", "10.0")),
+                    dy=resolved.get("dy", _get_prop_value(props, "dy", "10.0")),
+                    dur=resolved.get("dur", _get_prop_value(props, "dur", "50")),
+                    seed=resolved.get("seed", _get_prop_value(props, "seed", "0")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    extra_tags=resolved.get("extra_tags", _get_prop_value(props, "extra_tags", "")),
+                    tags_in=wired_tags_in,
+                )
+            )
+
+        return str(move_tag_node(context=context, mode=mode_val, tags=resolved.get("tags", _get_prop_value(props, "tags", ""))))
+    except Exception as e:
+        import traceback
+
+        print(f"[Pyxis Node Error] Exception in 'Functions/Move by Tags': {e}")
+        traceback.print_exc()
+        return f"[Err Move by Tags: {e}]"
+
+
+def eval_move_shadtrick(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Functions/Move by Shadtrick`` pure shadow-channel displacement."""
+    try:
+        from domain.nodes.tag_nodes import move_by_shadtrick_node
+
+        mode_val = str(_get_prop_value(props, "mode", "trajectory")).strip().lower()
+        inputs_list = node.get("inputs", [])
+
+        # Resolve wired inputs strictly by their canonical property key.
+        resolved = {}
+        wired_tags_in = {}
+        for i, inp_obj in enumerate(inputs_list):
+            if not isinstance(inp_obj, dict):
+                continue
+            inp_prop = str(inp_obj.get("property") or "").strip()
+            if not inp_prop:
+                continue
+            val = self.get_input_value(node, i, context)
+            if val is None or str(val) == "":
+                continue
+            if inp_prop.startswith("tags_in_"):
+                idx_str = inp_prop[len("tags_in_"):]
+                if idx_str.isdigit():
+                    wired_tags_in[int(idx_str)] = val
+            else:
+                resolved[inp_prop] = val
+
+        min_shad_val = resolved.get("min_shad", _get_prop_value(props, "min_shad", "0.01"))
+
+        if mode_val == "advanced":
+            return str(
+                move_by_shadtrick_node(
+                    context=context,
+                    mode="advanced",
+                    input_interpret=_get_prop_value(props, "input_interpret", "trajectory"),
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    order=resolved.get("order", _get_prop_value(props, "order", "normal")),
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    min_shad=min_shad_val,
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "0")),
+                    start_time=resolved.get("start_time", _get_prop_value(props, "start_time", "0")),
+                    t1_list=list(props.get("t1_list") or ["0"]),
+                    t2_list=list(props.get("t2_list") or ["fx.dur"]),
+                    accel_list=list(props.get("accel_list") or ["1.0"]),
+                    extra_tags_list=list(props.get("extra_tags_list") or [""]),
+                    tags_in=wired_tags_in,
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
+                )
+            )
+
+        if mode_val == "trajectory":
+            return str(
+                move_by_shadtrick_node(
+                    context=context,
+                    mode="trajectory",
+                    path_sample_mode=_get_prop_value(props, "path_sample_mode", "step"),
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    path_data=resolved.get("path_data", _get_prop_value(props, "path_data", "")),
+                    min_shad=min_shad_val,
+                    sample_value=resolved.get("sample_value", _get_prop_value(props, "sample_value", "7.5")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    close_path=resolved.get("close_path", _get_prop_value(props, "close_path", False)),
+                )
+            )
+
+        if mode_val == "jitter":
+            return str(
+                move_by_shadtrick_node(
+                    context=context,
+                    mode="jitter",
+                    tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                    min_shad=min_shad_val,
+                    dx=resolved.get("dx", _get_prop_value(props, "dx", "10.0")),
+                    dy=resolved.get("dy", _get_prop_value(props, "dy", "10.0")),
+                    dur=resolved.get("dur", _get_prop_value(props, "dur", "50")),
+                    seed=resolved.get("seed", _get_prop_value(props, "seed", "0")),
+                    t1=resolved.get("t1", _get_prop_value(props, "t1", "0")),
+                    t2=resolved.get("t2", _get_prop_value(props, "t2", "fx.dur")),
+                    accel=resolved.get("accel", _get_prop_value(props, "accel", "1.0")),
+                    extra_tags=resolved.get("extra_tags", _get_prop_value(props, "extra_tags", "")),
+                    tags_in=wired_tags_in,
+                )
+            )
+
+        return str(
+            move_by_shadtrick_node(
+                context=context,
+                mode=mode_val,
+                tags=resolved.get("tags", _get_prop_value(props, "tags", "")),
+                min_shad=min_shad_val,
+            )
+        )
+    except Exception as e:
+        import traceback
+
+        print(f"[Pyxis Node Error] Exception in 'Functions/Move by Shadtrick': {e}")
+        traceback.print_exc()
+        return f"[Err Move by Shadtrick: {e}]"
 
 
 def register_handlers(registry: NodeHandlerRegistry) -> None:
@@ -1456,11 +1699,14 @@ def register_handlers(registry: NodeHandlerRegistry) -> None:
     registry.register("Functions/Glitter", eval_glitter)
     registry.register("Functions/Conditioner", eval_conditioner)
     registry.register("Functions/Color Gradient", eval_color_gradient)
+    registry.register("Functions/Colorset", eval_colorset)
     registry.register("Functions/Clip Gradient", eval_clip_gradient)
     registry.register("Functions/IMG to pixels", eval_img_to_pixels)
     registry.register("Functions/Animation", eval_animation)
     registry.register("Functions/Bezier Curve", eval_bezier_curve)
-    registry.register("Functions/Move Text", eval_move_text)
+    registry.register("Functions/Move by Tags", eval_move_tag)
+    registry.register("Functions/Move by Return", eval_move_text)
+    registry.register("Functions/Move by Shadtrick", eval_move_shadtrick)
     registry.register("Functions/Polar to Cartesian", eval_polar_to_cartesian)
     registry.register("Functions/Particles", eval_particles)
     registry.register("Functions/Interpolator", eval_interpolator)

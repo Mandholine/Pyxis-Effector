@@ -725,9 +725,13 @@ class PyxisDaemonServer:
                     h_icon_small = user32.LoadImageW(None, ico_path, IMAGE_ICON, sm_cx, sm_cy, LR_LOADFROMFILE)
 
                     if h_icon_big:
-                        user32.SendMessageW(found_hwnd, WM_SETICON, ICON_BIG, h_icon_big)
+                        prev_big = user32.SendMessageW(found_hwnd, WM_SETICON, ICON_BIG, h_icon_big)
+                        if prev_big and prev_big != h_icon_big:
+                            user32.DestroyIcon(prev_big)
                     if h_icon_small:
-                        user32.SendMessageW(found_hwnd, WM_SETICON, ICON_SMALL, h_icon_small)
+                        prev_small = user32.SendMessageW(found_hwnd, WM_SETICON, ICON_SMALL, h_icon_small)
+                        if prev_small and prev_small != h_icon_small:
+                            user32.DestroyIcon(prev_small)
             except Exception:
                 pass
 

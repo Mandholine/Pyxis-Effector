@@ -110,7 +110,7 @@ Las 80 formas vectoriales incluidas en `Shape/Library` siguen una **nomenclatura
 | **Geometry** | `crystal17`, `geometric10`, `diagonal13r`, `diagonal13l` | 4 |
 
 > [!NOTE]
-> **Funciones heredadas en desuso:** Por compatibilidad con plantillas antiguas siguen existiendo 11 funciones sin prefijo de librería (`shape_circle()`, `shape_square()`, `shape_rectangle()`, `shape_triangle()`, `shape_rhombus()`, `shape_rounded_corners()`, `shape_pentagon()`, `shape_hexagon()`, `shape_octagon()`, `shape_star()`, `shape_heart()`). Para código nuevo utilice siempre los 80 nombres canónicos mediante `shape.<nombre>`, `fx.shape.<nombre>` o `resolve_shape("shape.<nombre>")` (por ejemplo `circangle` en lugar de `rounded_corners` y `diamond` en lugar de `rhombus`).
+> **Acceso canónico a las 80 primitivas:** Todas las formas predefinidas están normalizadas y centradas en `(0, 0)` y se consultan exclusivamente mediante `shape.<nombre>`, `fx.shape.<nombre>`, `resolve_shape("shape.<nombre>")` o `eval_shapes_lib_node(None, shape="<nombre>")`.
 
 ### Composición Procedural de Formas en Código
 
@@ -129,7 +129,7 @@ borde = shape_stroke_node(None, shape=anillo, width=3.0, join_mode="round")
 
 ## Sección 12.C — Catálogo Completo de Uso de Nodos desde Código
 
-Esta sección cubre los 69 nodos canónicos de Pyxis agrupados en sus 8 categorías: qué función Python o helper directo los representa, sus parámetros clave, su formato de retorno y cuándo un nodo pertenece exclusivamente a la topología visual del grafo.
+Esta sección cubre los nodos canónicos de Pyxis agrupados en sus 8 categorías: qué función Python o helper directo los representa, sus parámetros clave, su formato de retorno y cuándo un nodo pertenece exclusivamente a la topología visual del grafo.
 
 ---
 
@@ -241,8 +241,8 @@ Todas las funciones de `Shape/*` admiten trazados de `Shape/Library` resueltos (
 | `Functions/Tag Oscillator` | `tag_oscillator_node(None, start_time=0, end_time=1000, step_ms=200.0, trans_ms=50.0, duty_cycle=None, tags="\\frz30,\\frz-30", accel=1.0, dilat_step_ms=0.0, dilat_trans_ms=0.0, offset_seq_ms=0.0, rhythm_pattern="", mode=None, order_mode=None, output_slot_index=0)` | `output_slot_index`: `0` = secuencia `\t(...)` completa; `1` = tag activo; `2` = lista de keyframes; `3` = lista de tags. | `str` o `list` |
 | `Functions/Glitter` | `glitter_node(None, start_time=0, end_time=1000, density=1.0, mode="R", seed=0, tags="\\alpha", mins="&H00&", maxs="&HFF&", output_slot_index=0)` | `tags`, `mins` y `maxs` aceptan cadenas separadas por comas o listas; `output_slot_index=0` devuelve bloque completo, `1` la primera fila de tag. | `str` |
 | `Functions/Clip Gradient` | `clip_gradient_node(None, cols=5, rows=1, angle=0, padding=0, pad_top=0, pad_bottom=0, pad_left=0, pad_right=0, overlap=0.5, order="79", out_mode="clip")` | `out_mode`: `"clip"`, `"iclip"` o `"shape"`. | **Tupla (6):** `(output, progress, index, total, col, row)` |
-| `Functions/Move Tag` | `MoveTagNode(None, mode="Trajectory", tags=None, shape="", points=None, dx=0.0, dy=0.0, dur=200, seed=0, step_px=7.5, anchor="center", t1=0, t2=None, accel=1.0)` | `mode`: `"Trajectory"`, `"Waypoints"`, `"Jitter"`. | `str` (bloque ASS `\t(...)`) |
-| `Functions/Move Text` | `MoveTextNode(None, text="", tags=None, dx=0.0, dy=0.0, ox=0.0, oy=0.0, trajectory=None, anchor="center", shape="", points=None, step_px=7.5, t1=0.0, t2=None, accel=1.0)` | Desplaza texto sin resetear `\pos` mediante espaciadores `\fsp` y saltos `\N`. | `str` (bloque ASS compuesto) |
+| `Functions/Move by Tags` | `MoveTagNode(None, mode="Trajectory", tags=None, shape="", points=None, dx=0.0, dy=0.0, dur=200, seed=0, step_px=7.5, anchor="center", t1=0, t2=None, accel=1.0)` | `mode`: `"Trajectory"`, `"Waypoints"`, `"Jitter"`. | `str` (bloque ASS `\t(...)`) |
+| `Functions/Move by Return` | `MoveTextNode(None, text="", tags=None, dx=0.0, dy=0.0, ox=0.0, oy=0.0, trajectory=None, anchor="center", shape="", points=None, step_px=7.5, t1=0.0, t2=None, accel=1.0)` | Desplaza texto sin resetear `\pos` mediante espaciadores `\fsp` y saltos `\N`. | `str` (bloque ASS compuesto) |
 | `Functions/Tag Manipulator` | `TagManipulatorNode(None, mode="Invert", tags="", target_tag="")` | `mode`: `"Invert"`, `"Reset"`, `"Extractor"`. | `str` o escalar |
 | `Functions/Animation` | `AnimationNode(None, frames="", step_ms=41.7, start_time="", end_time="", mode="fbf", alpha_tag="\\alpha", order="sequential", output_slot_index=0, anchor="relative", base="0")` | `frames`: lista Python o cadena delimitada; `mode`: `"fbf"` o `"alpha"`; `output_slot_index`: `0` = forma/tag activo, `1` = índice, `2` = lista procesada. | `str`, `int` o `list` |
 | `Functions/Text on Path` | `text_on_path_node(None, shape="", mode="Center", offset=0.0, extra_angle=0.0, subdivs=30)` | `offset` en `0.0..1.0` a lo largo del trazado vectorial. | **Tupla (6):** `(tag_out, pos_tag, frz_tag, x, y, length)` |
@@ -280,6 +280,40 @@ Pyxis inyecta objetos dinámicos de tiempo tanto en `Define Vars` como en `Scrip
 * **`Time/Frame to Time`:** `frame_to_time_node(None, frames=24, frame_dur=frame_dur, format="MS", source="Custom")` (`format`: `"MS"`, `"HMS"`, `"SEC"`).
 * **`Time/Retime`:** `RetimeNode(None, phase="abs", tags="\\fscx150", offset_in=0, offset_out=0, accel=1.0, custom_start=100, custom_end=500)` (en llamadas directas con `None`, use `phase="abs"` con `custom_start`/`custom_end`, o use en `Define Vars`/`Script Code` los tiempos locales de unidad `syl.syl_start`, `syl.syl_end` dentro de `trans(...)`).
 * **`Time/Synced`:** Utilice directamente el objeto inyectado **`sync`** (`sync.next`, `sync.prev`, `sync.order_next`, `sync.style_next`, `sync.actor_next`, `sync.effect_next`, `sync.layer_next` y sus equivalentes `*_prev`) o `calculate_sync_gap(maxgap=2000)`. La función `time_synchronized_extra_node` requiere estar evaluándose dentro de una línea activa del grafo para calcular compensaciones multi-línea automáticas.
+
+#### 4.3 Metadatos Fijos del Video (`meta.*`) frente al Paso Local (`frame_dur` / `fd`)
+En Pyxis conviene distinguir entre los datos fijos del video y la duración del paso dentro de una animación por fotogramas:
+
+* **`meta.*` (solo lectura, siempre igual al video original):** No cambia aunque estés dentro de un bucle `MaxLoop` en modo `FBF` o de `Functions/Animation`.
+  * `meta.res_x` / `meta.width` y `meta.res_y` / `meta.height`: resolución de guion del proyecto (`PlayResX` / `PlayResY`).
+  * `meta.storage_x` y `meta.storage_y`: tamaño real en píxeles del archivo de video.
+  * `meta.par`, `meta.aspect_ratio`, `meta.video_ar` y `meta.video_pos`: proporción de píxel (`PAR`), relación de aspecto en pantalla (`DAR`), relación nativa del video y posición de referencia.
+  * `meta.storage_x` y `meta.storage_y`: resolución real de almacenamiento del video en píxeles.
+  * `meta.fps`: velocidad real en fotogramas por segundo del video.
+  * `meta.frame_dur` / `meta.fd` / `meta.frame_dur_ms`: duración real de un fotograma del video en milisegundos.
+  * `meta.video_x_correct_factor`: factor de corrección horizontal para videos anamórficos.
+  * `meta.scaled_border_and_shadow` y `meta.ycbcr_matrix`: configuración de escalado de bordes y matriz de color del encabezado ASS.
+  * `meta.is_dummy_video`, `meta.is_dummy_audio` y `meta.source_kind`: indican si hay medios ficticios activos y desde qué origen se evalúa (`"aegisub"`, `"generation"`, `"preview"`, `"preview_base"`).
+* **`frame_dur`, `fd` y el atajo `Nf` (paso local activo):** Fuera de un bucle por fotogramas coinciden con `meta.frame_dur`, pero dentro de `MaxLoop` (`FBF`) o `Functions/Animation` toman el valor de `step_ms` de ese bucle para conservar la cadencia de tu efecto.
+
+```python
+# Python (Script Code): consultar el video real incluso dentro de un bucle FBF
+step_local = frame_dur          # paso del bucle actual (p. ej. 20 ms)
+video_fd = meta.frame_dur       # fotograma real del video (p. ej. 41.708 ms)
+video_fps = meta.fps            # fps reales del video (p. ej. 23.976)
+gap_next = sync("next", "style", 2000)  # pausa hasta la siguiente línea del mismo estilo (tope 2000 ms)
+```
+
+```lua
+-- Lua (Script Code): el mismo acceso a la tabla de solo lectura meta y al helper sync
+local step_local = frame_dur
+local video_fd = meta.frame_dur
+local video_fps = meta.fps
+local gap_next = sync.style_next
+```
+
+> [!TIP]
+> Si quieres que un `Loops/MaxLoop` en modo `FBF`, `Functions/Animation` o `Audio/Modulator` avance exactamente a la velocidad de tu video, escribe `meta.frame_dur` en su campo `step_ms`. Si necesitas el hueco entre líneas como valor cableado en el lienzo, usa el nodo **`Time/Synced`**; usa `sync.*` o `sync(direction, mode, max_gap)` cuando quieras calcularlo desde `Define Vars` o `Script Code`.
 
 ---
 

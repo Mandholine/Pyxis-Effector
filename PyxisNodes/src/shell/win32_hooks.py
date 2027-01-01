@@ -20,6 +20,123 @@ def apply_app_user_model_id(app_id: str) -> bool:
         return False
 
 
+def disable_windows_power_throttling() -> bool:
+    """Opt out of Windows Power Throttling (EcoQoS) and ensure NORMAL_PRIORITY_CLASS."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        h_proc = kernel32.GetCurrentProcess()
+
+        normal_priority_class = 0x00000020
+        try:
+            kernel32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            kernel32.SetPriorityClass.restype = wintypes.BOOL
+            kernel32.SetPriorityClass(h_proc, normal_priority_class)
+        except Exception:
+            pass
+
+        if not hasattr(kernel32, "SetProcessInformation"):
+            return True
+
+        class PROCESS_POWER_THROTTLING_STATE(ctypes.Structure):
+            _fields_ = [
+                ("Version", wintypes.DWORD),
+                ("ControlMask", wintypes.DWORD),
+                ("StateMask", wintypes.DWORD),
+            ]
+
+        process_power_throttling = 4
+        current_version = 1
+        execution_speed = 0x1
+        ignore_timer_resolution = 0x4
+
+        kernel32.SetProcessInformation.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        kernel32.SetProcessInformation.restype = wintypes.BOOL
+
+        # Prefer disabling both execution-speed throttling and timer-resolution throttling (Win11+).
+        # Fall back to execution-speed only on older Windows 10 builds that reject 0x4.
+        for control_mask in (execution_speed | ignore_timer_resolution, execution_speed):
+            state = PROCESS_POWER_THROTTLING_STATE(
+                Version=current_version,
+                ControlMask=control_mask,
+                StateMask=0,
+            )
+            if kernel32.SetProcessInformation(
+                h_proc,
+                process_power_throttling,
+                ctypes.byref(state),
+                ctypes.sizeof(state),
+            ):
+                return True
+        return False
+    except Exception:
+        return False
+
+
+def suppress_multiprocessing_spawn_cursor() -> bool:
+    """Suppress Windows IDC_APPSTARTING cursor when multiprocessing spawns pythonw.exe workers."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import subprocess
+        import multiprocessing.popen_spawn_win32 as popen_win32
+
+        real_winapi = getattr(popen_win32, "_winapi", None)
+        if real_winapi is None or getattr(real_winapi, "_pyxis_no_feedback_proxy", False):
+            return True
+
+        startf_forceofffeedback = 0x00000080
+
+        class _NoFeedbackWinApiProxy:
+            _pyxis_no_feedback_proxy = True
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(real_winapi, name)
+
+            def CreateProcess(
+                self,
+                application_name: Any,
+                command_line: Any,
+                proc_attrs: Any,
+                thread_attrs: Any,
+                inherit_handles: Any,
+                creation_flags: Any,
+                env_mapping: Any,
+                current_directory: Any,
+                startup_info: Any,
+            ) -> Any:
+                if startup_info is None:
+                    startup_info = subprocess.STARTUPINFO(dwFlags=startf_forceofffeedback)
+                elif hasattr(startup_info, "dwFlags"):
+                    startup_info.dwFlags = int(startup_info.dwFlags or 0) | startf_forceofffeedback
+                return real_winapi.CreateProcess(
+                    application_name,
+                    command_line,
+                    proc_attrs,
+                    thread_attrs,
+                    inherit_handles,
+                    creation_flags,
+                    env_mapping,
+                    current_directory,
+                    startup_info,
+                )
+
+        popen_win32._winapi = _NoFeedbackWinApiProxy()
+        return True
+    except Exception:
+        return False
+
+
 def _resolve_icon_paths(script_dir: Optional[str] = None) -> tuple[str, str]:
     try:
         from infrastructure.paths import get_ui_path
@@ -113,9 +230,13 @@ def apply_pyxis_window_icon(hwnd: Optional[int] = None, script_dir: Optional[str
             h_icon_small = user32.LoadImageW(None, ico_path, image_icon, sm_cx, sm_cy, lr_loadfromfile)
 
             if h_icon_big:
-                user32.SendMessageW(hwnd, wm_seticon, icon_big, h_icon_big)
+                prev_big = user32.SendMessageW(hwnd, wm_seticon, icon_big, h_icon_big)
+                if prev_big and prev_big != h_icon_big:
+                    user32.DestroyIcon(prev_big)
             if h_icon_small:
-                user32.SendMessageW(hwnd, wm_seticon, icon_small, h_icon_small)
+                prev_small = user32.SendMessageW(hwnd, wm_seticon, icon_small, h_icon_small)
+                if prev_small and prev_small != h_icon_small:
+                    user32.DestroyIcon(prev_small)
             return True
     except Exception as e:
         print(f"[Pyxis Apply Icon Error] {e}", flush=True)
@@ -314,7 +435,7 @@ class Win32ZoomGuard:
         notify_bounds: bool = False,
         target_zoom: Optional[float] = None,
     ) -> bool:
-        """Disable WebView2 built-in zoom gestures and synchronize ZoomFactor."""
+        """Disable WebView2 built-in zoom gestures and autofill, and synchronize ZoomFactor."""
         core = getattr(wv, "CoreWebView2", None)
         if core is None:
             return False
@@ -325,6 +446,10 @@ class Win32ZoomGuard:
                     settings.IsZoomControlEnabled = False
                 if hasattr(settings, "IsPinchZoomEnabled"):
                     settings.IsPinchZoomEnabled = False
+                if hasattr(settings, "IsGeneralAutofillEnabled"):
+                    settings.IsGeneralAutofillEnabled = False
+                if hasattr(settings, "IsPasswordAutosaveEnabled"):
+                    settings.IsPasswordAutosaveEnabled = False
         except Exception as e:
             print(f"[Pyxis WebView2 Settings Warning] {e}", flush=True)
 

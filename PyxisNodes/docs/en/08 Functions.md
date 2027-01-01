@@ -1,11 +1,11 @@
 # Functions
 
-The **Functions** category contains 16 specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
+The **Functions** category contains specialised nodes dedicated to algebraic ASS tag manipulation, oscillator synthesis, conditional logic, colour gradients, kinematics, and vector deformation.
 
 ### Chapter Thematic Structure:
 * **Section 8.A — Tag Modulation, Oscillators, and Conditional Logic:** [`Tag Manipulator`](#1-node-functionstag-manipulator-ass-tag-manipulator) (§1), [`Tag Oscillator`](#2-node-functionstag-oscillator-periodic-tag-modulator) (§2), [`Glitter`](#3-node-functionsglitter-stochastic-sparkle-generator) (§3), [`Conditioner`](#4-node-functionsconditioner-logical-data-branching) (§4), [`Animation`](#8-node-functionsanimation-fbf-frame-switcher-and-alpha-modulator) (§8).
 * **Section 8.B — Colour Gradients, Raster-to-Pixels, and Kinematics:** [`Color Gradient`](#5-node-functionscolor-gradient-multi-stop-colour-gradient) (§5), [`Clip Gradient`](#6-node-functionsclip-gradient-clipping-bands-and-meshes-for-multi-layer-gradients) (§6), [`IMG to pixels`](#7-node-functionsimg-to-pixels-raster-sampling-to-particle-swarms) (§7), [`Polar to Cartesian`](#12-node-functionspolar-to-cartesian-polar-to-cartesian-converter) (§12), [`Interpolator`](#14-node-functionsinterpolator-polymorphic-parametric-interpolator) (§14).
-* **Section 8.C — Bézier Curves, Particle Swarms, and Vectorised Typography:** [`Bezier Curve`](#9-node-functionsbezier-curve-2d-bézier-splines-and-trajectories) (§9), [`Move Tag`](#10-node-functionsmove-tag-kinematic-ass-motion-sequences) (§10), [`Move Text`](#11-node-functionsmove-text-coordinated-inline-typographic-motion) (§11), [`Particles`](#13-node-functionsparticles-vector-particle-swarms) (§13), [`Text on Path`](#15-node-functionstext-on-path-text-flow-along-curved-paths) (§15), [`Text to Shape`](#16-node-functionstext-to-shape-typographic-glyph-vectorisation) (§16).
+* **Section 8.C — Bézier Curves, Particle Swarms, and Vectorised Typography:** [`Bezier Curve`](#9-node-functionsbezier-curve-2d-bézier-splines-and-trajectories) (§9), [`Move by Tags`](#10-node-functionsmove-tag-kinematic-ass-motion-sequences) (§10), [`Move by Return`](#11-node-functionsmove-text-coordinated-inline-typographic-motion) (§11), [`Particles`](#13-node-functionsparticles-vector-particle-swarms) (§13), [`Text on Path`](#15-node-functionstext-on-path-text-flow-along-curved-paths) (§15), [`Text to Shape`](#16-node-functionstext-to-shape-typographic-glyph-vectorisation) (§16).
 
 ---
 
@@ -120,17 +120,18 @@ The engine queries the `styleref` of the active context (`active_unit` or `line`
 ---
 
 ### 2.2. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Start Time` (`start_time`):** Oscillator start timestamp in milliseconds relative to the physical line (blank defaults to `0.0 ms`). (Default: `""`).
-2. **`End Time` (`end_time`):** Oscillator end timestamp in ms (blank automatically retrieves active element duration `fx.dur`, `syl.duration`, or `line.duration`). (Default: `""`).
-3. **`Step (ms)` (`step_ms`):** Duration of each step/cycle in milliseconds. (Default: `200.0`).
-4. **`Trans (ms)` (`trans_ms`):** Duration taken to interpolate via `\t` towards the next tag. (Default: `50.0`).
-5. **`Duty Cycle` (`duty_cycle`):** Duty cycle ratio in the range $[0.01, 1.0]$. When connected or set, overrides `Trans (ms)` by computing $T_{\text{trans}} = S_i \cdot \text{DutyCycle}$.
-6. **`Tags` (`tags`):** Comma-separated or newline-delimited list of tag strings (e.g. `\frz30\fry20, \frz-20\fry-20` or `\1c&HFF0000&, \1c&H00FF00&, \1c&H0000FF&`).
-7. **`Accel` (`accel`):** ASS acceleration exponent injected into each `\t(...)` block. (Default: `1.0`).
-8. **`Dilate Step` (`dilat_step_ms`):** Additive factor progressively dilating or compressing the step per iteration: $S_i = S_0 + \Delta_{S} \cdot i$. (Default: `0.0`).
-9. **`Dilate Trans` (`dilat_trans_ms`):** Additive factor dilating or contracting the transition per iteration: $T_i = T_0 + \Delta_{T} \cdot i$. (Default: `0.0`).
-10. **`Seq Offset` (`offset_seq_ms`):** Additional temporal pause injected upon completing a full cycle of the tag list. (Default: `0.0`).
-11. **`Rhythm Pattern` (`rhythm_pattern`):** Comma-separated duration list (e.g. `100, 50, 200, 100`) for syncopated rhythmic patterns in `rhythmic` mode.
+1. **`Start Time` (`start_time`):** Oscillator start timestamp in milliseconds relative to the physical line (blank defaults to `0.0 ms`). Accepts a comma- or semicolon-separated list to trigger multiple independent oscillation bursts from a single node (e.g. `0, 1000`). (Default: `""`).
+2. **`End Time` (`end_time`):** Oscillator end timestamp in ms (blank automatically retrieves active element duration `fx.dur`, `syl.duration`, or `line.duration`). Also accepts a comma-separated list (e.g. `400, 1400`), repeating the last value when list lengths differ. Explicit end times beyond the line duration are respected without clamping. (Default: `""`).
+3. **`Tags` (`tags`):** Comma-separated or newline-delimited list of tag strings (e.g. `\frz30\fry20, \frz-20\fry-20` or `\1c&HFF0000&, \1c&H00FF00&, \1c&H0000FF&`). The node does not force a default tag at the start or end.
+4. **`Custom Trans In Mid` (`custom_trans_in_mid`):** Free field to insert one or more `\t(t1, t2, [accel,] tags)` transforms in the middle of the wave (supports variables from `Define Vars` or upstream `String` nodes). The node never wraps the text in `\t(...)`: it reads the start time `t1` of the first `\t` to pause the wave and the end time `t2` of the last `\t` to resume it automatically at the exact moment. If the field does not contain any `\t(t1, t2, ...)` block, nothing is injected and the validator reports a warning. (Default: `""`).
+5. **`Step (ms)` (`step_ms`):** Duration of each step/cycle in milliseconds. (Default: `200.0`).
+6. **`Trans (ms)` (`trans_ms`):** Duration taken to interpolate via `\t` towards the next tag. When left empty or set to `0`, `wave` and `custom` modes automatically use the full `Step (ms)` duration for a continuous wave with no internal gap (and half in `pulses`). (Default: `""`).
+7. **`Duty Cycle` (`duty_cycle`):** Duty cycle ratio in the range $[0.01, 1.0]$. When connected or set, overrides `Trans (ms)` by computing $T_{\text{trans}} = S_i \cdot \text{DutyCycle}$.
+8. **`Accel` (`accel`):** ASS acceleration exponent injected into each `\t(...)` block. (Default: `1.0`).
+9. **`Dilate Step` (`dilat_step_ms`):** Additive factor progressively dilating or compressing the step per iteration: $S_i = S_0 + \Delta_{S} \cdot i$. (Default: `0.0`).
+10. **`Dilate Trans` (`dilat_trans_ms`):** Additive factor dilating or contracting the transition per iteration: $T_i = T_0 + \Delta_{T} \cdot i$. (Default: `0.0`).
+11. **`Seq Offset` (`offset_seq_ms`):** Rest period in milliseconds inserted after completing each full cycle of the `Tags` list before starting the next wave. Exposed in all modes. (Default: `0.0`).
+12. **`Rhythm Pattern` (`rhythm_pattern`):** Comma-separated duration list (e.g. `100, 50, 200, 100`) for syncopated rhythmic patterns in `rhythmic` mode.
 
 ---
 
@@ -292,8 +293,8 @@ Base Value (Rest) ───────┴────/         \─────
 
 ### 4.1. Input Ports and Body Properties (*Inputs & Properties*)
 1. **`Condition` (`condition`):** Boolean conditional expression. Accepts boolean constants (`True`, `False`, `1`, `0`), numeric comparisons (`syl.i % 2 == 0`, `char.i > 3`), membership checks (`line.style == "Romaji"`, `'kanji' in line.tags_str`), or incoming boolean cables. (Default: `"True"`).
-2. **`If True` (`if_true`):** Data emitted when the condition evaluates to true ($C = \text{True}$). Can be an ASS tag string, number, list, or connected cable. (Default: `""`).
-3. **`If False` (`if_false`):** Data emitted when the condition evaluates to false ($C = \text{False}$). (Default: `""`).
+2. **`If True` (`if_true`):** Data emitted when the condition evaluates to true. Can be an ASS tag string with expressions, number, list, or connected cable. Evaluated lazily only when the condition is true. (Default: `""`).
+3. **`If False` (`if_false`):** Data emitted when the condition evaluates to false. Evaluated lazily only when the condition is false; the inactive branch is never computed during generation or preview. (Default: `""`).
 
 ---
 
@@ -564,6 +565,7 @@ Emitting a closed 4-point vector path: `\clip(m p1_x p1_y l p2_x p2_y l p3_x p3_
 #### Injected Context Variables:
 * **`ip_i` / `img_p_i`:** Active particle index in the loop ($1 \dots N$).
 * **`ip_n` / `img_p_n` / `total_pixels` / `maxloop`:** Total active particle count.
+* **`ip_x`, `ip_y`:** Screen-space $X$ and $Y$ coordinates of the active pixel for conditioning or overriding via expressions and tags.
 * **`fx_pos_x`, `fx_pos_y`, `x`, `y`:** Absolute particle coordinates.
 
 ---
@@ -590,7 +592,7 @@ Raster Image (Pillow / NumPy)           ASS Vector Swarm
 ---
 
 ### 7.5. Synergies and Practical Workflow Examples
-* **Logo Disintegration FX:** Route `IMG to pixels` into `Loops/MaxLoop (total_pixels)`, connect `\pos Tag` to `Functions/Move Tag (Trajectory)` with per-particle offset (`ip_i`), and output to `System/Output`.
+* **Logo Disintegration FX:** Route `IMG to pixels` into `Loops/MaxLoop (total_pixels)`, connect `\pos Tag` to `Functions/Move by Tags (Trajectory)` with per-particle offset (`ip_i`), and output to `System/Output`.
 * **Performance Optimisation:** For high-resolution source images ($1920 \times 1080$), use `Step: 4` or `Step: 6` to keep particle count between $500 \dots 2000$, ensuring 60 FPS playback in the WebAssembly player.
 
 ### 7.6. Practical Production Example
@@ -841,144 +843,121 @@ At parameter $t$, intermediate points in the De Casteljau pyramid define the new
 
 ---
 
-## 10. Node `Functions/Move Tag` (Kinematic ASS Motion Sequences)
+## 10. Node `Functions/Move by Tags` (Move by Tags)
 
-* **Canonical Category:** `Functions` (UI: *Functions / Move Tag*)
-* **Purpose:** Generates comprehensive ASS kinematic override blocks (`\pos`, `\fscx`, `\fscy`, `\t`) from vector path geometries, Cartesian waypoints, or stochastic fluctuations (*jitter*). Resamples trajectories at a uniform spatial step (`step_px`), applies non-linear acceleration curves, and recentres coordinate frames.
+Moves text, a vector shape, or an assembled block along a route or with random vibration using override tags (`\an7\q2`, `\fscx`/`\fscy`, and an invisible pivot rectangle). It does not emit `\pos(...)`, so you can combine it freely with Pyxis's automatic `\pos`, a manual `\pos`, or a `\move(...)` tag.
 
-![Functions/Move Tag](img/move_tag.png)
+![Functions/Move by Tags](img/move_by_tags.png)
+
+### 10.1. Header and Operating Modes
+The mode pill in the top-right corner switches between the three modes of the node:
+1. **`Advanced` (`advanced`):** Per-segment control with expandable rows for timing, acceleration, and extra tags. Includes a second header pill to choose how `Path / List` is interpreted:
+   * **`Tray.` (`trajectory`):** Uses the actual vertices of the path or coordinate list. Bézier curves are flattened to a straight line between their start and end points.
+   * **`Path` (`path`):** Resamples along the real curved contour. Lets you choose between `Step` (distance in pixels between stops) or `Points` (fixed number of equidistant stops, non-negative integer).
+2. **`Trajectory` (`trajectory`):** Follows a vector shape or coordinate list smoothly with constant speed distributed by cumulative distance and a single global acceleration (`accel`). Uses the same `Path / List` field and `Step` / `Points` selector.
+3. **`Jitter` (`jitter`):** Generates random vibration within `dx` and `dy` that always starts and returns to the origin `(0, 0)`. Lets you vary step duration (`dur`), acceleration (`accel`), and extra tags (`extra_tags`) on each step.
+
+### 10.2. Difference between `Tray.` and `trajectory`
+* In **`Advanced` + `Tray.`** the node uses the direct waypoints of your route and lets you set timing (`T1`, `T2`), acceleration (`Accel`), and extra tags independently per segment.
+* In **`Trajectory`** the node resamples the entire path as a single continuous motion with uniform speed and one global acceleration, without configuring individual rows.
+
+### 10.3. Inputs and Body Properties
+1. **`Tags` (`tags`):** Base ASS override tags (for example `\c&H0000FF&\bord2`). Placed after the pivot reset so the drawing reset never wipes them.
+2. **`Path / List` (`path_data`):** Accepts an ASSDraw path, a `shape.*` preset, or a list of **relative offsets** from the origin (for example in a `Basics/String`: `0, -40; 0, 0` or `0, -40, 0, 0`, **without wrapping outer parentheses** and avoiding absolute screen coordinates such as `syl.center, syl.middle`).
+3. **`Step / Points` (`sample_value`):** Visible in `Advanced` (`Path`) and `Trajectory`. In `Step` mode it accepts a numeric pixel distance (minimum `0.5`). In `Points` mode it accepts a hardcoded integer defining how many equidistant stops are generated. In `Step` mode, intermediate stops shorter than one video frame are automatically thinned to avoid unnecessary transforms.
+4. **`Order` (`order`):** Visible in `Advanced`. Sets the traversal order across points:
+   * `normal`: Start to end.
+   * `invert`: End to start.
+   * `5`: From the centre of the list outward to the edges.
+   * `-5`: From the edges inward to the centre.
+   * `odd_even`: Odd indices first, then even indices.
+   * `rand`: Reproducible random order.
+   * `pingpong`: Forward from start to end and back again.
+5. **`Start Time` (`start_time`):** Visible in `Advanced`. Base timestamp in milliseconds from which `T1` and `T2` are measured. Supports global expressions such as `l.start_time + syl.start_time`.
+6. **`\t` Rows (`T1`, `T2`, `Accel`, `Extra tags`):** Visible in `Advanced`.
+   * When using `Path` + `Step` (or a multi-segment shape) with a single row that does not reference `mtg_i` or `mtg_n`, the window between `T1` and `T2` is split proportionally by segment length.
+   * Tags in `Extra tags` (and each row's wired tag input) are emitted after the pivot reset, synchronised with the same timing and acceleration as that segment.
+7. **`Close Path` (`close_path`):** Visible in `Advanced` and `Trajectory` (hidden in `Jitter`, which already returns to the origin by design). When enabled, closes open contours by adding a straight return segment to the first point.
+8. **Context variables (`mtg_i`, `mtg_n`):** Available in all three modes and shown in the node footer. `mtg_i` is the current segment index (starting at `1`) and `mtg_n` is the total number of segments.
+
+### 10.4. Outputs
+1. **`Data`:** ASS tag sequence with the `\an7\q2` pivot and non-negative scale displacements. When your route includes negative coordinates, Pyxis automatically compensates the final emission on `\pos` or both endpoints of `\move` without mutating `fx.pos_x`, `fx.pos_y`, `\org`, or `\clip`.
+
+### 10.5. Composition and Compatibility Rules
+* **Multiple `Move by Tags` nodes:** You can chain several in series (`Data -> Tags`) or combine them via `Basics/Concatenate`, `Basics/Dynamic Format`, `System/Script Code`, or conditional routers. Pyxis collapses them into a single pivot rectangle, unifies negative coordinate compensation, and inserts a transition of at least `1 ms` if the next motion starts at a different offset from where the previous one ended.
+* **Order in `Basics/Concatenate`:** It does not matter whether `Move by Tags` is wired before or after colour or style nodes (`MultiTag`, `Color Gradient`, etc.): line-level tags (`\pos`, `\move`, `\an`, `\org`, `\clip`, `\iclip`, `\fad`, `\fade`, `\q`) are placed before the pivot and visual tags are placed after the reset so no styling is lost.
+* **Compatibility with `Basics/Builder`:**
+  * **Incompatible per piece (`bu_i`):** You cannot apply a different `Move by Tags` to each individual piece inside `Builder`. If you reference `bu_i`, `bu_n`, `max_bu`, or `by.bu_i.*` inside `Move by Tags` (directly or through a connected upstream node), the validator emits a warning. To animate independent pieces inside `Builder`, use `Functions/Move by Shadtrick`.
+  * **Compatible as a global block (`Builder.Out -> System/Output.Return` and `Move by Tags -> System/Output.Tags`):** Moves the entire block assembled by `Builder` as one unit under `\an7` using a single pivot rectangle on the first block, whilst any accompanying visual tags in `Output.Tags` still evaluate per `bu_i`.
+* **Incompatibility with `Move by Return`:** Do not combine `Move by Tags` and `Move by Return` on the same line, as they use different pivot mechanisms.
 
 ---
 
-### 10.1. Header Mode Combos
-1. **`Trajectory` (`SMOVE`):** Takes an ASSdraw vector shape (`Shape`), computes total arc-length, and divides it into regular segments of max length `step_px` to generate smooth continuous motion.
-2. **`Waypoints` (`waypoints`):** Takes a flat comma-separated list (`x1, y1, x2, y2, x3, y3...` with context variable/expression evaluation) or a `Shape`, and generates interpolated transitions between waypoints.
-3. **`Jitter` (`jitter`):** Generates continuous pseudo-random jitter oscillating within range $(\pm \Delta X, \pm \Delta Y)$ at regular time intervals (`dur` ms) with seed reproducibility.
-4. **`Shadtrick` (`shadtrick`):** Animates independent offsets via shadow channels (`\1a&HFF&\3a&HFF&\ko0\xshad...\yshad...` + `\t(...)`) using the flat `x1, y1, x2, y2...` list (or `0.001, 0.001` minimum when `Points` is empty), emitting strictly `N - 1` direct transitions. When an ASSDraw path is entered or wired in (including paths with prepended `{...}` tags, whose geometry is isolated automatically), `Step (px)` appears immediately in the UI for arc-length resampling. Ideal for moving individual `\r` blocks inside `Basics/Builder`.
+## 11. Node `Functions/Move by Return` (Move by Return)
 
----
+Moves text or a vector shape without breaking alignment or natural line flow in Aegisub. It wraps the text in invisible horizontal (`\fsp`) and vertical (`\fscy`) spacers so motion stays smooth.
 
-### 10.2. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Tags` (`tags`):** Additional ASS tags injected into the final block (e.g. `\1c&HFFFFFF&\blur2`).
-2. **`Shape (d)` (`shape`):** ASSdraw path string defining the motion route (e.g. `"m 0 0 b 50 100 150 100 200 0"`). Accepts pure ASSdraw commands or paths with preceding override tag blocks; the node cleanly isolates the vector geometry to compute arc length and discards guide curve tags to avoid contaminating kinematics.
-3. **`Step (px)` (`step_px`):** Max distance in pixels between consecutive trajectory samples. Smaller values increase smoothness at the cost of generating more `\t` tags. (Default: `7.5`).
-4. **`Anchor` (`anchor`):** Spatial centring and anchoring mode:
-   * `"center"`: Centres trajectory on its bounding box midpoint $(B_{\text{centre}} = (0, 0))$.
-   * `"origin"` / `"first_point"`: Locks path start point at $(0, 0)$.
-5. **`Start Time (t1)` (`t1`):** Motion start timestamp in milliseconds. (Default: `0`).
-6. **`End Time (t2)` (`t2`):** Motion arrival timestamp in milliseconds. (Default: `"fx.dur"`).
-7. **`Acceleration` (`accel`):** Kinematic acceleration exponent ($1.0 = \text{linear}$; $> 1.0 = \text{ease-in}$; $< 1.0 = \text{ease-out}$). (Default: `1.0`).
+![Functions/Move by Return](img/move_by_return.png)
 
----
+**Header and Modes**
+* Mode selector (`mode`):
+  * **`advanced`:** Uses a coordinate list or ASSDraw shape with editable `\t` rows and per-segment extra tags.
+  * **`trajectory`:** Continuous global mode with `Step` / `Points` and a single timing window (`t1`, `t2`, `accel`) distributed at constant speed, without `\t` rows.
+  * **`jitter`:** Random horizontal and vertical shake within `dx` and `dy`, evaluating step duration and acceleration on each step.
+* Cyclic `Tray.` / `Path` button (`input_interpret`, `advanced` mode only):
+  * **`Tray.` (`trajectory`):** Uses each actual vertex as a stop and connects points with straight lines (`A -> B -> C`), flattening any Bézier curve. It hides `Step` / `Points` because the number of stops comes directly from the input.
+  * **`Path` (`path`):** Resamples along the real path geometry, including curves. Switches between **`Step`** (dense pixel-spaced steps) and **`Points`** (fixed stop count for granular per-segment control).
 
-### 10.3. Output Ports (*Outputs*)
-1. **`[1.1] Data`:** Fully formatted ASS tag string ready for injection:
-   $$\backslash\text{an7}\backslash\text{q2}\backslash\text{pos}(X_0, Y_0)\backslash\text{fscx}P_{x0}\backslash\text{fscy}P_{y0}\backslash\text{t}(t_{s1}, t_{e1}, \backslash\text{fscx}P_{x1}\backslash\text{fscy}P_{y1})\dots\backslash\text{p1}\}m\dots\{\backslash\text{p0}$$
+**Inputs and Body Properties**
+1. **`Text` (`text`):** Text or shape to move. When empty or disconnected, it automatically uses the active unit's text.
+2. **`Path / List` (`path_data`):** ASSDraw path, `shape.*` preset, or coordinate list (`x1, y1, x2, y2` or `x1, y1; x2, y2`). Available in `advanced` and `trajectory`.
+   * **Relative coordinates (not absolute):** Points represent offsets from the text or syllable's original position, not absolute screen coordinates (for example, do not use `syl.center, syl.middle` as a destination).
+   * **No outer parentheses:** Do not wrap the entire list in parentheses (such as `((x1, y1, x2, y2))`), because it is parsed as a single expression rather than a list of points.
+   * **Example with `Basics/String`:** To drop a syllable from `40 px` above down to its original position, wire a `Basics/String` node into `Path / List` (leaving `Text` unconnected so it uses the active syllable) with either format:
+     ```text
+     0, -40; 0, 0
+     ```
+     or:
+     ```text
+     0, -40, 0, 0
+     ```
+3. **`Step / Points` (`sample_value` + `Step` / `Points` button):** Available in `advanced` (when `Path` is active) and in the global `trajectory` mode.
+   * In **`Step`**, sets pixel spacing between stops (expressions allowed).
+   * In **`Points`**, takes a fixed integer number of evenly spaced stops (for example, `4` creates `3` segments).
+4. **`Order` (`order`, `advanced` only):** Order in which stops are visited:
+   * `"normal"`: start to end (`0, 1, 2, 3...`).
+   * `"invert"`: end to start (`...3, 2, 1, 0`).
+   * `"5"`: centre outward to the edges.
+   * `"-5"`: edges inward toward the centre.
+   * `"odd_even"`: all even-indexed stops first (`0, 2, 4...`), followed by all odd-indexed stops (`1, 3, 5...`).
+   * `"rand"`: reproducible random order per node.
+   * `"pingpong"`: there and back (`0, 1, ..., N-1, ..., 1, 0`).
+5. **`Start Time` (`start_time`, `advanced` only):** Local start time in milliseconds. Each row's `T1` and `T2` are added to this value.
+6. **`\t` rows (`advanced` only):** Each row sets `T1`, `T2`, `accel`, and `extra_tags` (plus a side `\t` port for wired tags):
+   * In **`Path` + `Step`:** shows **a single `\t` template row** for mass interpolations or tags driven by `mt_i` / `mt_n`. If `T1` and `T2` do not reference `mt_i` or `mt_n`, that window is split sequentially across all segments by arc length.
+   * In **`Path` + `Points`:** automatically expands `N - 1` editable `\t` rows for individual segment control.
+   * In **`Tray.`:** expands `N - 1` rows when `path_data` is static; when driven by a variable or wired node (such as `Shape/Library`), shows **1 template row** that also splits `T1`/`T2` sequentially when not using `mt_i`/`mt_n`.
+   * When `T1` or `T2` is left blank, timing is split automatically by segment distance.
+7. **`jitter` controls:** `dx`, `dy` (amplitude in pixels), `dur` (step duration, supports expressions like `R(20, 80)`), `seed`, `t1`, `t2`, `accel` (evaluated per step), and `extra_tags`.
+8. **`Close Path` (`close_path`, `advanced` and `trajectory`):** Checkbox identical to `Shape/Walker` that automatically closes an open path by appending a straight segment back to the starting point before traversal or resampling.
 
----
+**Outputs**
+1. **`Data`:** Text or shape wrapped with `\fsp` and `\fscy` spacers. Extra tags on each segment apply only to the main text block, never to the invisible spacers.
 
-### 10.4. Algorithmic Detail and Displacement Kinematics
+**Context Variables**
+* In all three modes the node footer displays **`mt_i`** (1-based segment index) and **`mt_n`** (total segments), ready to use in expressions and extra tags.
+
+**Practical Tips**
+* In `advanced` with `Path` + `Points`, entering `4` in `Points` expands 3 `\t` rows so you can tune each segment individually.
+* In `jitter`, setting `dur = R(20, 80)` produces more organic shake than a fixed step.
+* Switching between `Tray.` and `Path`, or `Step` and `Points`, preserves existing wired connections.
+* **Chaining and combining multiple `Move by Return` nodes:** You can chain several `Move by Return` nodes in series (`Data -> Text`) or combine them via `Basics/Concatenate`, `Basics/Dynamic Format`, or `System/Script Code`. Pyxis keeps a single spacer/pivot frame, preserves the first node's initial offset, resolves zero-crossings between nodes, and compiles all transitions cleanly without duplicating the text.
 
 ```
-Vector Route:     P0 (0,0) ─────── P1 (7.5px) ─────── P2 (15px) ─────── P3 (22.5px)
-Mapped Time:      t1               st1 ─── et1        st2 ─── et2       t2
-Normal Progress:  0.0              (d1/D)^accel       (d2/D)^accel      1.0
+[Move by Return 1: advanced] ──► Data ──► Text ──► [Move by Return 2: jitter] ──► Data ──► Return ──► [System/Output]
 ```
 
-Given $M$ sampled points $\{P_0, P_1, \dots, P_{M-1}\}$ with cumulative distances $d_k$ and total distance $D = d_{M-1}$:
-1. For each segment $k \in [1, M-1]$:
-   $$\tau_1 = \left(\frac{d_{k-1}}{D}\right)^{\text{accel}}, \quad \tau_2 = \left(\frac{d_k}{D}\right)^{\text{accel}}$$
-   $$s_t = \text{round}(t_1 + (t_2 - t_1) \cdot \tau_1)$$
-   $$e_t = \text{round}(t_1 + (t_2 - t_1) \cdot \tau_2)$$
-2. Inject transition:
-   $$\backslash\text{t}(s_t, e_t, \backslash\text{fscx}P_{x,k}\backslash\text{fscy}P_{y,k})$$
-
----
-
-### 10.5. Synergies and Practical Workflow Examples
-* **Path-Following Animations:** Route output `Spline` from `Bezier Curve` into `Shape (d)` of `Move Tag` to transport glyphs along Bézier splines with acceleration control.
-
-### 10.6. Practical Production Example
-* **Non-Linear Kinematic Displacement with Exponential Acceleration:**
-  Generating a 3-segment spatial route over $300\text{ ms}$ with quadratic easing ($\text{accel}=2.0$) from $(100, 200)$ to $(250, 250)$ at a sampling step of $50\text{ px}$:
-
-  ```
-  [Functions/Move Tag: mode=trajectory, step_px=50, accel=2.0, t1=0, t2=300]
-     shape: "m 100 200 l 170 200 l 250 250" ──► Data ──► Tags In ──► [System/Output]
-                                                                     Return: "Text"
-  ```
-
-  * **Metric Sampling and Acceleration ($\Delta t = 300\text{ ms}$, $D = 164.34\text{ px}$):**
-    * Segment 0 ($d_0 = 0.0$): $\tau_0 = 0.0 \to t = 0\text{ ms}$, coordinates $(100.0, 200.0)$.
-    * Segment 1 ($d_1 = 70.0$): $\tau_1 = (70.0 / 164.34)^2 \approx 0.181 \to s_{t1} = 54\text{ ms}$, coordinates $(170.0, 200.0)$.
-    * Segment 2 ($d_2 = 164.34$): $\tau_2 = 1.0 \to s_{t2} = 300\text{ ms}$, coordinates $(250.0, 250.0)$.
-  * **Emitted ASS Tag Block:**
-    `{\an7\q2\pos(100.00,200.00)\fscx100.00\fscy100.00\t(0,54,2.00,\fscx170.00\fscy200.00)\t(54,300,2.00,\fscx250.00\fscy250.00)\p1}m 0 0 m 100 100 {\p0}Text`
-
----
-
-## 11. Node `Functions/Move Text` (Coordinated Inline Typographic Motion)
-
-* **Canonical Category:** `Functions` (UI: *Functions / Move Text*)
-* **Purpose:** Produces complex kinematic animations on text strings without breaking paragraph layout or altering natural font metrics. Employs a dual-axis differential compensation architecture using font spacing (`\fsp`) for the X axis and vertical scaling (`\fscy`) for the Y axis, enclosing text between invisible anchors.
-
-![Functions/Move Text](img/move_text.png)
-
----
-
-### 11.1. Input Ports and Body Properties (*Inputs & Properties*)
-1. **`Text` (`text`):** Text string or ASSdraw shape. If empty, automatically extracts the text of the active syllable or character in context.
-2. **`Delta X` (`dx`):** Total Cartesian displacement along the X axis (px).
-3. **`Delta Y` (`dy`):** Total Cartesian displacement along the Y axis (px).
-4. **`Offset X` (`ox`):** Fixed initial offset along the X axis (px).
-5. **`Offset Y` (`oy`):** Fixed initial offset along the Y axis (px).
-6. **`Shape (d)` (`shape` / `trajectory`):** Optional ASSdraw path replacing $\Delta X, \Delta Y$ for curved trajectories. Accepts pure paths or shapes with previous tags; isolates geometry without crashing and discards trajectory tags, leaving the spacer layout hack fully intact.
-7. **`Points` (`points`):** Discrete control points list for waypoint routing.
-8. **`Step (px)` (`step_px`):** Resampling step for vector paths. (Default: `7.5`).
-9. **`Start Time (t1)` (`t1`):** Motion start timestamp (ms). (Default: `0`).
-10. **`End Time (t2)` (`t2`):** Motion end timestamp (ms). (Default: `"fx.dur"`).
-11. **`Acceleration` (`accel`):** Kinematic acceleration exponent. (Default: `1.0`).
-
----
-
-### 11.2. Output Ports (*Outputs*)
-1. **`[1.1] Text`:** Modularized ASS typographic structure containing dual horizontal and vertical compensation blocks:
-   $$\text{Block}_{V1} \cdot \text{Block}_{H1} \cdot \{\backslash\text{r}\text{tags}\backslash\text{q2}\}\text{Text} \cdot \text{Block}_{H2} \cdot \text{Block}_{V2}$$
-
----
-
-### 11.3. Algorithmic Detail and Inline Compensation Architecture
-
-```
-Generated Structure:
-[ Compensating Linebreak \N Y1 ]
-[ Hidden Dot '.' with \fspX1 ] ─── [ PRIMARY TEXT ] ─── [ Hidden Dot '.' with \fspX2 ]
-[ Compensating Linebreak \N Y2 ]
-```
-
-To move text without modifying neighbouring character flow or relying on screen-space `\pos` coordinates:
-1. **Horizontal Axis ($X$):** Injects two transparent dot characters `.` (`\alpha&HFF&`) flanking the text. Modulating spacing `\fsp` with doubled offsets $2 \cdot \Delta X$ shifts text smoothly left/right while maintaining line width.
-2. **Vertical Axis ($Y$):** Injects forced line breaks `\N` with micro-drawings scaled via `\fscy` to shift the active line up/down without breaking the global baseline.
-
----
-
-### 11.4. Synergies and Practical Workflow Examples
-* **Smooth Drop-In Entrances:** Use `Move Text` with `Delta Y = -30` and `Accel = 2.0` during phase `presyl` to create an entrance where each syllable smoothly floats down onto the baseline when sung.
-
-### 11.5. Practical Production Example
-* **Vertical Drop-In Syllable Entrance Without Breaking Line Layout:**
-  Animating a $25\text{ px}$ vertical entrance drop across the first $250\text{ ms}$ of the syllable using typographic spacing and forced break compensation:
-
-  ```
-  [Variables/Sys Var: var_name=syl.text] ──► Text ─────────────────┐
-                                                                   ▼
-  [Functions/Move Text: dy=-25, t1=0, t2=250, accel=1.5] ──► Text ──► Return ──► [System/Output]
-  ```
-
-  * **Transformation Mechanics:**
-    The node computes the metric width of anchor glyph `.` ($w_{\text{dot}} = 7.5\text{ px}$), encapsulating syllable text between two invisible characters with `\alpha&HFF&` and compensating the vertical axis via a scaled `\fscy` block following a forced line break `\N`.
-  * **Generated ASS Dialogue Line:**
-    `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\p0\alpha&HFF&.}{\fscy100\t(0,250,1.5,\fscy0)\p1}m 0 0 l 1 0 l 1 25 l 0 25{\p0}\N{\r\q2}Ka{\p0\alpha&HFF&.}`
+> **Incompatibility with `Basics/Builder`:** `Move by Return` is incompatible with `Basics/Builder` by design. Because it relies on `\N` line-break spacers and `\fsp` to shift the block, combining it with `{\r}`-separated pieces on a single line either stacks vertical rows or resets horizontal displacement after the first `{\r}`. To animate individual pieces inside `Builder`, use `Functions/Shadtrick`; to move the entire assembled `Builder` block as a single unit, use `Functions/Move by Tags` wired to `System/Output.Tags`.
 
 ---
 
@@ -1071,7 +1050,7 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 ---
 
 ### 13.1. Header Mode Combos
-1. **`Outline` (`outline_v2` / `border`):** Samples equidistant points along vector perimeter boundaries.
+1. **`Outline` (`outline`):** Samples equidistant points along vector perimeter boundaries.
 2. **`Inner Fill` (`inner_fill`):** Generates a regular grid of points inside the shape, verifying geometric inclusion via Ray-Casting parity tests.
 
 ---
@@ -1083,14 +1062,15 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 4. **`RedrawDist` (`redraw_dist`):** Maximum segment redraw tract length in pixels (*redraw tract*). Subdivides long linear segments and discretises cubic Bézier curves (`b ...`) into a sequence of linear mini-segments (`l ...`) of maximum length `redraw_dist`. When set to `0` (canonical default), preserves the geometry and curvature of the original path intact without linear approximations. (Default: `0.0`).
 5. **`Seed` (`seed`):** Deterministic seed governing stochastic position fluctuation (*jitter*). When `seed > 0`, enables random jitter applied to each particle within a uniform range proportional to density ($\pm 0.5 \times \text{density}\text{ px}$). When `seed <= 0` (default: `0`), no jitter is applied and particles are placed at exact sampled coordinates. (Default: `0`).
 6. **`Close Path` (`close_path`):** Toggle checkbox that explicitly closes open contours on the source path (connecting the final vertex back to the initial anchor) prior to curve redrawing or particle sampling. (Default: `False`).
-7. **`Scale` (`scale`):** Multiplier applied to particle swarm coordinates. (Default: `1.0`).
-8. **`Anchor` (`anchor`):** Interactive cyclic button matching the standard *Piece Anchor* profile found across tessellation nodes (`Slicer`, `Array`, `Union & Divide`). Governs how local particle coordinates and the rotation origin `\org` are projected onto the subtitle canvas:
+7. **`Ignore Holes` (`outer_only`):** Toggle checkbox available only in `Outline` mode. When enabled, discards internal holes (such as the counters inside letters like `o`, `e`, or `B`) and keeps only outer contours, whilst preserving islands nested inside a hole (for example, a letter enclosed within a frame). (Default: `False`).
+8. **`Scale` (`scale`):** Multiplier applied to particle swarm coordinates. (Default: `1.0`).
+9. **`Anchor` (`anchor`):** Interactive cyclic button matching the standard *Piece Anchor* profile found across tessellation nodes (`Slicer`, `Array`, `Union & Divide`). Governs how local particle coordinates and the rotation origin `\org` are projected onto the subtitle canvas:
    * **`pieces` (Canonical default):** Each micro-particle is positioned at its autonomous screen-space coordinates `\pos(x, y)` relative to its glyph or path centroid, while setting `\org(x, y)` precisely at its own geometric centre. This allows subsequent downstream transformations (such as `\frz` spins, `\fscx/\fscy` scaling, or shearing) to rotate each particle independently around its own pivot.
    * **`relative`:** Preserves coordinates relative to the parent text or shape base centroid without asserting `pos_overridden`.
    * **`parent_org`:** Positions the particle at its absolute screen coordinates `\pos(x, y)`, but pins `\org` to the parent text or line origin (`parent_x, parent_y`), enabling coordinated orbital rotations around the source glyph.
    * **`pos`:** Positions the particle at its absolute screen coordinates `\pos(x, y)` without emitting an explicit `\org` override (`has_org = False`).
    * **`absolute`:** Bakes screen coordinates directly into the vector path vertices (`m x y ...`), pinning `\pos` to parent origin and clearing `pos_overridden`.
-9. **`Order` (`order`):** Interactive cyclic button for 2D spatial sorting (*Numpad Order*) governing iteration index assignment (`p_i`):
+10. **`Order` (`order`):** Interactive cyclic button for 2D spatial sorting (*Numpad Order*) governing iteration index assignment (`p_i`):
    * `"79"`: Top-Left to Bottom-Right (*TL $\to$ BR*).
    * `"97"`: Top-Right to Bottom-Left (*TR $\to$ BL*).
    * `"13"`: Bottom-Left to Top-Right (*BL $\to$ TR*).
@@ -1119,6 +1099,7 @@ Numeric values are emitted as clean integers if fractional parts are zero, or ro
 #### Injected Context Variables:
 * `p_i` / `tp_i`: Active particle index ($1 \dots N$).
 * `p_n` / `tp_n` / `maxloop`: Total particle count ($N$).
+* `p_x`, `p_y`: Screen-space $X$ and $Y$ coordinates of the active particle.
 * `x, y` / `fx_pos_x, fx_pos_y`: Absolute Cartesian coordinates of active particle.
 
 ---
@@ -1166,7 +1147,7 @@ Prior to evaluating perimeter or interior grid sampling:
   ```
   [Shape/Library: "Star"] ──► Particle ────────────────────────────┐
                                                                    ▼
-  [Functions/Particles: mode=outline_v2, density=8.0, order="5"] ──► Shp Out ──► Return ──► [System/Output]
+  [Functions/Particles: mode=outline, density=8.0, order="5"] ──► Shp Out ──► Return ──► [System/Output]
      Path / Origin: syl.shape
   ```
 
@@ -1295,6 +1276,9 @@ $$t_{\text{eased}} = \begin{cases} t^{\text{accel}} & \text{if } \text{accel} > 
 5. **`[1.5] Y`:** Discrete vertical coordinate $Y$ on the path (px).
 6. **`[1.6] Length`:** Total arc length $L_{\text{total}}$ of the guide path in pixels.
 
+#### Injected Context Variables:
+* `tp_x`, `tp_y`: Screen-space $X$ and $Y$ coordinates of the active glyph along the path.
+
 ---
 
 ### 15.4. Algorithmic Detail and Curvature Kinematics
@@ -1415,3 +1399,122 @@ TrueType/OpenType Font ───> FontVectorEngine (Win32 GDI 64x Subpixel) ─�
     `FontVectorEngine` vectorises glyphs at 64x native subpixel resolution producing normalised cubic curves `m ... b ...`, measuring $W = 42\text{ px}, H = 48\text{ px}$, and retaining the typographic barycentric offset.
   * **ASS Dialogue Line Emitted in the Script:**
     `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\an5\pos(320,240)\p1}m 0 25 b 0 10 12 0 25 0 b 38 0 50 10 50 25 ...{\p0}`
+
+---
+
+## 17. Node `Functions/Colorset` (Global Video-Time Colour Scheduler)
+
+* **Canonical Category:** `Functions` (UI: *Functions / Colorset*)
+* **Purpose:** Assigns colours globally according to the absolute video timeline. When the full lifetime of a syllable or line lies under a single active colour, it emits only the static ASS colour tag; when one or more colour changes occur mid-lifetime, it emits only the corresponding `\t(...)` transforms without prepending a base colour tag.
+
+![Functions/Colorset](img/colorset.png)
+
+### 17.1. Header Controls, Input Ports and Body Properties (*Inputs & Properties*)
+
+**Title Bar Controls (`+` and `-`)**
+* **`+`:** Located on the top-right of the title bar. Appends a new empty colour row with its own left-hand input port (`Color N`) and automatically adjusts the node height.
+* **`-`:** Located beside `+` in the title bar. Removes the last row (always keeping a minimum of 1 active row) and recalculates the node size.
+
+**Per-Row Inputs and Properties (`stops`)**
+1. **`Color 1`, `Color 2`, ... (`Color N`):** Optional input port on the left of each row. Accepts an ASS (`&HBBGGRR&`) or hexadecimal (`#RRGGBB`) colour from another node (such as `Basics/Color Picker` or `Functions/Color Gradient`). When wired, this input takes precedence over the row's colour swatch on each iteration.
+2. **Colour swatch (`color`):** Clicking opens the interactive Pyxis colour picker with live preview updates on the row. (Default: `"#FFFFFF"`).
+3. **Global time (`time`, hint `global time`):** Absolute video timestamp when that row's colour takes effect. Clicking opens inline editing directly on the node (`Enter` confirms, `Escape` cancels). Accepts `H:MM:SS.mmm` (e.g. `0:01:23.450`), Aegisub `H:MM:SS.cc` format (e.g. `0:01:23.45`), or raw milliseconds (`83450`), always normalising display to `H:MM:SS.mmm`. When empty, it shows the `global time` placeholder hint and evaluates as `0:00:00.000` (`0 ms`). (Default: `""`).
+4. **Smoothing (`smooth`, hint `t dur`):** Duration in milliseconds of the smooth transition towards the row's colour. When empty, it shows the `t dur` placeholder hint and behaves like `0` (instant hard cut). (Default: `""`).
+
+**Footer Selector**
+5. **`Tag` (`tag_type`):** Cyclic button that steps through all 16 canonical ASS colour tags and Dark Tag combinations on each click: single channels (`\1c`, `\2c`, `\3c`, `\4c`, `\c`), pairs (`\12c`, `\13c`, `\14c`, `\23c`, `\24c`, `\34c`), trios (`\123c`, `\124c`, `\134c`, `\234c`), and full quartet (`\1234c`). Multi-channel combinations are automatically expanded into standard ASS tags for both static output and inside `\t(...)`. (Default: `"\1c"`).
+
+---
+
+### 17.2. Output Ports (*Outputs*)
+1. **`[1.1] ASS Color` (label `Color`):** Emits only the raw ASS colour code (`&HBBGGRR&`) active at the start of the object, without tag prefixes or `\t(...)`, or `""` when the object starts before the first configured colour.
+2. **`[1.2] Tags`:** Emits only the `\t(...)` transforms in chronological order when one or more colour changes cross the object's lifetime, the static ASS colour tag when the full lifetime lies under an active colour, or `""` when the object ends before the first configured colour.
+
+---
+
+### 17.3. Temporal Behaviour on Screen
+
+```
+Global video timeline:
+0:00:00.000          0:00:15.000        0:00:15.400         0:00:30.000
+|----- #FFFFFF ------|-- smooth 400ms --|----- #FF3366 -----|
+
+Syllable A (0:00:10.000 to 0:00:12.000) -> falls wholly in #FFFFFF:
+  Emits: \1c&HFFFFFF&
+
+Syllable B (0:00:14.000 to 0:00:16.000) -> crosses smooth at 15.000:
+  Emits: \t(1000,1400,\1c&H6633FF&)
+```
+
+* **No prepended base colour:** Whenever one or more transforms occur during the object's lifetime, `Functions/Colorset` emits only the `\t(...)` blocks without prepending a base colour tag. `System/Output` (and your style or earlier tags) decides which colour is active before the change.
+* **Before the first configured colour:** If the object ends before the first row's timestamp, the node returns an empty string (`""`) so it does not override the style colour.
+* **Instant hard cut (`smooth = 0`):** When a cut occurs mid-lifetime, it emits `\t(t,t+1,\1c...)` to guarantee a clean jump in Aegisub and VSFilter/libass. If the cut lands exactly on the object's start time, the new colour is applied directly as a static tag without an unnecessary `\t`.
+* **Objects starting or ending mid-transition:** The node automatically calculates the exact intermediate colour at the start or end boundary so consecutive syllables blend seamlessly with no visible jumps.
+* **Automatic chronological sorting:** You may enter rows in any visual order inside the node; during each iteration, `Functions/Colorset` automatically sorts all stops chronologically by global video time.
+
+---
+
+### 17.4. Practical Production Example and Tips
+
+**Global Palette Changes Synchronised with Video Scenes:**
+
+```
+[Functions/Colorset] ──► Tags (\13c) ──► Tags ──► [System/Output]
+  Row 1: #FFFFFF | 0:00:00.000 |   0
+  Row 2: #FF3366 | 0:00:15.000 | 350
+  Row 3: #33CCFF | 0:00:30.000 |   0
+```
+
+* **Syllable from `0:00:05.00` to `0:00:06.20`:** Receives only `{\1c&HFFFFFF&\3c&HFFFFFF&}`.
+* **Syllable from `0:00:14.50` to `0:00:15.80`:** Receives `{\t(500,850,\1c&H6633FF&\3c&H6633FF&)}`.
+* **Syllable from `0:00:29.50` to `0:00:30.50`:** Receives `{\t(500,501,\1c&HFFCC33&\3c&HFFCC33&)}`.
+
+**Practical Tips**
+* Connect `Tags` directly to `System/Output` (or combine it through `Basics/Concatenate`) to drive all colour changes across a full song or opening from a single node without splitting effects into separate styles.
+* Wire the left-hand `Color 1..N` ports from `Basics/Color Picker` if you wish to share a single palette across multiple `Functions/Colorset` nodes (for example, one for primary fill `\1c` and another for border `\3c`).
+
+---
+
+## 18. Node `Functions/Move by Shadtrick` (Move by Shadtrick)
+
+Generates pure ASS displacement override tags using the shadow channel (`\1a&HFF&\3a&HFF&\ko0\xshad...\yshad...`). It does not take text or shape input and emits no pivot rectangle, `\pos`, `\an`, `\shad`, `\fscx`/`\fscy`, or spacer characters, so it works directly with `Basics/Builder`, `\pos`, `\move`, any `\an1..\an9` alignment, and `\clip`/`\iclip`.
+
+![Functions/Move by Shadtrick](img/move_by_shadtrick.png)
+
+### 18.1. Header and Operating Modes
+The mode pill in the top-right corner switches between three modes:
+1. **`Advanced` (`advanced`):** Per-segment control with expandable timing, acceleration, and extra tag rows emitted inside the same `\t(...)`. Includes a second header pill for interpreting `Path / List`:
+   * **`Tray.` (`trajectory`):** Uses the actual vertices of the path or list (Bézier curves are flattened to a straight line between start and end points).
+   * **`Path` (`path`):** Resamples along the real curved contour using `Step` (pixel spacing) or `Points` (fixed count of equidistant stops, non-negative integer).
+2. **`Trajectory` (`trajectory`):** Follows a vector shape or coordinate list smoothly with constant speed distributed by cumulative distance and a single global acceleration (`accel`).
+3. **`Jitter` (`jitter`):** Generates random vibration within `dx` and `dy`, starting and returning to `(min_shad, min_shad)` (or `(0, 0)` when protection is disabled). Allows per-step `dur`, `accel`, and `extra_tags`.
+
+### 18.2. Difference between `Tray.` and `trajectory`
+* In **`Advanced` + `Tray.`** you configure timing (`T1`, `T2`), acceleration (`Accel`), and extra tags independently per segment between vertices.
+* In **`Trajectory`** the entire path is sampled as one continuous motion with uniform speed and one global acceleration.
+
+### 18.3. Inputs and Body Properties
+1. **`Tags` (`tags`):** Base ASS override tags (for example `\4c&HFFFFFF&` to colour the visible shadow). Unless explicitly overridden, the node preserves `\1a&HFF&\3a&HFF&\ko0`.
+2. **`Path / List` (`path_data`):** Accepts an ASSDraw path, a `shape.*` preset, or a list of **relative offsets** (for example in a `Basics/String`: `0, -40; 0, 0` or `0, -40, 0, 0`, **without wrapping outer parentheses** and avoiding absolute screen coordinates such as `syl.center, syl.middle`).
+3. **`Min Shad` (`min_shad`):** Available in all three modes (default `0.01`). In VSFilter and libass, when `\xshad` and `\yshad` reach `0` simultaneously, the shadow disappears and flickers. Any value above `0` nudges origin stops slightly, holds the near-zero axis constant on axial moves, and splits diagonal crossings at the pass-through instant. Set to `0` to disable protection.
+4. **`Step / Points` (`sample_value`):** Visible in `Advanced` (`Path`) and `Trajectory`. In `Step` mode it takes a pixel spacing (minimum `0.5`) and thins intermediate stops shorter than one video frame; in `Points` mode it takes a hardcoded integer.
+5. **`Order` (`order`):** Visible in `Advanced`. Sets traversal order:
+   * `normal`: Start to end.
+   * `invert`: End to start.
+   * `5`: From the centre of the list outward to the edges.
+   * `-5`: From the edges inward to the centre.
+   * `odd_even`: Odd indices first, then even indices.
+   * `rand`: Reproducible random order.
+   * `pingpong`: Forward from start to end and back again.
+6. **`Start Time` (`start_time`):** Visible in `Advanced`. Base timestamp in milliseconds from which `T1` and `T2` are counted. Supports expressions such as `l.start_time + syl.start_time`.
+7. **`\t` Rows (`T1`, `T2`, `Accel`, `Extra tags`):** Visible in `Advanced`. When using `Path` + `Step` (or a multi-segment shape) with a single row that does not reference `sh_i` or `sh_n`, the window between `T1` and `T2` is split proportionally by segment length. Extra tags are emitted inside the same `\t(...)`.
+8. **`Close Path` (`close_path`):** Visible in `Advanced` and `Trajectory` (hidden in `Jitter`, which already returns to the origin). Closes open contours with a straight segment back to the first point.
+9. **Context variables (`sh_i`, `sh_n`):** Available in all three modes and shown in the node footer (`sh_i` is the 1-based segment index and `sh_n` is the total).
+
+### 18.4. Outputs
+1. **`Data`:** ASS tag sequence ready to connect to `System/Output.Tags`, `Basics/Concatenate`, or `Basics/Builder.Tags`.
+
+### 18.5. Composition and Compatibility
+* **Multiple `Move by Shadtrick` nodes:** Chain them in series (`Data -> Tags`) or combine them via `Basics/Concatenate`, `Basics/Dynamic Format`, `System/Script Code`, or conditional routers. Pyxis keeps a single `\1a&HFF&\3a&HFF&\ko0` prefix, applies `min_shad` protection across the transition, and inserts a handoff of at least `1 ms` (or `2 ms` when crossing the origin) when the next block starts at a different offset.
+* **Synergy with `Basics/Builder`, `\pos`, and `\move`:** Works both globally and per independent piece inside `Basics/Builder.Tags`, never merging across `{\r}` barriers.
+* **Colours and layers:** Because the shadow trick uses only the `\4c`/`\4a` channel, if you need independent fill, border, and shadow layers, duplicate the branch or drive them separately with a `Loops/MaxLoop`.

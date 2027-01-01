@@ -100,18 +100,14 @@ def _clean_alpha(val, default=0, context=None):
     except:
         return "&H00&"
 
-def _clean_color(val, default="&HFFFFFF&"):
+def _clean_color(val, default="&HFFFFFF&", context=None):
     """Parses and normalises an arbitrary colour input into canonical ASS hex '&HBBGGRR&'.
 
-    Accepts hex strings, CSS-style hex, and RGB colour definitions.
-
-    Args:
-        val (Any): Colour string or hex code.
-        default (str): Fallback colour in ASS format. Defaults to '&HFFFFFF&'.
-
-    Returns:
-        str: Uppercase ASS colour override code '&HBBGGRR&'.
+    Accepts hex strings, CSS-style hex, RGB definitions, and context variables when `context` is provided.
     """
+    if context is not None:
+        from domain.property_schema import resolve_color_value
+        return resolve_color_value(val, context, default=default)
     v_str = str(val).strip()
     if not v_str:
         return default
@@ -217,16 +213,16 @@ def tag_master(context, tag_type="pos", **kwargs):
 
     elif tag in ("c", "1c"):
         c = get_val(["value", "valor", "color", "1c", "c1", "val"], "&HFFFFFF&", pos_idx=0)
-        return f"\\1c{_clean_color(c)}"
+        return f"\\1c{_clean_color(c, context=context)}"
     elif tag == "2c":
         c = get_val(["value", "valor", "color", "2c", "c2", "val"], "&HFFFFFF&", pos_idx=0)
-        return f"\\2c{_clean_color(c)}"
+        return f"\\2c{_clean_color(c, context=context)}"
     elif tag == "3c":
         c = get_val(["value", "valor", "color", "3c", "c3", "val"], "&H000000&", pos_idx=0)
-        return f"\\3c{_clean_color(c)}"
+        return f"\\3c{_clean_color(c, context=context)}"
     elif tag == "4c":
         c = get_val(["value", "valor", "color", "4c", "c4", "val"], "&H000000&", pos_idx=0)
-        return f"\\4c{_clean_color(c)}"
+        return f"\\4c{_clean_color(c, context=context)}"
 
     elif tag == "alpha":
         a = get_val(["value", "valor", "alpha", "val"], 0, pos_idx=0)
@@ -293,7 +289,7 @@ def tag_master(context, tag_type="pos", **kwargs):
 
     elif re.match(r"^[1-4]{2,}c$", tag):
         c = get_val(["value", "valor", "color", "c", "val"], "&HFFFFFF&", pos_idx=0)
-        raw_tag = f"\\{tag}{_clean_color(c)}"
+        raw_tag = f"\\{tag}{_clean_color(c, context=context)}"
         from domain.string_evaluator import expand_custom_dark_tags
         return expand_custom_dark_tags(raw_tag, context)
 
@@ -309,8 +305,13 @@ def tag_master(context, tag_type="pos", **kwargs):
             return f"\\{tag}{clean_n(val)}"
         elif tag in ("an", "b", "i", "u", "s", "k", "kf", "ko", "p", "pbo", "q"):
             return f"\\{tag}{int(clean_n(val))}"
+        elif tag in ("fn", "r"):
+            from domain.property_schema import resolve_text_ref
+            txt_v = get_val(["font", "style", "value", "valor", "val", "v"], "", pos_idx=0)
+            return f"\\{tag}{resolve_text_ref(txt_v, context)}"
         else:
-            return f"\\{tag}{str(val).strip()}"
+            from domain.property_schema import resolve_text_ref
+            return f"\\{tag}{resolve_text_ref(val, context)}"
 
 
 from domain.decorators import pyxis_node
@@ -410,17 +411,19 @@ def node_color_gradient(context, prog="char.i / char.n", colors_str="#95E648,#3E
         str: Interpolated ASS colour hexadecimal string or comma-separated batch sequence.
     """
     from domain.node_engine import _eval_num_expr
+    from domain.property_schema import resolve_color_value, split_top_level
 
     raw_str = str(colors_str if (colors_str is not None and str(colors_str).strip() != "") else kwargs.get("colors", "#95E648,#3E750C,#ED38CA")).strip()
     if not raw_str:
         return "&HFFFFFF&"
 
-    raw_tokens = [t.strip() for t in raw_str.replace(";", ",").replace("\n", ",").split(",") if t.strip()]
+    raw_tokens = [t.strip() for t in split_top_level(raw_str.replace(";", ",").replace("\n", ","), ",") if t.strip()]
     if not raw_tokens:
         raw_tokens = [t.strip() for t in raw_str.split() if t.strip()]
 
     if not raw_tokens:
         return "&HFFFFFF&"
+    raw_tokens = [resolve_color_value(tok, context, default="&HFFFFFF&") for tok in raw_tokens]
 
     tag_clean = str(tag_type if (tag_type is not None and str(tag_type).strip() != "") else kwargs.get("tag", "\\1c")).strip()
     if not tag_clean.startswith("\\"):
@@ -443,7 +446,7 @@ def node_color_gradient(context, prog="char.i / char.n", colors_str="#95E648,#3E
     def _eval_at_t(t_in):
         t_clamped = max(0.0, min(1.0, _apply_easing(t_in)))
         if len(raw_tokens) == 1:
-            return _clean_color(raw_tokens[0])
+            return _clean_color(raw_tokens[0], context=context)
 
         n_segments = len(raw_tokens) - 1
         pos = t_clamped * n_segments
@@ -513,25 +516,374 @@ def node_color_gradient(context, prog="char.i / char.n", colors_str="#95E648,#3E
 
     return _eval_at_t(pct)
 
+
+def parse_colorset_time_ms(raw_value):
+    """Parse a global video timestamp into milliseconds.
+
+    Accepts canonical ``H:MM:SS.mmm`` timestamps, Aegisub centisecond
+    ``H:MM:SS.cc`` strings, ``MM:SS.mmm``, or raw numeric millisecond values.
+    Returns ``0.0`` for empty or unparseable inputs.
+    """
+    if raw_value is None:
+        return 0.0
+    if isinstance(raw_value, (int, float)):
+        return max(0.0, float(raw_value))
+    text = str(raw_value).strip()
+    if not text:
+        return 0.0
+    match = re.match(r"^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:\.(\d+))?$", text)
+    if match:
+        hours = int(match.group(1)) if match.group(1) is not None else 0
+        minutes = int(match.group(2))
+        seconds = int(match.group(3))
+        frac = match.group(4) or ""
+        if len(frac) == 0:
+            ms = 0.0
+        elif len(frac) == 1:
+            ms = int(frac) * 100.0
+        elif len(frac) == 2:
+            ms = int(frac) * 10.0
+        elif len(frac) == 3:
+            ms = float(int(frac))
+        else:
+            ms = float(int(frac[:3])) + float(f"0.{frac[3:]}")
+        return max(0.0, ((hours * 3600) + (minutes * 60) + seconds) * 1000.0 + ms)
+    try:
+        return max(0.0, float(text))
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _format_colorset_tag(tag_type, ass_color):
+    """Format an ASS colour tag, expanding multi-channel Dark Tags."""
+    clean = str(tag_type or "\\1c").strip()
+    if not clean.startswith("\\"):
+        clean = "\\" + clean
+    lower = clean.lower()
+    if lower == "\\c":
+        return f"\\c{ass_color}"
+    m = re.match(r"^\\([1-4]+)c$", lower)
+    if m:
+        return "".join(f"\\{d}c{ass_color}" for d in m.group(1))
+    return f"{clean}{ass_color}"
+
+
+@pyxis_node("Functions", "Colorset", ["Color 1"])
+def node_colorset(
+    context=None,
+    stops=None,
+    tag_type="\\1c",
+    input_colors=None,
+    output_slot_index=0,
+    **kwargs,
+):
+    """Global video-time colour scheduler with automatic ASS transform injection.
+
+    Evaluates a chronologically ordered list of global video-time colour stops
+    against the active object's lifetime ``[fx_start_time, fx_end_time]``:
+    - Does not inject a base colour tag before ``\\t(...)`` transforms; the
+      downstream ``Output`` node decides the colour active before any transition.
+    - When one or more transitions fall inside ``[fx_start_time, fx_end_time]``,
+      emits only the sequential ``\\t(t1,t2,...)`` transforms. Smooth
+      transitions interpolate linearly across ``[time, time + smooth]`` with
+      exact boundary clamping; zero-smoothing hard cuts emit ``\\t(t,t+1,...)``.
+    - When no transition crosses the object's lifetime: emits the static ASS
+      colour tag if the full lifetime lies under an active stop, or ``""`` if
+      the object ends before the first stop.
+    """
+    ctx = context if isinstance(context, dict) else {}
+    raw_stops = stops if isinstance(stops, list) and len(stops) > 0 else [
+        {"color": "#FFFFFF", "time": "0:00:00.000", "smooth": "0"}
+    ]
+    overrides = input_colors if isinstance(input_colors, list) else []
+
+    resolved = []
+    for idx, item in enumerate(raw_stops):
+        if not isinstance(item, dict):
+            continue
+        wire_val = overrides[idx] if idx < len(overrides) else ""
+        wire_str = str(wire_val).strip() if wire_val is not None else ""
+        raw_color = wire_str if wire_str else str(item.get("color", "#FFFFFF")).strip()
+        if not raw_color:
+            raw_color = "#FFFFFF"
+        from domain.property_schema import resolve_color_value
+        rgb = parse_color_to_rgb(resolve_color_value(raw_color, ctx, default="#FFFFFF"))
+        t_ms = parse_colorset_time_ms(item.get("time", "0:00:00.000"))
+        try:
+            smooth_ms = max(0.0, float(str(item.get("smooth", "0")).strip() or "0"))
+        except (ValueError, TypeError):
+            smooth_ms = 0.0
+        resolved.append((t_ms, idx, rgb, smooth_ms))
+
+    if not resolved:
+        return ""
+
+    # Stable chronological sort preserving row order on equal timestamps.
+    resolved.sort(key=lambda entry: (entry[0], entry[1]))
+
+    def _lerp_rgb(c1, c2, u):
+        u_c = max(0.0, min(1.0, float(u)))
+        return (
+            int(round(c1[0] + (c2[0] - c1[0]) * u_c)),
+            int(round(c1[1] + (c2[1] - c1[1]) * u_c)),
+            int(round(c1[2] + (c2[2] - c1[2]) * u_c)),
+        )
+
+    def _sample_color_at(t_global):
+        if t_global < resolved[0][0]:
+            return None
+        cur_rgb = None
+        for i in range(len(resolved)):
+            t_i, _, target_rgb, s_i = resolved[i]
+            if t_global < t_i:
+                break
+            if s_i > 0.0 and t_global < (t_i + s_i):
+                if cur_rgb is None:
+                    return target_rgb
+                return _lerp_rgb(cur_rgb, target_rgb, (t_global - t_i) / s_i)
+            cur_rgb = target_rgb
+        return cur_rgb
+
+    fx_st_raw = ctx.get("fx_start_time")
+    if fx_st_raw is None:
+        fx_st_raw = ctx.get("line_start_time", 0.0)
+    fx_et_raw = ctx.get("fx_end_time")
+    if fx_et_raw is None:
+        fx_et_raw = ctx.get("line_end_time", fx_st_raw)
+
+    try:
+        fx_st = float(fx_st_raw)
+    except (ValueError, TypeError):
+        fx_st = 0.0
+    try:
+        fx_et = float(fx_et_raw)
+    except (ValueError, TypeError):
+        fx_et = fx_st
+    fx_dur = max(0.0, fx_et - fx_st)
+
+    base_rgb = _sample_color_at(fx_st)
+
+    if output_slot_index == 0:
+        return rgb_to_ass_color(*base_rgb) if base_rgb is not None else ""
+
+    transforms = []
+    if fx_dur > 0.0:
+        for i in range(len(resolved)):
+            t_i, _, target_rgb, s_i = resolved[i]
+            is_hard_cut = (s_i <= 0.0)
+            w_start = t_i
+            w_end = (t_i + 1.0) if is_hard_cut else (t_i + s_i)
+
+            # Skip transitions entirely outside the object's active lifetime.
+            if is_hard_cut and w_start <= fx_st:
+                continue
+            if w_end <= fx_st or w_start >= fx_et:
+                continue
+
+            rel_t1 = max(0, int(round(w_start - fx_st)))
+            if is_hard_cut:
+                rel_t2 = rel_t1 + 1
+                end_rgb = target_rgb
+            else:
+                rel_t2 = min(int(round(fx_dur)), int(round(w_end - fx_st)))
+                if rel_t2 < rel_t1:
+                    rel_t2 = rel_t1
+                if fx_et >= w_end:
+                    end_rgb = target_rgb
+                else:
+                    sampled_end = _sample_color_at(fx_et)
+                    end_rgb = sampled_end if sampled_end is not None else target_rgb
+
+            target_ass = rgb_to_ass_color(*end_rgb)
+            target_tag = _format_colorset_tag(tag_type, target_ass)
+            transforms.append(f"\\t({rel_t1},{rel_t2},{target_tag})")
+
+    if transforms:
+        return "".join(transforms)
+
+    # Full lifetime falls inside a single colour: emit static tag only if a stop is active.
+    if base_rgb is None:
+        return ""
+    return _format_colorset_tag(tag_type, rgb_to_ass_color(*base_rgb))
+
 import random
 
+def _split_top_level_time_items(raw_val):
+    """Split a time parameter into top-level items respecting nested delimiters.
+
+    Accepts Python lists/tuples directly or strings separated by commas/semicolons
+    outside parentheses and brackets (e.g. "0, 1000", "[0, 1000]", "max(0, 50), 800").
+    """
+    if raw_val is None:
+        return []
+    if isinstance(raw_val, (list, tuple)):
+        return [x for x in raw_val if x is not None and str(x).strip() != ""]
+
+    s = str(raw_val).strip()
+    if not s:
+        return []
+
+    # Unwrap matching outer list/tuple brackets once
+    if (s.startswith("[") and s.endswith("]")) or (s.startswith("(") and s.endswith(")")):
+        depth = 0
+        wraps_whole = True
+        for idx, ch in enumerate(s):
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+                if depth == 0 and idx < len(s) - 1:
+                    wraps_whole = False
+                    break
+        if wraps_whole and depth == 0:
+            s = s[1:-1].strip()
+            if not s:
+                return []
+
+    parts = []
+    buf = []
+    depth = 0
+    for ch in s:
+        if ch in "([":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch in ",;" and depth == 0:
+            token = "".join(buf).strip()
+            if token:
+                parts.append(token)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _parse_oscillator_intervals(start_time, end_time, default_end, eval_num_fn, ctx):
+    """Parse scalar or list start/end time inputs into explicit (start, end) pairs.
+
+    Broadcasts the last value when list lengths differ so users can pass e.g.
+    start_time="0, 1000", end_time="500, 1500" or start_time="0, 1000", end_time="fx.dur".
+    Explicit end times beyond the line duration are honored without clamping.
+    """
+    st_items = _split_top_level_time_items(start_time)
+    et_items = _split_top_level_time_items(end_time)
+
+    st_vals = [float(eval_num_fn(item, ctx, 0.0)) for item in st_items] if st_items else [0.0]
+    et_vals = [float(eval_num_fn(item, ctx, default_end)) for item in et_items] if et_items else [float(default_end)]
+
+    count = max(len(st_vals), len(et_vals))
+    intervals = []
+    for idx in range(count):
+        s_val = st_vals[idx] if idx < len(st_vals) else st_vals[-1]
+        e_val = et_vals[idx] if idx < len(et_vals) else et_vals[-1]
+        intervals.append((s_val, e_val))
+    return intervals
+
+
+def _compute_wave_resume_state(mid_end, st, n_tags, p_step, p_dilat_step, p_offset_seq, rhythm_steps):
+    """Return (resume_t_rel, resume_i) locked to the oscillator's original wave grid.
+
+    Walks cycles starting at t=0 without drifting:
+    - If mid_end falls inside an active step of cycle k, resumes immediately at
+      (mid_end - st) with that step's index i so phase stays locked to neighbours.
+    - If mid_end falls inside the offset_seq_ms rest gap after cycle k, snaps to
+      the exact start of cycle k+1 so the wave never shifts out of sync.
+    """
+    target_rel = max(0.0, float(mid_end) - float(st))
+    t = 0.0
+    i = 0
+    max_iters = 100000
+    while i < max_iters:
+        if rhythm_steps:
+            curr_step = rhythm_steps[i % len(rhythm_steps)]
+        else:
+            curr_step = max(5.0, p_step + p_dilat_step * i)
+
+        step_end = t + curr_step
+        if target_rel < step_end:
+            if target_rel <= t:
+                return (t, i)
+            return (target_rel, i)
+
+        t = step_end
+        if (i + 1) % n_tags == 0 and p_offset_seq > 0:
+            gap_end = t + p_offset_seq
+            if target_rel < gap_end:
+                return (gap_end, i + 1)
+            t = gap_end
+        i += 1
+    return (target_rel, i)
+
+
+def _extract_t_bounds(raw_tags, eval_num_fn, ctx):
+    """Extract (first_t1, last_t2) from top-level ASS \\t(t1, t2, ...) blocks.
+
+    Walks balanced parentheses so nested expressions inside \\t arguments are
+    preserved cleanly. Returns None when no valid \\t(t1, t2, ...) block exists.
+    """
+    if not raw_tags:
+        return None
+    s = str(raw_tags)
+    n = len(s)
+    idx = 0
+    first_t1 = None
+    last_t2 = None
+    while idx < n - 2:
+        if s[idx] == "\\" and s[idx + 1] == "t" and s[idx + 2] == "(":
+            depth = 1
+            j = idx + 3
+            while j < n and depth > 0:
+                ch = s[j]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                j += 1
+            if depth == 0:
+                inner = s[idx + 3:j - 1]
+                args = _split_top_level_time_items(inner)
+                if len(args) >= 3:
+                    try:
+                        t1_val = float(eval_num_fn(args[0], ctx, 0.0))
+                        t2_val = float(eval_num_fn(args[1], ctx, t1_val))
+                    except Exception:
+                        t1_val = None
+                        t2_val = None
+                    if t1_val is not None and t2_val is not None:
+                        if first_t1 is None:
+                            first_t1 = t1_val
+                        last_t2 = t2_val
+                idx = j
+                continue
+        idx += 1
+    if first_t1 is None or last_t2 is None:
+        return None
+    return (first_t1, max(first_t1, last_t2))
+
+
 @pyxis_node("Functions", "Tag Oscillator", [
-    "Start Time", "End Time", "Step (ms)", "Trans (ms)",
-    "Duty Cycle", "Tags", "Accel", "Dilate Step",
-    "Dilate Trans", "Seq Offset", "Rhythm Pattern"
+    "Start Time", "End Time", "Tags", "Custom Trans In Mid",
+    "Step (ms)", "Trans (ms)", "Duty Cycle", "Accel",
+    "Dilate Step", "Dilate Trans", "Seq Offset", "Rhythm Pattern"
 ])
 def tag_oscillator_node(
     context=None,
     start_time=None,
     end_time=None,
     step_ms=200.0,
-    trans_ms=50.0,
+    trans_ms=None,
     duty_cycle=None,
     tags=r"\frz30\fry20,\frz-20\fry-20",
     accel=1.0,
     dilat_step_ms=0.0,
     dilat_trans_ms=0.0,
     offset_seq_ms=0.0,
+    custom_trans_in_mid="",
     rhythm_pattern="",
     oscillation_mode=None,
     order_mode=None,
@@ -541,66 +893,82 @@ def tag_oscillator_node(
     """Continuous periodic ASS tag oscillation generator (Standard Polars).
 
     Generates recurring modulated transition blocks \\t(t1, t2, [accel], tags)
-    cycling between discrete polar states or multi-state sequences across a duration.
-    Supports step/transition dilation, sequence offsets, duty cycle adjustments,
-    and discrete rhythm patterns.
+    cycling between discrete polar states or multi-state sequences across one or
+    multiple start/end time intervals. Supports rest periods between full tag
+    cycles (offset_seq_ms), free intermediate \\t(...) injection via
+    custom_trans_in_mid (without auto-wrapping: stops the wave at the first
+    \\t start time and resumes from the last \\t end time), step/transition
+    dilation, duty cycle adjustments, and discrete rhythm patterns without
+    forcing default tags or clamping explicit end times to the line duration.
 
     Args:
         context (dict, optional): Active DAG execution context.
-        start_time (float | str, optional): Starting timestamp in milliseconds. Defaults to 0.0.
-        end_time (float | str, optional): Ending timestamp in milliseconds. Defaults to effect duration.
+        start_time (float | str | list, optional): Start timestamp(s) in ms. Defaults to 0.0.
+        end_time (float | str | list, optional): End timestamp(s) in ms. Defaults to effect duration.
         step_ms (float | str, optional): Steady-state duration per oscillation step. Defaults to 200.0.
-        trans_ms (float | str, optional): Interpolation transition time between states. Defaults to 50.0.
+        trans_ms (float | str, optional): Interpolation transition time in ms. Empty or 0 auto-matches step_ms (0.5x in pulse mode).
         duty_cycle (float | str, optional): Relative proportion of step duration in [0.0, 1.0].
         tags (str | list, optional): Comma-separated or list of target state ASS tags.
         accel (float | str, optional): Exponential acceleration factor for \\t blocks. Defaults to 1.0.
         dilat_step_ms (float | str, optional): Progressive dilation delta applied to step intervals.
         dilat_trans_ms (float | str, optional): Progressive dilation delta applied to transition intervals.
-        offset_seq_ms (float | str, optional): Phase shift offset applied to the oscillation sequence.
+        offset_seq_ms (float | str, optional): Rest period in ms inserted after each full cycle of tags.
+        custom_trans_in_mid (str | list, optional): Free ASS \\t(...) block(s) inserted verbatim inside the wave; ignored if no \\t(t1, t2, ...) block is present.
         rhythm_pattern (str, optional): Custom rhythm pattern descriptor string.
-        oscillation_mode (str, optional): Oscillation cycle profile (e.g. 'cycle', 'pingpong', 'random').
-        order_mode (str, optional): Order direction for sequencing.
-        output_slot_index (int, optional): Output port index (0: generated tags string).
+        oscillation_mode (str, optional): Oscillation cycle profile (e.g. 'wave', 'steps', 'pulses', 'rhythmic', 'custom').
+        order_mode (str, optional): Order direction for sequencing ('sequential', 'pingpong', 'random', 'shuffle').
+        output_slot_index (int, optional): Output port index (0: tags, 1: current val, 2: keyframes, 3: values).
         **kwargs: Additional parameters and legacy socket inputs.
 
     Returns:
-        str: Continuous sequence of ASS \\t(...) blocks modulating the specified tags.
+        str | list: Sequence of ASS \\t(...) blocks or structured slot output.
     """
     from domain.node_engine import _eval_num_expr
+    from domain.string_evaluator import eval_string_template
 
     ctx = context if isinstance(context, dict) else {}
     unit = ctx.get("active_unit")
     line = ctx.get("line")
 
-    if start_time is None or str(start_time).strip() == "":
-        st = 0.0
+    if "effect_dur" in ctx and float(ctx.get("effect_dur", 0)) > 0:
+        default_end = float(ctx["effect_dur"])
+    elif unit is not None and hasattr(unit, "duration") and float(getattr(unit, "duration", 0)) > 0:
+        default_end = float(unit.duration)
+    elif unit is not None and hasattr(unit, "end_time") and hasattr(unit, "start_time"):
+        default_end = float(unit.end_time - unit.start_time)
+    elif "fx_dur" in ctx and float(ctx.get("fx_dur", 0)) > 0:
+        default_end = float(ctx["fx_dur"])
+    elif line is not None and hasattr(line, "duration") and float(getattr(line, "duration", 0)) > 0:
+        default_end = float(line.duration)
     else:
-        st = float(_eval_num_expr(start_time, ctx, 0.0))
+        default_end = float(ctx.get("end_time", getattr(unit, "end_time", 1000.0)))
 
-    if end_time is None or str(end_time).strip() == "":
-        if "effect_dur" in ctx and float(ctx.get("effect_dur", 0)) > 0:
-            et = float(ctx["effect_dur"])
-        elif unit is not None and hasattr(unit, "duration") and float(getattr(unit, "duration", 0)) > 0:
-            et = float(unit.duration)
-        elif unit is not None and hasattr(unit, "end_time") and hasattr(unit, "start_time"):
-            et = float(unit.end_time - unit.start_time)
-        elif "fx_dur" in ctx and float(ctx.get("fx_dur", 0)) > 0:
-            et = float(ctx["fx_dur"])
-        elif line is not None and hasattr(line, "duration") and float(getattr(line, "duration", 0)) > 0:
-            et = float(line.duration)
-        else:
-            et = float(ctx.get("end_time", getattr(unit, "end_time", 1000.0)))
-    else:
-        et = float(_eval_num_expr(end_time, ctx, 1000.0))
-
-    dur = max(1.0, et - st)
+    intervals = _parse_oscillator_intervals(start_time, end_time, default_end, _eval_num_expr, ctx)
 
     p_step = float(_eval_num_expr(step_ms, ctx, 200.0))
-    p_trans = float(_eval_num_expr(trans_ms, ctx, 50.0))
+    if trans_ms is None or str(trans_ms).strip() == "":
+        p_trans = 0.0
+    else:
+        p_trans = float(_eval_num_expr(trans_ms, ctx, 0.0))
     p_accel = float(_eval_num_expr(accel, ctx, 1.0))
     p_dilat_step = float(_eval_num_expr(dilat_step_ms, ctx, 0.0))
     p_dilat_trans = float(_eval_num_expr(dilat_trans_ms, ctx, 0.0))
     p_offset_seq = float(_eval_num_expr(offset_seq_ms, ctx, 0.0))
+
+    if isinstance(custom_trans_in_mid, (list, tuple)):
+        mid_raw_source = "".join(str(x) for x in custom_trans_in_mid if x is not None).strip()
+    else:
+        mid_raw_source = str(custom_trans_in_mid or "").strip()
+    mid_eval = ""
+    mid_bounds = None
+    if mid_raw_source:
+        try:
+            mid_eval = str(eval_string_template(mid_raw_source, ctx) or "").strip()
+        except Exception:
+            mid_eval = mid_raw_source
+        mid_bounds = _extract_t_bounds(mid_eval, _eval_num_expr, ctx)
+        if mid_bounds is None:
+            mid_eval = ""
 
     if isinstance(tags, (list, tuple)):
         tag_list = [str(x).strip() for x in tags if str(x).strip()]
@@ -630,71 +998,121 @@ def tag_oscillator_node(
     is_strobe = ("strobe" in mode_osc or "destello" in mode_osc or "step" in mode_osc or "flashes" in mode_osc)
 
     keyframes = []
-    t_curr = 0.0
-    i = 0
-    prev_idx = -1
+    raw_flags = []
+    n_tags = len(tag_list)
+    for st, et in intervals:
+        dur = max(1.0, et - st)
+        t_curr = 0.0
+        i = 0
+        prev_idx = -1
+        mid_inserted = False
 
-    while t_curr < dur:
-        if rhythm_steps:
-            curr_step = rhythm_steps[i % len(rhythm_steps)]
-        else:
-            curr_step = max(5.0, p_step + p_dilat_step * i)
+        while t_curr < dur:
+            if mid_bounds is not None and not mid_inserted:
+                mid_start, mid_end = mid_bounds
+                if st + t_curr >= mid_start:
+                    keyframes.append((int(round(mid_start)), int(round(mid_end)), mid_eval, 1.0))
+                    raw_flags.append(True)
+                    mid_inserted = True
+                    resume_t, resume_i = _compute_wave_resume_state(
+                        mid_end, st, n_tags, p_step, p_dilat_step, p_offset_seq, rhythm_steps
+                    )
+                    t_curr = resume_t
+                    i = resume_i
+                    prev_idx = -1
+                    continue
 
-        if is_strobe:
-            curr_trans = 0.0
-        elif duty_cycle is not None and str(duty_cycle).strip() != "":
-            dc_val = float(_eval_num_expr(duty_cycle, ctx, 0.5))
-            curr_trans = curr_step * max(0.01, min(1.0, dc_val))
-        else:
-            curr_trans = p_trans + p_dilat_trans * i
-            if curr_trans <= 0 and ("onda" in mode_osc or "wave" in mode_osc):
-                curr_trans = curr_step
-            elif curr_trans <= 0 and ("pulso" in mode_osc or "pulse" in mode_osc):
-                curr_trans = curr_step * 0.5
-            elif curr_trans <= 0 and not is_strobe:
-                curr_trans = curr_step
+            if rhythm_steps:
+                curr_step = rhythm_steps[i % len(rhythm_steps)]
+            else:
+                curr_step = max(5.0, p_step + p_dilat_step * i)
 
-        curr_trans = min(curr_step, max(0.0, curr_trans))
+            if is_strobe:
+                curr_trans = 0.0
+            elif duty_cycle is not None and str(duty_cycle).strip() != "":
+                dc_val = float(_eval_num_expr(duty_cycle, ctx, 0.5))
+                curr_trans = curr_step * max(0.01, min(1.0, dc_val))
+            else:
+                curr_trans = p_trans + p_dilat_trans * i
+                if curr_trans <= 0 and ("onda" in mode_osc or "wave" in mode_osc):
+                    curr_trans = curr_step
+                elif curr_trans <= 0 and ("pulso" in mode_osc or "pulse" in mode_osc):
+                    curr_trans = curr_step * 0.5
+                elif curr_trans <= 0 and not is_strobe:
+                    curr_trans = curr_step
 
-        n_tags = len(tag_list)
-        if "pong" in mode_ord or "ping" in mode_ord:
-            cycle = (2 * n_tags - 2) if n_tags > 1 else 1
-            mod = i % cycle
-            tag_idx = mod if mod < n_tags else (2 * n_tags - 2 - mod)
-        elif "rand" in mode_ord or "aleatorio" in mode_ord:
-            rnd = random.Random(42 + i)
-            tag_idx = rnd.randint(0, n_tags - 1)
-        elif "shuff" in mode_ord:
-            rnd = random.Random(42 + i)
-            candidates = [k for k in range(n_tags) if k != prev_idx] or [0]
-            tag_idx = rnd.choice(candidates)
-        else:
-            tag_idx = i % n_tags
+            curr_trans = min(curr_step, max(0.0, curr_trans))
 
-        prev_idx = tag_idx
-        tag_str = tag_list[tag_idx]
+            if "pong" in mode_ord or "ping" in mode_ord:
+                cycle = (2 * n_tags - 2) if n_tags > 1 else 1
+                mod = i % cycle
+                tag_idx = mod if mod < n_tags else (2 * n_tags - 2 - mod)
+            elif "rand" in mode_ord or "aleatorio" in mode_ord:
+                rnd = random.Random(42 + i)
+                tag_idx = rnd.randint(0, n_tags - 1)
+            elif "shuff" in mode_ord:
+                rnd = random.Random(42 + i)
+                candidates = [k for k in range(n_tags) if k != prev_idx] or [0]
+                tag_idx = rnd.choice(candidates)
+            else:
+                tag_idx = i % n_tags
 
-        t1 = int(round(st + t_curr))
-        if is_strobe or curr_trans <= 0:
-            t2 = t1
-        else:
-            t2 = int(round(st + t_curr + curr_trans))
-            if t2 > st + dur:
-                t2 = int(round(st + dur))
-            elif (t_curr + curr_step >= dur) and (p_trans <= 0 or curr_trans >= curr_step * 0.99):
-                t2 = int(round(st + dur))
+            prev_idx = tag_idx
+            tag_str = tag_list[tag_idx]
 
-        keyframes.append((t1, t2, tag_str, p_accel))
+            t1 = int(round(st + t_curr))
+            if is_strobe or curr_trans <= 0:
+                t2 = t1
+            else:
+                t2 = int(round(st + t_curr + curr_trans))
+                if t2 > st + dur:
+                    t2 = int(round(st + dur))
+                elif (t_curr + curr_step >= dur) and (p_trans <= 0 or curr_trans >= curr_step * 0.99):
+                    t2 = int(round(st + dur))
 
-        t_next = t_curr + curr_step
-        if (i + 1) % n_tags == 0 and p_offset_seq > 0:
-            t_next += p_offset_seq
+            if mid_bounds is not None and not mid_inserted:
+                mid_start, mid_end = mid_bounds
+                if t1 < mid_start < t2:
+                    t2 = int(round(mid_start))
+                    keyframes.append((t1, t2, tag_str, p_accel))
+                    raw_flags.append(False)
+                    keyframes.append((int(round(mid_start)), int(round(mid_end)), mid_eval, 1.0))
+                    raw_flags.append(True)
+                    mid_inserted = True
+                    resume_t, resume_i = _compute_wave_resume_state(
+                        mid_end, st, n_tags, p_step, p_dilat_step, p_offset_seq, rhythm_steps
+                    )
+                    t_curr = resume_t
+                    i = resume_i
+                    prev_idx = -1
+                    continue
 
-        if t_next <= t_curr:
-            t_next = t_curr + 1.0
+            keyframes.append((t1, t2, tag_str, p_accel))
+            raw_flags.append(False)
 
-        t_curr = t_next
-        i += 1
+            t_next = t_curr + curr_step
+            if (i + 1) % n_tags == 0 and p_offset_seq > 0:
+                t_next += p_offset_seq
+
+            if mid_bounds is not None and not mid_inserted:
+                mid_start, mid_end = mid_bounds
+                if st + t_next >= mid_start:
+                    keyframes.append((int(round(mid_start)), int(round(mid_end)), mid_eval, 1.0))
+                    raw_flags.append(True)
+                    mid_inserted = True
+                    resume_t, resume_i = _compute_wave_resume_state(
+                        mid_end, st, n_tags, p_step, p_dilat_step, p_offset_seq, rhythm_steps
+                    )
+                    t_curr = resume_t
+                    i = resume_i
+                    prev_idx = -1
+                    continue
+
+            if t_next <= t_curr:
+                t_next = t_curr + 1.0
+
+            t_curr = t_next
+            i += 1
 
     if output_slot_index == 2:
         return keyframes
@@ -703,19 +1121,21 @@ def tag_oscillator_node(
         return [k[2] for k in keyframes]
 
     if output_slot_index == 1:
-        current_time = float(ctx.get("frame_time", ctx.get("fx_start_time", st)))
-        rel_t = max(0.0, min(dur, current_time - st))
+        first_st = intervals[0][0] if intervals else 0.0
+        current_time = float(ctx.get("frame_time", ctx.get("fx_start_time", first_st)))
         active_tag = keyframes[0][2] if keyframes else ""
         for t1, t2, tag_str, acc in keyframes:
-            if rel_t >= t1:
+            if current_time >= t1:
                 active_tag = tag_str
-            if rel_t <= t2:
+            if current_time <= t2:
                 break
         return active_tag
 
     parts = []
-    for t1, t2, tag_str, acc in keyframes:
-        if t2 <= t1 or is_strobe:
+    for (t1, t2, tag_str, acc), is_raw in zip(keyframes, raw_flags):
+        if is_raw:
+            parts.append(tag_str)
+        elif t2 <= t1 or is_strobe:
             parts.append(f"\\t({t1},{t1+1},{tag_str})")
         else:
             if abs(acc - 1.0) > 0.001:
@@ -1573,381 +1993,712 @@ def _get_style_prop(context, prop_name, default_val=0.0):
     return float(default_val)
 
 
-def _format_single_line_scale_trajectory(pts, t1, t2, accel=1.0, tags="", context=None, is_shape=None):
-    """Encodes a 2D spatial trajectory into a compact ASS tag sequence.
+def _eval_movetag_base_tags(raw_tags, context):
+    """Evaluates and normalises base override tags emitted after the pivot reset."""
+    text = str(raw_tags or "").strip()
+    if not text:
+        return ""
+    try:
+        from domain.string_evaluator import eval_string_template
+        text = str(eval_string_template(text, context if isinstance(context, dict) else {}) or "").strip()
+    except Exception:
+        pass
+    if text.startswith("{") and text.endswith("}"):
+        text = text[1:-1].strip()
+    return text.replace(r"\\", "\\")
 
-    Implements the classical layout shift technique from Effector 2 (`ke.text.move`):
-    anchors the line at \\an7\\q2 with an origin \\pos(x0, y0), applies the initial position
-    via scale tags \\fscx / \\fscy, and animates each subsequent waypoint across time
-    using piecewise \\t(st, et, [accel,] \\fscx...\\fscy...) transforms.
-    Concludes with the drawing toggle sequence `\\p1}m 0 0 m 100 100 {\\p0\\r...` to neutralise
-    drawing modes and inject trailing ASS override tags.
 
-    Supports dual rendering paths:
-    1. Vector Shape Trajectory: Compensates for baseline offset using `_get_shape_add_y`.
-    2. Typographical Text Trajectory: Compensates for typographic width and descent metrics.
+def _format_single_line_scale_trajectory(
+    start_x,
+    start_y,
+    segs,
+    tags="",
+    context=None,
+    extra_trans=None,
+):
+    """Encodes a 2D spatial trajectory into a single-line \\an7\\q2 pivot ASS sequence.
+
+    Does not emit \\pos(...). Instead, shifts all \\fscx/\\fscy values into the
+    non-negative domain by subtracting `(bias_x, bias_y)` where
+    `bias_x = min(0.0, min_x)` and `bias_y = min(0.0, min_y)`, and publishes
+    `context["_move_tag_bias"] = (bias_x, bias_y)` and
+    `context["_move_tag_pivot"] = True` for final emission compensation in
+    `System/Output`.
+
+    All base override tags and per-segment `extra_trans` transforms are placed
+    strictly after `{\\p0\\r...}` so the pivot reset never wipes visual styling.
 
     Args:
-        pts (list[tuple[float, float, float]]): Relocated waypoint list (x, y, cum_dist).
-        t1 (float): Start time in milliseconds.
-        t2 (float): End time in milliseconds.
-        accel (float): Acceleration exponent modulating interpolation between points. Defaults to 1.0.
-        tags (str): Trailing ASS override tags injected after the trajectory sequence.
-        context (dict, optional): Active DAG execution context for typographic and line metrics.
-        is_shape (bool, optional): Explicit flag indicating whether the rendered payload is a drawing.
+        start_x (float): Initial X offset before scaling bias.
+        start_y (float): Initial Y offset before scaling bias.
+        segs (list[tuple[float, float, float, float, float]]): Sequence of
+            `(st_ms, et_ms, accel, target_x, target_y)` tuples.
+        tags (str): Base ASS override tags emitted after the pivot reset.
+        context (dict, optional): Execution context receiving `_move_tag_bias`
+            and `_move_tag_pivot`.
+        extra_trans (list[tuple[float, float, float, str]], optional): Per-segment
+            `(st_ms, et_ms, accel, extra_tag_str)` transforms emitted post-pivot.
 
     Returns:
-        str: Continuous ASS tag string encoding the kinetic trajectory.
+        str: ASS override tag sequence encoding the pivot trajectory.
     """
-    clean_tags = str(tags or "").strip()
-    if clean_tags.startswith("{") and clean_tags.endswith("}"):
-        clean_tags = clean_tags[1:-1].strip()
-    clean_tags = clean_tags.replace(r"\\", "\\")
+    sx = float(start_x)
+    sy = float(start_y)
+    min_x = sx
+    min_y = sy
+    for _, _, _, px, py in (segs or ()):
+        if px < min_x:
+            min_x = float(px)
+        if py < min_y:
+            min_y = float(py)
+
+    bias_x = min(0.0, min_x)
+    raw_bias_y = min(0.0, min_y)
+
+    # For text payloads, libass/VSFilter places the shared line baseline at
+    # pos_y + max(text_ascent, fscy). Setting a vertical floor y_floor = height
+    # (>= ascent = height - descent) guarantees fscy >= ascent everywhere (zero
+    # dead-zone for negative/zero Y), while shifting pos_y by -descent keeps
+    # baseline_y(0) = u_top + ascent exact to the pixel.
+    y_floor = 0.0
+    y_descent = 0.0
+    if isinstance(context, dict):
+        is_shape_payload = bool(context.get("_return_node_is_shape"))
+        if not is_shape_payload and context.get("_return_port_connected"):
+            ret_raw = str(context.get("return_raw", "") or "").lstrip()
+            if ret_raw.startswith(("m ", "c ", "l ", "b ", "s ", "p ")) or re.search(r"\bm\s+-?\d+", ret_raw):
+                is_shape_payload = True
+        if not is_shape_payload:
+            unit_obj = context.get("active_unit") or context.get("line") or context.get("l")
+            if unit_obj is not None:
+                try:
+                    h_val = float(getattr(unit_obj, "height", 0.0) or 0.0)
+                    d_val = float(getattr(unit_obj, "descent", 0.0) or 0.0)
+                    if h_val > 0.0:
+                        y_floor = h_val
+                        y_descent = d_val
+                except (TypeError, ValueError):
+                    pass
+
+    scale_bias_y = raw_bias_y - y_floor
+    pos_bias_y = raw_bias_y - y_descent
+
+    if isinstance(context, dict):
+        context["_move_tag_bias"] = (bias_x, pos_bias_y)
+        context["_move_tag_pivot"] = True
+        context["_move_tag_y_floor"] = y_floor
+        context["_move_tag_y_descent"] = y_descent
+        biases = context.setdefault("_move_tag_biases", [])
+        if isinstance(biases, list):
+            biases.append((bias_x, scale_bias_y))
+
+    init_x = max(0.0, sx - bias_x)
+    init_y = max(0.0, sy - scale_bias_y)
+
+    tag_parts = [f"\\an7\\q2\\fscx{init_x:.2f}\\fscy{init_y:.2f}"]
+    for st_f, et_f, acc_f, px, py in (segs or ()):
+        st_i = int(round(float(st_f)))
+        et_i = int(round(float(et_f)))
+        acc_val = float(acc_f) if acc_f and float(acc_f) > 0.0 else 1.0
+        acc_str = f"{acc_val:.2f}," if abs(acc_val - 1.0) > 0.05 else ""
+        fx = max(0.0, float(px) - bias_x)
+        fy = max(0.0, float(py) - scale_bias_y)
+        tag_parts.append(f"\\t({st_i},{et_i},{acc_str}\\fscx{fx:.2f}\\fscy{fy:.2f})")
+
+    clean_tags = _eval_movetag_base_tags(tags, context)
     if clean_tags and not clean_tags.startswith("\\"):
         clean_tags = "\\" + clean_tags
-    add_str = clean_tags if clean_tags.startswith(r"\r") else (f"\\r{clean_tags}" if clean_tags else "\\r")
+    post_lead = clean_tags if clean_tags.startswith(r"\r") else (f"\\r{clean_tags}" if clean_tags else "\\r")
 
-    if not pts:
-        return f"\\an7\\q2\\pos(0,0)\\fscx0.00\\fscy0.00\\p1}}m 0 0 m 100 100 {{\\p0{add_str}"
+    extra_parts = []
+    for st_f, et_f, acc_f, ext_str in (extra_trans or ()):
+        if not ext_str:
+            continue
+        st_i = int(round(float(st_f)))
+        et_i = int(round(float(et_f)))
+        acc_val = float(acc_f) if acc_f and float(acc_f) > 0.0 else 1.0
+        acc_str = f"{acc_val:.2f}," if abs(acc_val - 1.0) > 0.05 else ""
+        extra_parts.append(f"\\t({st_i},{et_i},{acc_str}{ext_str})")
 
-    n = len(pts)
-
-    # Extract metrics from context
-    fx_width = 0.0
-    fx_height = 0.0
-    l_descent = 0.0
-    if context:
-        active_unit = getattr(context, "active_unit", None) or (context.get("active_unit") if isinstance(context, dict) else None)
-        l = getattr(context, "l", None) or getattr(context, "line", None) or (context.get("l") if isinstance(context, dict) else (context.get("line") if isinstance(context, dict) else None))
-        fx = getattr(context, "fx", None) or (context.get("fx") if isinstance(context, dict) else None)
-        if active_unit:
-            fx_width = float(getattr(active_unit, "width", 0.0) or 0.0)
-            fx_height = float(getattr(active_unit, "height", 0.0) or 0.0)
-            l_descent = float(getattr(active_unit, "descent", 0.0) or 0.0)
-        elif fx:
-            try:
-                fx_width = float(fx.get("width", 0.0) if isinstance(fx, dict) else getattr(fx, "width", 0.0))
-                fx_height = float(fx.get("height", 0.0) if isinstance(fx, dict) else getattr(fx, "height", 0.0))
-            except Exception:
-                pass
-        if l and l_descent == 0.0:
-            l_descent = float(getattr(l, "descent", 0.0) or 0.0)
-
-    # Check if target is a shape (drawing)
-    if is_shape is None:
-        is_shape = False
-        if context and isinstance(context, dict):
-            if context.get("_return_node_is_shape"):
-                is_shape = True
-            elif context.get("_return_port_connected"):
-                ret_raw = str(context.get("return_raw", "") or "")
-                if ret_raw.startswith("m ") or re.search(r'\bm\s+-?\d+', ret_raw):
-                    is_shape = True
-
-    if is_shape and (fx_height > 0.0 or fx_width > 0.0):
-        # Shape trajectory: vector drawings are anchored at their center (0, 0)
-        ret_raw = ""
-        if context and isinstance(context, dict):
-            ret_raw = str(context.get("return_raw", "") or "")
-        shape_comp_y = _get_shape_add_y(ret_raw)
-
-        min_x = min(p[0] for p in pts)
-        min_y = min(p[1] for p in pts)
-        x0 = 0.0 if min_x >= 0 else min_x
-        y0 = 0.0 if min_y >= 0 else min_y
-        posxy = f"\\an7\\q2\\pos({x0:.2f},{y0:.2f})"
-        fsc_pts = [[p[0] - x0, p[1] - y0 + shape_comp_y, p[2] if len(p) > 2 else 0.0] for p in pts]
-    else:
-        # Effector 2 exact logic for text typesetting along trajectory
-        add_x = -fx_width / 2.0 if fx_width > 0 else 0.0
-        add_y = (1.5 * fx_height - l_descent) if fx_height > 0 else 0.0
-        eff_pts = [[p[0] + add_x, p[1] + add_y, p[2] if len(p) > 2 else 0.0] for p in pts]
-
-        min_x = min(p[0] for p in eff_pts)
-        min_y = min(p[1] for p in eff_pts)
-        x0 = 0.0 if min_x >= 0 else min_x
-        if 0 < min_y <= fx_height and fx_height > 0:
-            y0 = -min_y
-        elif min_y >= 0:
-            y0 = 0.0
-        else:
-            y0 = min_y
-
-        pos_y_val = (y0 - fx_height) if fx_height > 0 else y0
-        posxy = f"\\an7\\q2\\pos({x0:.2f},{pos_y_val:.2f})"
-        fsc_pts = [[p[0] - x0, p[1] - y0, p[2] if len(p) > 2 else 0.0] for p in eff_pts]
-
-    initial_fsc = f"\\fscx{fsc_pts[0][0]:.2f}\\fscy{fsc_pts[0][1]:.2f}"
-
-    if n == 1:
-        return f"{posxy}{initial_fsc}\\p1}}m 0 0 m 100 100 {{\\p0{add_str}"
-
-    tot_time = max(1.0, t2 - t1)
-    has_dist = len(fsc_pts[0]) >= 3 and fsc_pts[-1][2] > 0
-    total_dist = max(1e-6, fsc_pts[-1][2]) if has_dist else float(n - 1)
-
-    tag_list = [posxy, initial_fsc]
-    for i in range(1, n):
-        if has_dist:
-            norm_d1 = (fsc_pts[i-1][2] / total_dist) ** accel
-            norm_d2 = (fsc_pts[i][2] / total_dist) ** accel
-        else:
-            norm_d1 = ((i - 1) / (n - 1)) ** accel
-            norm_d2 = (i / (n - 1)) ** accel
-
-        st = int(round(t1 + tot_time * norm_d1))
-        et = int(round(t1 + tot_time * norm_d2))
-        px = fsc_pts[i][0]
-        py = fsc_pts[i][1]
-
-        acc_str = f"{accel:.2f}," if abs(accel - 1.0) > 0.05 else ""
-        tag_list.append(f"\\t({st},{et},{acc_str}\\fscx{px:.2f}\\fscy{py:.2f})")
-
-    tag_list.append(f"\\p1}}m 0 0 m 100 100 {{\\p0{add_str}")
-    return "".join(tag_list)
+    return "".join(tag_parts) + "\\p1}m 0 0 m 100 100 {\\p0" + post_lead + "".join(extra_parts)
 
 
-def _fmt_shad_val(val):
-    """Formats a shadow offset float preserving up to 3 decimal places (e.g. 0.001)."""
-    formatted = f"{float(val):.3f}".rstrip("0").rstrip(".")
-    return "0" if formatted in ("", "-0") else formatted
+def move_tag_node(
+    context=None,
+    mode="trajectory",
+    input_interpret="trajectory",
+    path_sample_mode="step",
+    order="normal",
+    tags="",
+    path_data="",
+    sample_value="0",
+    start_time="0",
+    t1_list=None,
+    t2_list=None,
+    accel_list=None,
+    extra_tags_list=None,
+    tags_in=None,
+    dx=10.0,
+    dy=10.0,
+    dur=50.0,
+    seed=0,
+    t1=0.0,
+    t2=None,
+    accel=1.0,
+    extra_tags="",
+    close_path=False,
+    **kwargs
+):
+    """Generates kinetic motion ASS override tags using an \\an7\\q2 pivot rectangle.
 
-
-def _format_shadtrick_trajectory(pts, t1, t2, accel=1.0, tags=""):
-    """Generates a single-line ASS shadtrick sequence using \\xshad and \\yshad.
-
-    Hides fill and border channels (\\1a&HFF&\\3a&HFF&\\ko0) and animates relative
-    shadow offsets without emitting \\shad, \\pos, \\fscx/\\fscy, or \\p1...\\p0 spacers.
-
-    Args:
-        pts (list[tuple[float, float, float]]): List of (x, y, cumulative_distance) points.
-        t1 (float): Trajectory start time in milliseconds.
-        t2 (float): Trajectory end time in milliseconds.
-        accel (float): Exponential acceleration factor. Defaults to 1.0.
-        tags (str): Optional trailing ASS override tags.
-
-    Returns:
-        str: ASS override tag sequence for shadtrick motion.
+    Supports three canonical modes (without `anchor`, `waypoints`, or `shadtrick`):
+        - `advanced`: Unified path/coordinate trajectory with `input_interpret`
+          (`"trajectory"` flattens Bezier curves to P1->P4; `"path"` resamples
+          along real arc length by `"step"` px or hardcoded `"points"` count),
+          1D traversal `order` (plus `"pingpong"`), expandable `\\t` rows with
+          per-row post-pivot `extra_tags` / wired `tags_in`, and `mtg_i` / `mtg_n`.
+        - `trajectory`: Continuous resampling using shared `path_data` and
+          `path_sample_mode` (`"step"` / `"points"`), global `t1`/`t2`/`accel`
+          interpolated by cumulative distance, and `mtg_i` / `mtg_n`.
+        - `jitter`: Deterministic stochastic oscillation within `[-dx, dx]` and
+          `[-dy, dy]` returning to `(0, 0)`, with per-step `dur`, `accel`, and
+          post-pivot `extra_tags` / wired `tags_in`, plus `mtg_i` / `mtg_n`.
     """
-    if not pts:
-        return ""
-    add_str = str(tags).strip() if tags else ""
-    prefix = f"\\1a&HFF&\\3a&HFF&\\ko0\\xshad{_fmt_shad_val(pts[0][0])}\\yshad{_fmt_shad_val(pts[0][1])}"
-    n = len(pts)
-    if n == 1:
-        return f"{prefix}{add_str}"
+    from domain.nodes.text_nodes import (
+        _apply_traversal_order,
+        _eval_movetext_extra_tags,
+        _eval_movetext_num,
+        _get_video_frame_dur_ms,
+        _resolve_movetext_path_data,
+        _thin_step_points_to_frame_dur,
+    )
 
-    tot_time = max(1.0, t2 - t1)
-    has_dist = len(pts[0]) >= 3 and pts[-1][2] > 0
-    total_dist = max(1e-6, pts[-1][2]) if has_dist else float(n - 1)
-    tag_list = [prefix]
-    for i in range(1, n):
-        if has_dist:
-            norm_d1 = (pts[i - 1][2] / total_dist) ** accel
-            norm_d2 = (pts[i][2] / total_dist) ** accel
-        else:
-            norm_d1 = ((i - 1) / (n - 1)) ** accel
-            norm_d2 = (i / (n - 1)) ** accel
-        st = int(round(t1 + tot_time * norm_d1))
-        et = int(round(t1 + tot_time * norm_d2))
-        px = _fmt_shad_val(pts[i][0])
-        py = _fmt_shad_val(pts[i][1])
-        acc_str = f"{accel:.2f}," if abs(accel - 1.0) > 0.05 else ""
-        tag_list.append(f"\\t({st},{et},{acc_str}\\xshad{px}\\yshad{py})")
-    if add_str:
-        tag_list.append(add_str)
-    return "".join(tag_list)
-
-
-def move_tag_node(context=None, mode="Trajectory", tags=None, **kwargs):
-    """Generates continuous kinetic motion and trajectory ASS override tags.
-
-    Supports three primary spatial kinematics modes:
-    1. 'Trajectory' ('SMOVE'): Extracts continuous path waypoints from an ASSdraw
-       vector drawing (or text vector fallback from FontVectorEngine), parameterises
-       arc length, aligns coordinates against the chosen anchor mode, and generates
-       a multi-segment piecewise \\t(...) scale trajectory.
-    2. 'Waypoints' ('PMOVE'): Ingests discrete coordinate points, resamples intermediate
-       spatial segments at uniform intervals, and animates the object along the sequence.
-    3. 'Jitter' ('RANDOM', 'RMOVE'): Generates stochastic spatial jitter displacements
-       within [-dx, +dx] and [-dy, +dy] using a deterministic pseudo-random seed,
-       interpolating across discrete steps of duration `dur`.
-
-    Applies the classical layout shift technique (`\\an7\\q2\\pos...\\fscx...\\fscy...\\t(...)`),
-    preserving typographic baseline alignment and appending user-specified trailing ASS tags.
-
-    Args:
-        context (dict, optional): Active DAG execution context containing unit and line metrics.
-        mode (str): Motion mode ('Trajectory', 'Waypoints', 'Jitter'). Defaults to 'Trajectory'.
-        tags (str, optional): Trailing ASS tags injected at the tail of the trajectory sequence.
-        **kwargs: Dynamic node parameters:
-            - shape / drawing / points (str): ASSdraw drawing commands or coordinate pairs.
-            - step_px (float): Spatial distance in pixels between trajectory waypoints (def: 7.5).
-            - anchor (str): Reference anchor mode ('center', 'origin', 'first_point') (def: 'center').
-            - accel (float): Exponential acceleration factor for time interpolation (def: 1.0).
-            - t1 / time_start (float): Trajectory start time in milliseconds (def: 0.0).
-            - t2 / time_end (float): Trajectory end time in milliseconds (def: fx.dur).
-            - dx / delta_x (float): Maximum horizontal jitter displacement in pixels (def: 10.0).
-            - dy / delta_y (float): Maximum vertical jitter displacement in pixels (def: 10.0).
-            - dur / step_dur (float): Jitter sample step duration in milliseconds (def: 50.0).
-            - seed (int): Deterministic PRNG seed for reproducible jitter motion (def: 0).
-
-    Returns:
-        str: Continuous ASS override tag sequence modulating position and scale over time.
-    """
-    raw_tags = tags if tags is not None else kwargs.get("tags") or kwargs.get("add_tags") or ""
-    if not raw_tags and context and isinstance(context, dict):
-        raw_tags = context.get("tags") or context.get("add_tags") or ""
-
-    mode_raw = kwargs.get("mode") or kwargs.get("modo") or mode or "Trajectory"
-    mode_str = str(mode_raw).strip().upper()
-    step_px = float(_clean_num(kwargs.get("step_px") or kwargs.get("step"), default=7.5, context=context))
-    anchor = str(kwargs.get("anchor") or "center")
-    accel = float(_clean_num(kwargs.get("accel"), default=1.0, context=context))
-    if accel <= 0:
-        accel = 1.0
-
-    is_shape = kwargs.get("is_shape")
+    mode_str = str(mode or "trajectory").strip().lower()
+    raw_tags = tags if tags is not None else ""
     def_dur = _get_default_dur(context)
+    wired_tags_map = tags_in if isinstance(tags_in, dict) else {}
 
-    if mode_str in ("TRAJECTORY", "SMOVE"):
-        shape_str = str(kwargs.get("shape") or kwargs.get("drawing") or kwargs.get("points") or "").strip()
-        from_text_fallback = False
-        if not shape_str:
+    if mode_str == "advanced":
+        base_t = _eval_movetext_num(start_time, 0.0, "movetag:start_time", context)
+        pts = _resolve_movetext_path_data(
+            path_data, input_interpret, path_sample_mode, sample_value, context, close_path=close_path
+        )
+        pts = _apply_traversal_order(pts, order, context)
+        if len(pts) < 2:
+            sx = pts[0][0] if pts else 0.0
+            sy = pts[0][1] if pts else 0.0
+            return _format_single_line_scale_trajectory(sx, sy, [], tags=raw_tags, context=context)
+
+        t1_rows = list(t1_list) if isinstance(t1_list, (list, tuple)) and len(t1_list) > 0 else ["0"]
+        t2_rows = list(t2_list) if isinstance(t2_list, (list, tuple)) and len(t2_list) > 0 else ["fx.dur"]
+        acc_rows = list(accel_list) if isinstance(accel_list, (list, tuple)) and len(accel_list) > 0 else ["1.0"]
+        ext_rows = list(extra_tags_list) if isinstance(extra_tags_list, (list, tuple)) and len(extra_tags_list) > 0 else [""]
+        num_rows = max(len(t1_rows), len(t2_rows), len(acc_rows), len(ext_rows), 1)
+
+        if (
+            str(input_interpret or "trajectory").strip().lower() == "path"
+            and str(path_sample_mode or "step").strip().lower() == "step"
+            and num_rows == 1
+            and len(pts) > 2
+        ):
+            t1_tpl = str(t1_rows[0] if len(t1_rows) > 0 else "").strip()
+            t2_tpl = str(t2_rows[0] if len(t2_rows) > 0 else "").strip()
+            uses_mtg_tpl = bool(re.search(r"\bmtg_[in]\b", t1_tpl) or re.search(r"\bmtg_[in]\b", t2_tpl))
+            if not uses_mtg_tpl:
+                win_s = base_t + (_eval_movetext_num(t1_tpl, 0.0, "movetag:step_win:t1", context) if t1_tpl else 0.0)
+                win_e = base_t + (_eval_movetext_num(t2_tpl, def_dur, "movetag:step_win:t2", context) if t2_tpl else def_dur)
+                pts = _thin_step_points_to_frame_dur(pts, abs(win_e - win_s), _get_video_frame_dur_ms(context))
+
+        num_segs = len(pts) - 1
+        total_dist = max(1e-6, pts[-1][2])
+        start_x, start_y = pts[0][0], pts[0][1]
+        prev_x, prev_y = start_x, start_y
+        segs = []
+        extra_trans = []
+
+        for idx in range(num_segs):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["mtg_i"] = idx + 1
+            row_ctx["mtg_n"] = num_segs
+
+            r = min(idx, num_rows - 1)
+            t1_raw = str(t1_rows[r] if r < len(t1_rows) else "").strip()
+            t2_raw = str(t2_rows[r] if r < len(t2_rows) else "").strip()
+            acc_raw = str(acc_rows[r] if r < len(acc_rows) else "1.0").strip()
+            ext_raw = ext_rows[r] if r < len(ext_rows) else ""
+            wired_ext = wired_tags_map.get(r, "")
+
+            # Split static shared template rows proportionally by cumulative arc length.
+            is_shared_row = (num_segs > 1 and (num_rows == 1 or idx >= num_rows))
+            uses_mtg_var = bool(re.search(r"\bmtg_[in]\b", t1_raw) or re.search(r"\bmtg_[in]\b", t2_raw))
+
+            if t1_raw == "" or t2_raw == "":
+                d1 = pts[idx][2] / total_dist
+                d2 = pts[idx + 1][2] / total_dist
+                st_f = base_t + def_dur * d1
+                et_f = base_t + def_dur * d2
+            elif is_shared_row and not uses_mtg_var:
+                win_start = base_t + _eval_movetext_num(t1_raw, 0.0, f"movetag:r{idx}:t1", row_ctx)
+                win_end = base_t + _eval_movetext_num(t2_raw, def_dur, f"movetag:r{idx}:t2", row_ctx)
+                win_span = win_end - win_start
+                st_f = win_start + win_span * (pts[idx][2] / total_dist)
+                et_f = win_start + win_span * (pts[idx + 1][2] / total_dist)
+            else:
+                st_f = base_t + _eval_movetext_num(t1_raw, 0.0, f"movetag:r{idx}:t1", row_ctx)
+                et_f = base_t + _eval_movetext_num(t2_raw, def_dur, f"movetag:r{idx}:t2", row_ctx)
+
+            acc_f = max(0.01, _eval_movetext_num(acc_raw or "1.0", 1.0, f"movetag:r{idx}:acc", row_ctx))
+            px, py = pts[idx + 1][0], pts[idx + 1][1]
+
+            if abs(px - prev_x) > 1e-5 or abs(py - prev_y) > 1e-5:
+                segs.append((st_f, et_f, acc_f, px, py))
+            prev_x, prev_y = px, py
+
+            merged_extra = _eval_movetext_extra_tags(ext_raw, wired_ext, row_ctx, f"movetag:r{idx}:extra")
+            if merged_extra:
+                extra_trans.append((st_f, et_f, acc_f, merged_extra))
+
+        return _format_single_line_scale_trajectory(
+            start_x, start_y, segs, tags=raw_tags, context=context, extra_trans=extra_trans
+        )
+
+    if mode_str == "trajectory":
+        t1_f = _eval_movetext_num(t1, 0.0, "movetag:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "movetag:t2", context) if t2 is not None else float(def_dur)
+        acc_f = _eval_movetext_num(accel, 1.0, "movetag:accel", context)
+        if acc_f <= 0.0:
+            acc_f = 1.0
+
+        traj_source = path_data
+        if not traj_source or (isinstance(traj_source, str) and not traj_source.strip()):
             try:
                 from infrastructure.font_vector_engine import FontVectorEngine
-                shape_str = FontVectorEngine.from_context(context=context) or ""
-                if shape_str:
-                    from_text_fallback = True
+                traj_source = FontVectorEngine.from_context(context=context) or ""
             except Exception:
-                shape_str = ""
-        if not shape_str:
-            shape_str = "m 0 0 l 100 0"
+                traj_source = ""
+            if not traj_source:
+                traj_source = "m 0 0 l 100 0"
 
-        try:
-            from domain.nodes.shape_nodes import split_shape_and_tags
-        except (ImportError, ModuleNotFoundError):
-            try:
-                from shape_nodes import split_shape_and_tags
-            except Exception:
-                def split_shape_and_tags(s):
-                    return "", str(s or "")
-
-        # Extract pure ASSdraw geometry for arc-length resampling, discarding trajectory tags
-        _, pure_shape = split_shape_and_tags(shape_str)
-        if not pure_shape:
-            pure_shape = shape_str
-
-        t1 = float(_clean_num(kwargs.get("t1") or kwargs.get("time_start"), default=0, context=context))
-        t2_val = kwargs.get("t2") or kwargs.get("time_end")
-        t2 = float(_clean_num(t2_val, default=def_dur, context=context)) if t2_val is not None else def_dur
-
-        pts = _parse_points_input(pure_shape, step_px=step_px) if not (pure_shape.lower().startswith("m ") or re.search(r'\b[mlbc]\s+[-?\d]', pure_shape, re.IGNORECASE)) else _resample_shape_arc_length(pure_shape, step_px=step_px)
+        pts = _resolve_movetext_path_data(
+            traj_source, "path", path_sample_mode, sample_value, context, close_path=close_path
+        )
         if not pts:
-            pts = _resample_shape_arc_length(pure_shape, step_px=step_px)
-        pts = _relocate_points(pts, anchor=anchor, context=context, is_text_vector=from_text_fallback)
+            pts = _resolve_movetext_path_data("m 0 0 l 100 0", "path", "step", "7.5", context)
+        if str(path_sample_mode or "step").strip().lower() == "step" and len(pts) > 2:
+            pts = _thin_step_points_to_frame_dur(
+                pts,
+                max(1.0, abs(t2_f - t1_f)),
+                _get_video_frame_dur_ms(context),
+                accel=acc_f,
+            )
 
-        return _format_single_line_scale_trajectory(pts, t1, t2, accel=accel, tags=raw_tags, context=context, is_shape=is_shape)
+        start_x = pts[0][0] if pts else 0.0
+        start_y = pts[0][1] if pts else 0.0
+        segs = []
+        if len(pts) > 1:
+            num_segs = len(pts) - 1
+            tot_time = max(1.0, t2_f - t1_f)
+            total_dist = max(1e-6, pts[-1][2])
+            for i in range(1, len(pts)):
+                row_ctx = context.copy() if isinstance(context, dict) else {}
+                row_ctx["mtg_i"] = i
+                row_ctx["mtg_n"] = num_segs
+                norm_d1 = (pts[i - 1][2] / total_dist) ** acc_f
+                norm_d2 = (pts[i][2] / total_dist) ** acc_f
+                st = float(int(round(t1_f + tot_time * norm_d1)))
+                et = float(int(round(t1_f + tot_time * norm_d2)))
+                segs.append((st, et, 1.0, pts[i][0], pts[i][1]))
 
-    elif mode_str in ("WAYPOINTS", "PMOVE"):
-        points_raw = kwargs.get("points") or kwargs.get("shape") or kwargs.get("drawing") or ""
-        t1 = float(_clean_num(kwargs.get("t1") or kwargs.get("time_start"), default=0, context=context))
-        t2_val = kwargs.get("t2") or kwargs.get("time_end")
-        t2 = float(_clean_num(t2_val, default=def_dur, context=context)) if t2_val is not None else def_dur
+        return _format_single_line_scale_trajectory(
+            start_x, start_y, segs, tags=raw_tags, context=context
+        )
 
-        try:
-            from domain.nodes.shape_nodes import split_shape_and_tags
-        except (ImportError, ModuleNotFoundError):
-            try:
-                from shape_nodes import split_shape_and_tags
-            except Exception:
-                def split_shape_and_tags(s):
-                    return "", str(s or "")
+    if mode_str == "jitter":
+        t1_f = _eval_movetext_num(t1, 0.0, "movetag:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "movetag:t2", context) if t2 is not None else float(def_dur)
+        dx_f = _eval_movetext_num(dx, 10.0, "movetag:dx", context)
+        dy_f = _eval_movetext_num(dy, 10.0, "movetag:dy", context)
+        seed_i = int(round(_eval_movetext_num(seed, 0, "movetag:seed", context)))
 
-        if isinstance(points_raw, str):
-            _, pure_points = split_shape_and_tags(points_raw)
-            if not pure_points:
-                pure_points = points_raw
+        if seed_i != 0:
+            rng = random.Random(seed_i)
         else:
-            pure_points = points_raw
+            from domain.nodes.math_nodes import _get_callsite_id
+            rng = random.Random(str(_get_callsite_id({}, context)))
 
-        from_text_fallback = False
-        pts = _parse_points_input(pure_points, step_px=step_px, context=context)
-        if not pts:
-            try:
-                from infrastructure.font_vector_engine import FontVectorEngine
-                fallback_shp = FontVectorEngine.from_context(context=context) or ""
-                if fallback_shp:
-                    pts = _resample_shape_arc_length(fallback_shp, step_px=step_px)
-                    from_text_fallback = True
-            except Exception:
-                pass
-        if not pts:
-            pts = [(0.0, 0.0, 0.0), (100.0, 50.0, 111.8), (200.0, 0.0, 223.6)]
+        steps_meta = []
+        cur_t = t1_f
+        end_t = max(t1_f + 1.0, t2_f)
+        safety_max = 500
+        idx = 0
+        while cur_t < end_t - 1e-6 and idx < safety_max:
+            step_ctx = context.copy() if isinstance(context, dict) else {}
+            step_ctx["mtg_i"] = idx + 1
+            step_ctx["mtg_n"] = idx + 1
+            step_dur = max(10.0, _eval_movetext_num(dur, 50.0, f"movetag:jitter:dur:{idx}", step_ctx))
+            next_t = min(end_t, cur_t + step_dur)
+            is_last = next_t >= end_t - 1e-6
+            tx = 0.0 if is_last else rng.uniform(-dx_f, dx_f)
+            ty = 0.0 if is_last else rng.uniform(-dy_f, dy_f)
+            steps_meta.append((cur_t, next_t, tx, ty))
+            cur_t = next_t
+            idx += 1
 
-        pts = _relocate_points(pts, anchor=anchor, context=context, is_text_vector=from_text_fallback)
+        if not steps_meta:
+            steps_meta.append((t1_f, end_t, 0.0, 0.0))
 
-        return _format_single_line_scale_trajectory(pts, t1, t2, accel=accel, tags=raw_tags, context=context, is_shape=is_shape)
+        num_segs = len(steps_meta)
+        segs = []
+        extra_trans = []
+        wired_ext = wired_tags_map.get(0, "")
+        for s_idx, (st_f, et_f, tx, ty) in enumerate(steps_meta):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["mtg_i"] = s_idx + 1
+            row_ctx["mtg_n"] = num_segs
+            step_acc = max(0.01, _eval_movetext_num(accel, 1.0, f"movetag:jitter:acc:{s_idx}", row_ctx))
+            segs.append((st_f, et_f, step_acc, tx, ty))
+            merged_extra = _eval_movetext_extra_tags(extra_tags, wired_ext, row_ctx, f"movetag:jitter:extra:{s_idx}")
+            if merged_extra:
+                extra_trans.append((st_f, et_f, step_acc, merged_extra))
 
-    elif mode_str == "SHADTRICK":
-        points_raw = kwargs.get("points") or kwargs.get("shape") or kwargs.get("drawing") or ""
-        t1 = float(_clean_num(kwargs.get("t1") or kwargs.get("time_start"), default=0, context=context))
-        t2_val = kwargs.get("t2") or kwargs.get("time_end")
-        t2 = float(_clean_num(t2_val, default=def_dur, context=context)) if t2_val is not None else def_dur
-
-        try:
-            from domain.nodes.shape_nodes import split_shape_and_tags
-        except (ImportError, ModuleNotFoundError):
-            try:
-                from shape_nodes import split_shape_and_tags
-            except Exception:
-                def split_shape_and_tags(s):
-                    return "", str(s or "")
-
-        if isinstance(points_raw, str):
-            _, pure_points = split_shape_and_tags(points_raw)
-            if not pure_points:
-                pure_points = points_raw
-        else:
-            pure_points = points_raw
-
-        pts = _parse_points_input(pure_points, step_px=step_px, context=context, resample=False) if pure_points else []
-        if not pts:
-            pts = [(0.001, 0.001, 0.0)]
-
-        return _format_shadtrick_trajectory(pts, t1, t2, accel=accel, tags=raw_tags)
-
-    elif mode_str in ("JITTER", "RANDOM", "RMOVE"):
-        dx = float(_clean_num(kwargs.get("dx") or kwargs.get("delta_x"), default=10.0, context=context))
-        dy = float(_clean_num(kwargs.get("dy") or kwargs.get("delta_y"), default=10.0, context=context))
-        dur = float(_clean_num(kwargs.get("dur") or kwargs.get("step_dur"), default=50.0, context=context))
-        seed = int(_clean_num(kwargs.get("seed"), default=0, context=context))
-        t1 = float(_clean_num(kwargs.get("t1") or kwargs.get("time_start"), default=0, context=context))
-        t2_val = kwargs.get("t2") or kwargs.get("time_end")
-        t2 = float(_clean_num(t2_val, default=def_dur, context=context)) if t2_val is not None else def_dur
-
-        tot_time = max(1.0, t2 - t1)
-        dur = max(10.0, dur)
-        n_steps = max(1, int(math.ceil(tot_time / dur)))
-
-        rng = random.Random(seed) if seed != 0 else random.Random()
-        raw_pts = [(0.0, 0.0)]
-        for _ in range(n_steps - 1):
-            rx = rng.uniform(-dx, dx)
-            ry = rng.uniform(-dy, dy)
-            raw_pts.append((rx, ry))
-        raw_pts.append((0.0, 0.0))
-
-        pts_input = _parse_points_input(raw_pts, step_px=999999.0)
-        pts = _relocate_points(pts_input, anchor=anchor, context=context)
-
-        return _format_single_line_scale_trajectory(pts, t1, t2, accel=accel, tags=raw_tags, context=context, is_shape=is_shape)
+        return _format_single_line_scale_trajectory(
+            0.0, 0.0, segs, tags=raw_tags, context=context, extra_trans=extra_trans
+        )
 
     return ""
 
 
-# ==============================================================================
-# Tag Manipulator (ASS Tag Algebra & Introspection)
+def _fmt_shad_val(val):
+    """Format a shadow coordinate up to 3 decimals, removing trailing zeros."""
+    from domain.engine.ass_tags import fmt_shad_val
+    return fmt_shad_val(val)
+
+
+def _clamp_shad_val(x, y, min_shad):
+    """Clamp `(x, y)` away from the `(0, 0)` shadow-vanishing dead-zone."""
+    from domain.engine.ass_tags import clamp_shad_point
+    return clamp_shad_point(x, y, min_shad)
+
+
+def _format_shadtrick_sequence(start_x, start_y, segs, tags="", min_shad=0.01, context=None):
+    """Format a pure shadow-channel kinetic ASS override tag sequence.
+
+    Emits a single `\\1a&HFF&\\3a&HFF&\\ko0\\xshad{x0}\\yshad{y0}` prefix followed
+    by `\\t(...)` shadow transforms (with any per-segment `extra_tags` placed directly
+    inside the same `\\t(...)`). Never emits pivot rectangles, `\\pos`, `\\an`,
+    `\\shad`, `\\fscx`/`\\fscy`, or spacer characters.
+    """
+    from domain.engine.ass_tags import (
+        clamp_shad_point,
+        fmt_shad_val,
+        merge_shadtrick_blocks,
+        protect_shad_segment,
+    )
+
+    ms = max(0.0, float(min_shad if min_shad is not None else 0.01))
+    clean_tags = _eval_movetag_base_tags(tags, context)
+
+    # Record active min_shad so inter-node merging preserves the strongest guard.
+    if isinstance(context, dict):
+        ms_list = context.setdefault("_shadtrick_min_shads", [])
+        if isinstance(ms_list, list):
+            ms_list.append(ms)
+
+    sx, sy = clamp_shad_point(start_x, start_y, ms)
+    prev_x, prev_y = sx, sy
+    t_parts = []
+    first_seg = True
+
+    for seg in (segs or ()):
+        if len(seg) >= 6:
+            st_f, et_f, acc_f, px, py, extra_str = seg[:6]
+        else:
+            st_f, et_f, acc_f, px, py = seg[:5]
+            extra_str = ""
+        ext_clean = str(extra_str or "").strip()
+        if ext_clean and not ext_clean.startswith("\\"):
+            ext_clean = "\\" + ext_clean
+
+        adj_start, protected = protect_shad_segment(st_f, et_f, acc_f, prev_x, prev_y, px, py, ms)
+        if first_seg:
+            sx, sy = adj_start
+            first_seg = False
+        for p_idx, (pst, pet, pacc, ppx, ppy) in enumerate(protected):
+            st_i = int(round(float(pst)))
+            et_i = int(round(float(pet)))
+            acc_val = float(pacc) if pacc and float(pacc) > 0.0 else 1.0
+            acc_str = f"{acc_val:.2f}," if abs(acc_val - 1.0) > 0.05 else ""
+            seg_ext = ext_clean if (p_idx == len(protected) - 1) else ""
+            t_parts.append(
+                f"\\t({st_i},{et_i},{acc_str}\\xshad{fmt_shad_val(ppx)}\\yshad{fmt_shad_val(ppy)}{seg_ext})"
+            )
+            prev_x, prev_y = ppx, ppy
+
+    # If the incoming tags already contain a shadtrick block (series chaining), merge cleanly.
+    has_upstream_shad = bool(
+        clean_tags and re.search(r"\\1a&HFF&\\3a&HFF&\\ko0", clean_tags, re.IGNORECASE)
+    )
+
+    if has_upstream_shad:
+        cur_seq = (
+            f"\\1a&HFF&\\3a&HFF&\\ko0\\xshad{fmt_shad_val(sx)}\\yshad{fmt_shad_val(sy)}"
+            + "".join(t_parts)
+        )
+        return merge_shadtrick_blocks(f"{clean_tags}{cur_seq}", context=context, default_min_shad=ms)
+
+    # Preserve canonical prefix tokens unless the user explicitly overrode them in base tags.
+    prefix = ""
+    if not re.search(r"\\1a(?![0-9])", clean_tags):
+        prefix += r"\1a&HFF&"
+    if not re.search(r"\\3a(?![0-9])", clean_tags):
+        prefix += r"\3a&HFF&"
+    if not re.search(r"\\ko\d+", clean_tags):
+        prefix += r"\ko0"
+
+    base_part = ""
+    if clean_tags:
+        base_part = clean_tags if clean_tags.startswith("\\") else ("\\" + clean_tags)
+
+    return f"{prefix}{base_part}\\xshad{fmt_shad_val(sx)}\\yshad{fmt_shad_val(sy)}" + "".join(t_parts)
+
+
+def move_by_shadtrick_node(
+    context=None,
+    mode="trajectory",
+    input_interpret="trajectory",
+    path_sample_mode="step",
+    order="normal",
+    tags="",
+    path_data="",
+    min_shad="0.01",
+    sample_value="0",
+    start_time="0",
+    t1_list=None,
+    t2_list=None,
+    accel_list=None,
+    extra_tags_list=None,
+    tags_in=None,
+    dx=10.0,
+    dy=10.0,
+    dur=50.0,
+    seed=0,
+    t1=0.0,
+    t2=None,
+    accel=1.0,
+    extra_tags="",
+    close_path=False,
+    **kwargs,
+):
+    """Generates pure shadow-channel kinetic ASS override tags (`\\xshad`/`\\yshad`).
+
+    Emits `\\1a&HFF&\\3a&HFF&\\ko0\\xshad...\\yshad...` + `\\t(...)` without pivot
+    rectangles, `_move_tag_bias`, `\\pos`, `\\an`, `\\shad`, or spacer characters.
+    Fully compatible with `Basics/Builder`, `\\pos`, `\\move`, any `\\an1..\\an9`,
+    and `\\clip`/`\\iclip`.
+
+    Supports three canonical modes (`advanced`, `trajectory`, `jitter`), exposes
+    local segment iterators `sh_i` and `sh_n`, and enforces configurable `(0, 0)`
+    anti-flicker protection via `min_shad` (disabled when `<= 0`).
+    """
+    from domain.nodes.text_nodes import (
+        _apply_traversal_order,
+        _eval_movetext_extra_tags,
+        _eval_movetext_num,
+        _get_video_frame_dur_ms,
+        _resolve_movetext_path_data,
+        _thin_step_points_to_frame_dur,
+    )
+
+    mode_str = str(mode or "trajectory").strip().lower()
+    raw_tags = tags if tags is not None else ""
+    def_dur = _get_default_dur(context)
+    wired_tags_map = tags_in if isinstance(tags_in, dict) else {}
+    ms_val = max(0.0, _eval_movetext_num(min_shad, 0.01, "moveshadtrick:min_shad", context))
+
+    if mode_str == "advanced":
+        base_t = _eval_movetext_num(start_time, 0.0, "moveshadtrick:start_time", context)
+        pts = _resolve_movetext_path_data(
+            path_data, input_interpret, path_sample_mode, sample_value, context, close_path=close_path
+        )
+        pts = _apply_traversal_order(pts, order, context)
+        if len(pts) < 2:
+            sx = pts[0][0] if pts else 0.0
+            sy = pts[0][1] if pts else 0.0
+            return _format_shadtrick_sequence(sx, sy, [], tags=raw_tags, min_shad=ms_val, context=context)
+
+        t1_rows = list(t1_list) if isinstance(t1_list, (list, tuple)) and len(t1_list) > 0 else ["0"]
+        t2_rows = list(t2_list) if isinstance(t2_list, (list, tuple)) and len(t2_list) > 0 else ["fx.dur"]
+        acc_rows = list(accel_list) if isinstance(accel_list, (list, tuple)) and len(accel_list) > 0 else ["1.0"]
+        ext_rows = list(extra_tags_list) if isinstance(extra_tags_list, (list, tuple)) and len(extra_tags_list) > 0 else [""]
+        num_rows = max(len(t1_rows), len(t2_rows), len(acc_rows), len(ext_rows), 1)
+
+        if (
+            str(input_interpret or "trajectory").strip().lower() == "path"
+            and str(path_sample_mode or "step").strip().lower() == "step"
+            and num_rows == 1
+            and len(pts) > 2
+        ):
+            t1_tpl = str(t1_rows[0] if len(t1_rows) > 0 else "").strip()
+            t2_tpl = str(t2_rows[0] if len(t2_rows) > 0 else "").strip()
+            uses_sh_tpl = bool(re.search(r"\bsh_[in]\b", t1_tpl) or re.search(r"\bsh_[in]\b", t2_tpl))
+            if not uses_sh_tpl:
+                win_s = base_t + (_eval_movetext_num(t1_tpl, 0.0, "moveshadtrick:step_win:t1", context) if t1_tpl else 0.0)
+                win_e = base_t + (_eval_movetext_num(t2_tpl, def_dur, "moveshadtrick:step_win:t2", context) if t2_tpl else def_dur)
+                pts = _thin_step_points_to_frame_dur(pts, abs(win_e - win_s), _get_video_frame_dur_ms(context))
+
+        num_segs = len(pts) - 1
+        total_dist = max(1e-6, pts[-1][2])
+        start_x, start_y = pts[0][0], pts[0][1]
+        prev_x, prev_y = start_x, start_y
+        segs = []
+
+        for idx in range(num_segs):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["sh_i"] = idx + 1
+            row_ctx["sh_n"] = num_segs
+
+            r = min(idx, num_rows - 1)
+            t1_raw = str(t1_rows[r] if r < len(t1_rows) else "").strip()
+            t2_raw = str(t2_rows[r] if r < len(t2_rows) else "").strip()
+            acc_raw = str(acc_rows[r] if r < len(acc_rows) else "1.0").strip()
+            ext_raw = ext_rows[r] if r < len(ext_rows) else ""
+            wired_ext = wired_tags_map.get(r, "")
+
+            # Split static shared template rows proportionally by cumulative arc length.
+            is_shared_row = (num_segs > 1 and (num_rows == 1 or idx >= num_rows))
+            uses_sh_var = bool(re.search(r"\bsh_[in]\b", t1_raw) or re.search(r"\bsh_[in]\b", t2_raw))
+
+            if t1_raw == "" or t2_raw == "":
+                d1 = pts[idx][2] / total_dist
+                d2 = pts[idx + 1][2] / total_dist
+                st_f = base_t + def_dur * d1
+                et_f = base_t + def_dur * d2
+            elif is_shared_row and not uses_sh_var:
+                win_start = base_t + _eval_movetext_num(t1_raw, 0.0, f"moveshadtrick:r{idx}:t1", row_ctx)
+                win_end = base_t + _eval_movetext_num(t2_raw, def_dur, f"moveshadtrick:r{idx}:t2", row_ctx)
+                win_span = win_end - win_start
+                st_f = win_start + win_span * (pts[idx][2] / total_dist)
+                et_f = win_start + win_span * (pts[idx + 1][2] / total_dist)
+            else:
+                st_f = base_t + _eval_movetext_num(t1_raw, 0.0, f"moveshadtrick:r{idx}:t1", row_ctx)
+                et_f = base_t + _eval_movetext_num(t2_raw, def_dur, f"moveshadtrick:r{idx}:t2", row_ctx)
+
+            acc_f = max(0.01, _eval_movetext_num(acc_raw or "1.0", 1.0, f"moveshadtrick:r{idx}:acc", row_ctx))
+            px, py = pts[idx + 1][0], pts[idx + 1][1]
+            merged_extra = _eval_movetext_extra_tags(ext_raw, wired_ext, row_ctx, f"moveshadtrick:r{idx}:extra")
+
+            if abs(px - prev_x) > 1e-5 or abs(py - prev_y) > 1e-5 or merged_extra:
+                segs.append((st_f, et_f, acc_f, px, py, merged_extra))
+            prev_x, prev_y = px, py
+
+        return _format_shadtrick_sequence(
+            start_x, start_y, segs, tags=raw_tags, min_shad=ms_val, context=context
+        )
+
+    if mode_str == "trajectory":
+        t1_f = _eval_movetext_num(t1, 0.0, "moveshadtrick:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "moveshadtrick:t2", context) if t2 is not None else float(def_dur)
+        acc_f = _eval_movetext_num(accel, 1.0, "moveshadtrick:accel", context)
+        if acc_f <= 0.0:
+            acc_f = 1.0
+
+        traj_source = path_data
+        if not traj_source or (isinstance(traj_source, str) and not traj_source.strip()):
+            try:
+                from infrastructure.font_vector_engine import FontVectorEngine
+                traj_source = FontVectorEngine.from_context(context=context) or ""
+            except Exception:
+                traj_source = ""
+            if not traj_source:
+                traj_source = "m 0 0 l 100 0"
+
+        pts = _resolve_movetext_path_data(
+            traj_source, "path", path_sample_mode, sample_value, context, close_path=close_path
+        )
+        if not pts:
+            pts = _resolve_movetext_path_data("m 0 0 l 100 0", "path", "step", "7.5", context)
+        if str(path_sample_mode or "step").strip().lower() == "step" and len(pts) > 2:
+            pts = _thin_step_points_to_frame_dur(
+                pts,
+                max(1.0, abs(t2_f - t1_f)),
+                _get_video_frame_dur_ms(context),
+                accel=acc_f,
+            )
+
+        start_x = pts[0][0] if pts else 0.0
+        start_y = pts[0][1] if pts else 0.0
+        segs = []
+        if len(pts) > 1:
+            num_segs = len(pts) - 1
+            tot_time = max(1.0, t2_f - t1_f)
+            total_dist = max(1e-6, pts[-1][2])
+            for i in range(1, len(pts)):
+                row_ctx = context.copy() if isinstance(context, dict) else {}
+                row_ctx["sh_i"] = i
+                row_ctx["sh_n"] = num_segs
+                norm_d1 = (pts[i - 1][2] / total_dist) ** acc_f
+                norm_d2 = (pts[i][2] / total_dist) ** acc_f
+                st = float(int(round(t1_f + tot_time * norm_d1)))
+                et = float(int(round(t1_f + tot_time * norm_d2)))
+                segs.append((st, et, 1.0, pts[i][0], pts[i][1], ""))
+
+        return _format_shadtrick_sequence(
+            start_x, start_y, segs, tags=raw_tags, min_shad=ms_val, context=context
+        )
+
+    if mode_str == "jitter":
+        t1_f = _eval_movetext_num(t1, 0.0, "moveshadtrick:t1", context)
+        t2_f = _eval_movetext_num(t2, def_dur, "moveshadtrick:t2", context) if t2 is not None else float(def_dur)
+        dx_f = _eval_movetext_num(dx, 10.0, "moveshadtrick:dx", context)
+        dy_f = _eval_movetext_num(dy, 10.0, "moveshadtrick:dy", context)
+        seed_i = int(round(_eval_movetext_num(seed, 0, "moveshadtrick:seed", context)))
+
+        if seed_i != 0:
+            rng = random.Random(seed_i)
+        else:
+            from domain.nodes.math_nodes import _get_callsite_id
+            rng = random.Random(str(_get_callsite_id({}, context)))
+
+        origin_x = ms_val if ms_val > 0.0 else 0.0
+        origin_y = ms_val if ms_val > 0.0 else 0.0
+
+        steps_meta = []
+        cur_t = t1_f
+        end_t = max(t1_f + 1.0, t2_f)
+        safety_max = 500
+        idx = 0
+        while cur_t < end_t - 1e-6 and idx < safety_max:
+            step_ctx = context.copy() if isinstance(context, dict) else {}
+            step_ctx["sh_i"] = idx + 1
+            step_ctx["sh_n"] = idx + 1
+            step_dur = max(10.0, _eval_movetext_num(dur, 50.0, f"moveshadtrick:jitter:dur:{idx}", step_ctx))
+            next_t = min(end_t, cur_t + step_dur)
+            is_last = next_t >= end_t - 1e-6
+            tx = origin_x if is_last else rng.uniform(-dx_f, dx_f)
+            ty = origin_y if is_last else rng.uniform(-dy_f, dy_f)
+            steps_meta.append((cur_t, next_t, tx, ty))
+            cur_t = next_t
+            idx += 1
+
+        if not steps_meta:
+            steps_meta.append((t1_f, end_t, origin_x, origin_y))
+
+        num_segs = len(steps_meta)
+        segs = []
+        wired_ext = wired_tags_map.get(0, "")
+        for s_idx, (st_f, et_f, tx, ty) in enumerate(steps_meta):
+            row_ctx = context.copy() if isinstance(context, dict) else {}
+            row_ctx["sh_i"] = s_idx + 1
+            row_ctx["sh_n"] = num_segs
+            step_acc = max(0.01, _eval_movetext_num(accel, 1.0, f"moveshadtrick:jitter:acc:{s_idx}", row_ctx))
+            merged_extra = _eval_movetext_extra_tags(extra_tags, wired_ext, row_ctx, f"moveshadtrick:jitter:extra:{s_idx}")
+            segs.append((st_f, et_f, step_acc, tx, ty, merged_extra))
+
+        return _format_shadtrick_sequence(
+            origin_x, origin_y, segs, tags=raw_tags, min_shad=ms_val, context=context
+        )
+
+    return ""
 # ==============================================================================
 
 def _get_context_style_ref(context):
@@ -2339,6 +3090,9 @@ def eval_tag_manipulator_node(context=None, *args, **kwargs):
 
     raw_mode = _get_kwarg(kwargs, "mode", "modo", default="Invert").lower()
     raw_tags = _get_kwarg(kwargs, "Tags In", "tags_in", "tags", "in_0", "0", "in", default="")
+    if raw_tags and context:
+        from domain.property_schema import resolve_property_value
+        raw_tags = str(resolve_property_value("Functions/Tag Manipulator", "tags", raw_tags, context))
     target_tag = _get_kwarg(kwargs, "Target Tag", "target_tag", "target", "tag", "in_1", "1", default="frz")
     output_slot_index = int(kwargs.get("output_slot_index", 0))
 
@@ -2852,9 +3606,9 @@ def node_animation(
 
 from domain.decorators import pyxis_node, NODE_REGISTRY
 
-@pyxis_node("Functions", "Move Tag", [])
+@pyxis_node("Functions", "Move by Tags", [])
 def MoveTagNode(context=None, *args, **kwargs):
-    """Bridge node wrapper for Functions/Move Tag registration.
+    """Bridge node wrapper for Functions/Move by Tags registration.
 
     Forwarding gateway to `move_tag_node` for spatial kinetic motion,
     arc-length parameterised trajectory tracking, and stochastic jitter displacement.
@@ -2869,8 +3623,7 @@ def MoveTagNode(context=None, *args, **kwargs):
     """
     return move_tag_node(context=context, *args, **kwargs)
 
-NODE_REGISTRY["Functions/Move Tag"] = MoveTagNode
-NODE_REGISTRY["Move Tag"] = MoveTagNode
+NODE_REGISTRY["Functions/Move by Tags"] = MoveTagNode
 
 @pyxis_node("Functions", "Tag Manipulator", ["Tags In"])
 def TagManipulatorNode(context=None, *args, **kwargs):

@@ -5030,7 +5030,7 @@ LGraphNode.prototype.executeAction = function(action)
      * Collapse the node to make it smaller on the canvas
      * @method collapse
      **/
-    LGraphNode.prototype.collapse = function(force) {
+    LGraphNode.prototype.collapse = function(force, skip_redraw) {
         this.graph._version++;
         if (this.constructor.collapsable === false && !force) {
             return;
@@ -5054,6 +5054,9 @@ LGraphNode.prototype.executeAction = function(action)
             );
         } else {
             this.flags.collapsed = false;
+        }
+        if (skip_redraw) {
+            return;
         }
         this.setDirtyCanvas(true, true);
         if (this.graph && this.graph.list_of_graphcanvas) {
@@ -5178,6 +5181,9 @@ LGraphNode.prototype.executeAction = function(action)
 
         for (var i = 0; i < nodes.length; ++i) {
             var node = nodes[i];
+            if (!node || node._pyxis_tree_hidden) {
+                continue;
+            }
             node.getBounding(node_bounding);
             if (!overlapBounding(this._bounding, node_bounding)) {
                 continue;
@@ -6177,7 +6183,7 @@ LGraphNode.prototype.executeAction = function(action)
                         skip_action = true;
                         if (this.canvas) this.canvas.style.cursor = "grabbing";
                     }
-                } else {
+                } else if (!this.pan_mode) {
                     this.dragging_rectangle = new Float32Array(4);
                     this.dragging_rectangle[0] = e.canvasX;
                     this.dragging_rectangle[1] = e.canvasY;
@@ -6185,7 +6191,7 @@ LGraphNode.prototype.executeAction = function(action)
                     this.dragging_rectangle[3] = 1;
                     skip_action = true;
                 }
-            } else if (e.ctrlKey || (!node && !this.connecting_node && !this.over_link_center))
+            } else if (e.ctrlKey || (!this.pan_mode && !node && !this.connecting_node && !this.over_link_center))
 			{
                 this.dragging_rectangle = new Float32Array(4);
                 this.dragging_rectangle[0] = e.canvasX;
@@ -6498,7 +6504,7 @@ LGraphNode.prototype.executeAction = function(action)
 					}
 
 					clicking_canvas_bg = true;
-					if (!e.shiftKey && !e.ctrlKey) {
+					if (!this.pan_mode && !e.shiftKey && !e.ctrlKey) {
 						this.deselectAllNodes();
 					}
 				}
@@ -7060,6 +7066,9 @@ LGraphNode.prototype.executeAction = function(action)
 						var to_select = [];
 						for (var i = 0; i < nodes.length; ++i) {
 							var nodeX = nodes[i];
+							if (!nodeX || nodeX._pyxis_tree_hidden) {
+								continue;
+							}
 							nodeX.getBounding(node_bounding);
 							if (
 								!overlapBounding(
@@ -7815,6 +7824,9 @@ LGraphNode.prototype.executeAction = function(action)
 		if (typeof nodes == "string") nodes = [nodes];
         for (var i in nodes) {
             var node = nodes[i];
+            if (!node || node._pyxis_tree_hidden) {
+                continue;
+            }
             if (node.is_selected) {
                 if (add_to_current_selection) {
                     this.deselectNode(node);
@@ -13545,16 +13557,20 @@ LGraphNode.prototype.executeAction = function(action)
     LGraphCanvas.onMenuNodeCollapse = function(value, options, e, menu, node) {
 		node.graph.beforeChange(/*?*/);
 		
-		var fApplyMultiNode = function(node){
-			node.collapse();
+		var fApplyMultiNode = function(node, skipRedraw){
+			node.collapse(false, skipRedraw);
 		}
 		
 		var graphcanvas = LGraphCanvas.active_canvas;
-		if (!graphcanvas.selected_nodes || Object.keys(graphcanvas.selected_nodes).length <= 1){
-			fApplyMultiNode(node);
+		var selKeys = graphcanvas && graphcanvas.selected_nodes ? Object.keys(graphcanvas.selected_nodes) : [];
+		if (selKeys.length <= 1){
+			fApplyMultiNode(node, false);
 		}else{
 			for (var i in graphcanvas.selected_nodes) {
-				fApplyMultiNode(graphcanvas.selected_nodes[i]);
+				fApplyMultiNode(graphcanvas.selected_nodes[i], true);
+			}
+			if (graphcanvas.setDirty) {
+				graphcanvas.setDirty(true, true);
 			}
 		}
 		

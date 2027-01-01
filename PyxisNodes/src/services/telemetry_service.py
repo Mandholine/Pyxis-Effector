@@ -96,11 +96,22 @@ class TelemetryService:
                     if clip_end_sec > 0
                     else (c_start_ms + int(round(clip_dur_sec * 1000)))
                 )
+                from domain.source_metadata import (
+                    DEFAULT_FPS,
+                    DEFAULT_FRAME_DUR_MS,
+                    DEFAULT_RES_X,
+                    DEFAULT_RES_Y,
+                    SourceMetadata,
+                )
+
+                src_meta = info.get("source_metadata")
+                if not isinstance(src_meta, SourceMetadata):
+                    src_meta = SourceMetadata.from_dict(info)
                 cached_info = {
-                    "res_x": info.get("res_x", 1280),
-                    "res_y": info.get("res_y", 720),
-                    "fps": info.get("fps", 23.976),
-                    "frame_dur": info.get("frame_dur", 41.708),
+                    "res_x": src_meta.res_x,
+                    "res_y": src_meta.res_y,
+                    "fps": src_meta.fps,
+                    "frame_dur": src_meta.frame_dur_ms,
                     "clip_start_ms": c_start_ms,
                     "clip_end_ms": c_end_ms,
                 }
@@ -108,9 +119,11 @@ class TelemetryService:
             if not ass_content:
                 return {"success": False, "error": "No ASS subtitle content available for telemetry."}
 
-            res_x = cached_info.get("res_x", 1280)
-            res_y = cached_info.get("res_y", 720)
-            fps = cached_info.get("fps", 23.976)
+            from domain.source_metadata import DEFAULT_FPS, DEFAULT_RES_X, DEFAULT_RES_Y
+
+            res_x = cached_info.get("res_x", DEFAULT_RES_X)
+            res_y = cached_info.get("res_y", DEFAULT_RES_Y)
+            fps = cached_info.get("fps", DEFAULT_FPS)
             eff_start_ms = int(clip_start_ms) if clip_start_ms is not None else cached_info.get("clip_start_ms", 0)
             eff_end_ms = int(clip_end_ms) if clip_end_ms is not None else cached_info.get("clip_end_ms", 0)
 

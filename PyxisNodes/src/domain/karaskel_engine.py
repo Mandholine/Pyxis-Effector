@@ -64,6 +64,7 @@ class KaraskelMeta:
     res_x: int = 1280
     res_y: int = 720
     video_x_correct_factor: float = 1.0
+    kerning: bool = False
 
 
 _STYLE_OVERRIDE_CHECK_RE = re.compile(r'\\(?!k\d|K\d|kf\d|ko\d|#)[a-zA-Z1-4]')
@@ -744,6 +745,8 @@ class KaraskelEngine:
         meta = KaraskelMeta()
         meta.res_x = int(script_info.get("PlayResX") or script_info.get("playresx") or 1280)
         meta.res_y = int(script_info.get("PlayResY") or script_info.get("playresy") or 720)
+        raw_kern = script_info.get("Kerning", script_info.get("kerning", False))
+        meta.kerning = str(raw_kern).strip().lower() in ("yes", "1", "true", "-1") if not isinstance(raw_kern, bool) else raw_kern
 
         if video_size and video_size[0] > 0 and video_size[1] > 0:
             video_x, video_y = video_size
@@ -1013,11 +1016,15 @@ class KaraskelEngine:
             line.styleref = styles.get("Default") or (list(styles.values())[0] if styles else {})
 
         eff_line_style = line.style_override if line.style_override is not None else line.styleref
+        if getattr(meta, "kerning", False) and isinstance(eff_line_style, dict) and not eff_line_style.get("kerning"):
+            eff_line_style = dict(eff_line_style, kerning=True)
         line.width, line.height, line.descent, line.extlead = FontEngine.get_text_extents(eff_line_style, line.text_stripped)
         line.width *= meta.video_x_correct_factor
 
         for syl in line.kara:
             syl_style = syl.style_override if syl.style_override is not None else line.styleref
+            if getattr(meta, "kerning", False) and isinstance(syl_style, dict) and not syl_style.get("kerning"):
+                syl_style = dict(syl_style, kerning=True)
             syl.style = syl_style
             syl.width, syl.height = FontEngine.get_text_extents(syl_style, syl.text_spacestripped)[:2]
             syl.width *= meta.video_x_correct_factor
@@ -1230,8 +1237,9 @@ class KaraskelEngine:
                 s_val = eff_line_style.get("strikeout") if "strikeout" in eff_line_style else eff_line_style.get("StrikeOut")
                 so = str(s_val).strip() in ['1', '-1', 'true', 'True'] if not isinstance(s_val, bool) else bool(s_val)
 
-                advs, has_liga = FontEngine.get_shaped_char_advances(fn, fs, b, it, u, so, line.text_stripped)
-                if has_liga and len(advs) == len(line.text_stripped):
+                use_kern = bool(getattr(meta, "kerning", False))
+                advs, has_liga = FontEngine.get_shaped_char_advances(fn, fs, b, it, u, so, line.text_stripped, kerning=use_kern)
+                if (has_liga or use_kern) and len(advs) == len(line.text_stripped):
                     corr = meta.video_x_correct_factor
                     c_idx = 0
                     max_h = line.height

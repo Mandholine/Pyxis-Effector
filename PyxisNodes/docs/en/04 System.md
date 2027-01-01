@@ -19,7 +19,7 @@ The **System** category comprises master nodes for terminal event assembly, real
 
 ### 1.2. Input Ports (*Inputs*)
 1. **`Loop / Domain`:** Primary execution flow signal originating from the terminal node of the active branch (`Main Loop`, `MaxLoop`, `Script Code`).
-2. **`Layer`:** Target ASS layer number where the generated dialogue line will be placed (e.g. `0`, `1`, `5`). If unwired, inherits the original dialogue line layer.
+2. **`Layer`:** Target ASS layer number where the generated dialogue line will be placed (e.g. `0`, `1`, `5`). If unwired and not overridden in `Define Vars`, defaults to `0`.
 3. **`Start Time`:** Start timestamp of the ASS event in milliseconds ($ms$). If unwired, adopts the canonical default start time resolved according to the active `Main Loop` iterator:
    * `line` mode: $\text{line.start\_time}$
    * `syl` mode: $\text{line.start\_time} + \text{syl.start\_time}$
@@ -74,7 +74,11 @@ During compilation:
      * **4. Intra-Queue Order:** Within each queue, lines maintain original event sequence:
        $$\text{SortKey}(l) = (\text{queue\_order}_l, \, \text{line\_idx}_l)$$
 
-### 1.6. Synergies and Best Practices
+### 1.6. Tree Folding and Generator Toggle
+* **Tree Folding (`tree_folded`):** On the title bar, beside the target-lines badge, a small capsule hides the exclusive upstream nodes feeding this `Output`. While folded, it displays the count of hidden nodes and subtle stacked arcs along the left edge; dragging the `Output` moves those hidden nodes along with it. Nodes shared with another unfolded `Output` stay visible.
+* **Line Generator Toggle (`enabled`):** At the bottom-right of the node body (below the `Align` label) there is an `ON` / `OFF` switch. Turning it off dims the node and skips it during final export to Aegisub, without affecting what any `System/Previewer` displays.
+
+### 1.7. Synergies and Best Practices
 * **Parallel Multilayer Rendering:** Use separate `Output` nodes to isolate layers (e.g. Layer 0 for shadows with `Queue Order = 1`, Layer 1 for the main text with `Queue Order = 2`).
 * **Actor Production Tagging:** Use descriptive identifiers in `Queue ID` (such as `"FX_Outline"` or `"FX_Body"`) to filter, inspect, and toggle generated lines directly within the Aegisub grid.
 
@@ -131,7 +135,7 @@ During compilation:
 ### 2.4. Viewport Navigation (Zoom and Pan)
 1. **Mouse Wheel Focal Zoom:** Zooms in or out centring on the pointer position (from $1.0\times$ to $8.0\times$).
 2. **Middle Mouse Button Pan:** Dragging with the middle button navigates the magnified viewport.
-3. **'R' Key Reset:** Pressing `R` over the player resets zoom to $1.0\times$ and centres the viewport.
+3. **Global Reset (`Ctrl + E`):** Pressing `Ctrl + E` anywhere in the interface resets zoom to $1.0\times$, centres the viewport, and restores the native video aspect ratio on active previewers without needing to hover over the player.
 4. **Border and Shadow Fidelity (`ScaledBorderAndShadow`):** When zooming or resizing the player, libass inspects the active script header to scale borders (`\bord`), shadows (`\shad`), and blurs (`\blur`) faithfully, matching the configuration defined in Aegisub or `preview_base.ass`.
 
 ### 2.5. Docking with the `Telemetry` Panel
@@ -139,7 +143,14 @@ When opening the **`Telemetry`** diagnostic panel from the heatmap:
 1. **Live Player Transfer:** The active player instance transfers to the diagnostic panel preserving current frame, zoom level, and playback state. Closing the panel docks the player back onto the canvas.
 2. **Bidirectional Seeking:** Scrubbing charts or clicking critical events immediately seeks the video player to that frame.
 
-### 2.6. Synergies and Best Practices
+### 2.6. Connected Output Tabs
+Along the bottom edge of the `Previewer` title bar (and in the floating header when pinned), a thin segmented line uses the colour assigned to each connected `Output` (or token in `Output IDs`).
+* Hovering over the bar expands it into browser-style tabs showing each `Output` label and an `ON` / `OFF` switch.
+* Clicking a tab enables or disables that `Output` in this `Previewer` only (without changing the `Output` generator switch or triggering an automatic refresh).
+* **`Alt + Click`** solos that `Output`; repeating `Alt + Click` restores the previous selection.
+* Cables from muted outputs are dimmed and dashed for quick visual recognition.
+
+### 2.7. Synergies and Best Practices
 * **Immediate Effect Validation:** Wire the `Preview` output to verify timing and aesthetics prior to writing lines into Aegisub.
 * **Bottleneck Detection:** Observe heatmap peaks to identify excessive blur (`\blur`) or complex clip masks (`\clip`).
 * **Authoring vs Playback Fidelity:** Keep **`Typesetting (TS)`** active when matching frame-accurate signs and vector masks without anamorphic distortion, and switch to **`mpv`** to inspect how viewers will experience the subtitles in external players, verifying High-DPI edge crispness, anamorphic stretching, and layout adaptation on mismatched container aspects.

@@ -164,35 +164,14 @@ def eval_slicer(self, node_id, node, props, context, output_slot_index=0):
         order = str(get_val(["Order", "order"], "79") or "79").strip()
 
         unit = context.get("active_unit") if isinstance(context, dict) else None
-        parent_x = float(
-            context.get(
-                "_base_unit_x",
-                context.get("pos_x", context.get("line_x", context.get("syl_x", context.get("x", 0.0)))),
-            )
-        )
-        parent_y = float(
-            context.get(
-                "_base_unit_y",
-                context.get("pos_y", context.get("line_y", context.get("syl_y", context.get("y", 0.0)))),
-            )
-        )
-        if upstream_overridden:
-            parent_x = upstream_px
-            parent_y = upstream_py
-        elif unit:
-            if hasattr(unit, "center") and unit.center is not None:
-                parent_x = float(unit.center)
-            elif hasattr(unit, "pos_x") and unit.pos_x is not None:
-                parent_x = float(unit.pos_x)
-            elif hasattr(unit, "x") and unit.x is not None:
-                parent_x = float(unit.x)
+        from domain.nodes.shape_nodes import resolve_unit_origin
 
-            if hasattr(unit, "middle") and unit.middle is not None:
-                parent_y = float(unit.middle)
-            elif hasattr(unit, "pos_y") and unit.pos_y is not None:
-                parent_y = float(unit.pos_y)
-            elif hasattr(unit, "y") and unit.y is not None:
-                parent_y = float(unit.y)
+        parent_x, parent_y = resolve_unit_origin(
+            context,
+            upstream_overridden=upstream_overridden,
+            upstream_px=upstream_px,
+            upstream_py=upstream_py,
+        )
 
         from domain.clipper_engine import ClipperEngine
 
@@ -297,6 +276,7 @@ def eval_slicer(self, node_id, node, props, context, output_slot_index=0):
             context["maxloop"] = total_pieces
 
         is_clip_out = "iclip" in out_mode or "clip" in out_mode
+        eff_anchor_mode = "absolute" if is_clip_out else anchor_mode
         if is_shape_mode:
             from domain.nodes.shape_nodes import resolve_piece_anchor
 
@@ -311,7 +291,7 @@ def eval_slicer(self, node_id, node, props, context, output_slot_index=0):
                     piece_cy=p_cy,
                     parent_x=parent_x,
                     parent_y=parent_y,
-                    anchor=anchor_mode,
+                    anchor=eff_anchor_mode,
                     context=anc_ctx,
                 )
                 piece_drawings.append(anc_res["formatted_code"])
@@ -353,7 +333,7 @@ def eval_slicer(self, node_id, node, props, context, output_slot_index=0):
             piece_cy=cy,
             parent_x=parent_x,
             parent_y=parent_y,
-            anchor=anchor_mode,
+            anchor=eff_anchor_mode,
             context=(None if is_clip_out else context),
         )
         formatted_code = anc_res["formatted_code"]
@@ -364,6 +344,8 @@ def eval_slicer(self, node_id, node, props, context, output_slot_index=0):
         if isinstance(context, dict):
             context["col"] = piece.get("col", 1)
             context["row"] = piece.get("row", 1)
+            context["s_x"] = float(abs_x)
+            context["s_y"] = float(abs_y)
             if not is_clip_out and anc_res["pos_overridden"]:
                 context["x"] = abs_x
                 context["y"] = abs_y
@@ -817,97 +799,85 @@ def eval_transform(self, node_id, node, props, context, output_slot_index=0):
                 axis=axis_val,
                 anchor=anchor_val,
             )
-        if "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean:
-            mid_val = self.get_input_value(node, 1, context)
-            if mid_val is None or mid_val == "":
-                mid_val = str(_get_prop_value(props, "mid_shape", _get_prop_value(props, "shape_mid", ""))).strip()
-            mid_val = resolve_shape_value(mid_val, context)
+        if modo_clean in ("distort3",) or "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean or "distort" in modo_clean or "morph" in modo_clean:
+            # Map wired inputs by canonical property name so dynamic rows never shift slots.
+            prop_slot_map = {}
+            for s_idx, inp_def in enumerate(node.get("inputs", []) or []):
+                if isinstance(inp_def, dict):
+                    p_key = inp_def.get("property")
+                    if p_key:
+                        prop_slot_map[str(p_key)] = s_idx
 
-            tgt_val = self.get_input_value(node, 2, context)
-            if tgt_val is None or tgt_val == "":
-                tgt_val = str(_get_prop_value(props, "target_shape", "")).strip()
-            tgt_val = resolve_shape_value(tgt_val, context)
+            def _read_distort_input(prop_name, fallback_slot, default_val):
+                slot_idx = prop_slot_map.get(prop_name, fallback_slot if not prop_slot_map else None)
+                val = self.get_input_value(node, slot_idx, context) if slot_idx is not None else None
+                if val is None or str(val).strip() == "":
+                    val = _get_prop_value(props, prop_name, default_val)
+                return val
 
-            in_t = self.get_input_value(node, 3, context)
-            if in_t is None or in_t == "":
-                in_t = _get_prop_value(props, "t", "1.0")
-            t_val = _eval_num_expr(in_t, context, 1.0)
+            if modo_clean == "distort3":
+                tgt_val = resolve_shape_value(_read_distort_input("target_shape", 1, ""), context)
+                t_val = _eval_num_expr(_read_distort_input("t", 2, "1.0"), context, 1.0)
+                cut_mode_val = str(_read_distort_input("cut_mode", 3, "voronoi_seeded")).strip() or "voronoi_seeded"
+                split_side_val = str(_read_distort_input("split_side", 4, "auto")).strip() or "auto"
+                interp_mode_val = str(_read_distort_input("interp_mode", 5, "linear")).strip() or "linear"
+                energy_val = _eval_num_expr(_read_distort_input("energy", 6, "0.35"), context, 0.35)
+                step_val = _eval_num_expr(_read_distort_input("step_px", 7, "0"), context, 0.0)
+                anchor_val = str(_read_distort_input("anchor", 8, "center")).strip() or "center"
 
-            in_slot_4 = self.get_input_value(node, 4, context)
-            in_slot_5 = self.get_input_value(node, 5, context)
-            in_slot_6 = self.get_input_value(node, 6, context)
+                raw_csx = _read_distort_input("cut_size_x", None, "")
+                raw_csy = _read_distort_input("cut_size_y", None, "")
+                csx_val = _eval_num_expr(raw_csx, context, 0.0) if str(raw_csx).strip() != "" else 0.0
+                csy_val = _eval_num_expr(raw_csy, context, 0.0) if str(raw_csy).strip() != "" else 0.0
 
-            prop_energy = _get_prop_value(props, "energy", _get_prop_value(props, "fluidity", "0.35"))
-            prop_step = _get_prop_value(props, "step_px", _get_prop_value(props, "step", "0"))
-            prop_anchor = _get_prop_value(props, "anchor", "center")
+                raw_pat = _read_distort_input("cut_pattern_shape", 9, "")
+                pat_val = resolve_shape_value(raw_pat, context) if str(raw_pat or "").strip() else ""
 
-            energy_val = _eval_num_expr(prop_energy, context, 0.35)
-            step_val = _eval_num_expr(prop_step, context, 0.0)
-            anchor_val = str(prop_anchor).strip()
+                return shape_transform(
+                    context,
+                    drawing=shp_val,
+                    mode="distort3",
+                    target_shape=tgt_val,
+                    t=t_val,
+                    cut_mode=cut_mode_val,
+                    split_side=split_side_val,
+                    interp_mode=interp_mode_val,
+                    cut_size_x=csx_val,
+                    cut_size_y=csy_val,
+                    cut_pattern_shape=pat_val,
+                    step_px=step_val,
+                    energy=energy_val,
+                    anchor=anchor_val,
+                )
 
-            if in_slot_4 is not None and str(in_slot_4).strip() != "":
-                if str(in_slot_4).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_4).strip()
-                else:
-                    energy_val = _eval_num_expr(in_slot_4, context, energy_val)
+            if "distort2" in modo_clean or "distort 2" in modo_clean or "distort_2" in modo_clean:
+                mid_val = resolve_shape_value(_read_distort_input("mid_shape", 1, ""), context)
+                tgt_val = resolve_shape_value(_read_distort_input("target_shape", 2, ""), context)
+                t_val = _eval_num_expr(_read_distort_input("t", 3, "1.0"), context, 1.0)
+                interp_mode_val = str(_read_distort_input("interp_mode", 4, "linear")).strip() or "linear"
+                energy_val = _eval_num_expr(_read_distort_input("energy", 5, "0.35"), context, 0.35)
+                step_val = _eval_num_expr(_read_distort_input("step_px", 6, "0"), context, 0.0)
+                anchor_val = str(_read_distort_input("anchor", 7, "center")).strip() or "center"
 
-            if in_slot_5 is not None and str(in_slot_5).strip() != "":
-                if str(in_slot_5).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_5).strip()
-                else:
-                    step_val = _eval_num_expr(in_slot_5, context, step_val)
+                return shape_transform(
+                    context,
+                    drawing=shp_val,
+                    mode="Distort2",
+                    mid_shape=mid_val,
+                    target_shape=tgt_val,
+                    t=t_val,
+                    interp_mode=interp_mode_val,
+                    step_px=step_val,
+                    energy=energy_val,
+                    anchor=anchor_val,
+                )
 
-            if in_slot_6 is not None and str(in_slot_6).strip() != "":
-                anchor_val = str(in_slot_6).strip()
-
-            return shape_transform(
-                context,
-                drawing=shp_val,
-                mode="Distort2",
-                mid_shape=mid_val,
-                target_shape=tgt_val,
-                t=t_val,
-                step_px=step_val,
-                energy=energy_val,
-                anchor=anchor_val,
-            )
-        if "distort" in modo_clean or "morph" in modo_clean:
-            tgt_val = self.get_input_value(node, 1, context)
-            if tgt_val is None or tgt_val == "":
-                tgt_val = str(_get_prop_value(props, "target_shape", "")).strip()
-            tgt_val = resolve_shape_value(tgt_val, context)
-
-            in_t = self.get_input_value(node, 2, context)
-            if in_t is None or in_t == "":
-                in_t = _get_prop_value(props, "t", "1.0")
-            t_val = _eval_num_expr(in_t, context, 1.0)
-
-            in_slot_3 = self.get_input_value(node, 3, context)
-            in_slot_4 = self.get_input_value(node, 4, context)
-            in_slot_5 = self.get_input_value(node, 5, context)
-
-            prop_energy = _get_prop_value(props, "energy", _get_prop_value(props, "fluidity", "0.35"))
-            prop_step = _get_prop_value(props, "step_px", _get_prop_value(props, "step", "0"))
-            prop_anchor = _get_prop_value(props, "anchor", "center")
-
-            energy_val = _eval_num_expr(prop_energy, context, 0.35)
-            step_val = _eval_num_expr(prop_step, context, 0.0)
-            anchor_val = str(prop_anchor).strip()
-
-            if in_slot_3 is not None and str(in_slot_3).strip() != "":
-                if str(in_slot_3).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_3).strip()
-                else:
-                    energy_val = _eval_num_expr(in_slot_3, context, energy_val)
-
-            if in_slot_4 is not None and str(in_slot_4).strip() != "":
-                if str(in_slot_4).strip().lower() in known_anchors:
-                    anchor_val = str(in_slot_4).strip()
-                else:
-                    step_val = _eval_num_expr(in_slot_4, context, step_val)
-
-            if in_slot_5 is not None and str(in_slot_5).strip() != "":
-                anchor_val = str(in_slot_5).strip()
+            tgt_val = resolve_shape_value(_read_distort_input("target_shape", 1, ""), context)
+            t_val = _eval_num_expr(_read_distort_input("t", 2, "1.0"), context, 1.0)
+            interp_mode_val = str(_read_distort_input("interp_mode", 3, "linear")).strip() or "linear"
+            energy_val = _eval_num_expr(_read_distort_input("energy", 4, "0.35"), context, 0.35)
+            step_val = _eval_num_expr(_read_distort_input("step_px", 5, "0"), context, 0.0)
+            anchor_val = str(_read_distort_input("anchor", 6, "center")).strip() or "center"
 
             return shape_transform(
                 context,
@@ -915,6 +885,7 @@ def eval_transform(self, node_id, node, props, context, output_slot_index=0):
                 mode="Distort",
                 target_shape=tgt_val,
                 t=t_val,
+                interp_mode=interp_mode_val,
                 step_px=step_val,
                 energy=energy_val,
                 anchor=anchor_val,
@@ -969,12 +940,17 @@ def eval_multi(self, node_id, node, props, context, output_slot_index=0):
                 break
 
         tags_raw = None
+        tags_from_wire = False
         for idx, inp in enumerate(node.get("inputs", [])):
             if str(inp.get("name", "")).strip().lower() in ("tags", "tag"):
                 tags_raw = self.get_input_value(node, idx, context)
+                tags_from_wire = (tags_raw is not None and str(tags_raw).strip() != "")
                 break
         if tags_raw is None or str(tags_raw).strip() == "":
             tags_raw = str(_get_prop_value(props, "tags", _get_prop_value(props, "tag", ""))).strip()
+        if tags_raw and not tags_from_wire:
+            from domain.property_schema import resolve_property_value
+            tags_raw = str(resolve_property_value("Shape/Multi", "tags", tags_raw, context, node_id=node_id))
 
         def _prep_multi_ctx():
             if isinstance(context, dict):
@@ -1626,15 +1602,13 @@ def eval_concentric_borders(self, node_id, node, props, context, output_slot_ind
         )
 
         if output_slot_index == 1:
-            parent_x = (
-                upstream_px
-                if upstream_overridden
-                else (float(getattr(context.get("active_unit"), "center", getattr(context.get("line"), "center", 0.0))) if context else 0.0)
-            )
-            parent_y = (
-                upstream_py
-                if upstream_overridden
-                else (float(getattr(context.get("active_unit"), "middle", getattr(context.get("line"), "middle", 0.0))) if context else 0.0)
+            from domain.nodes.shape_nodes import resolve_unit_origin
+
+            parent_x, parent_y = resolve_unit_origin(
+                context,
+                upstream_overridden=upstream_overridden,
+                upstream_px=upstream_px,
+                upstream_py=upstream_py,
             )
             return f"\\pos({round(parent_x, 2)},{round(parent_y, 2)})" if (parent_x != 0 or parent_y != 0) else pos_str
         if output_slot_index == 2:
@@ -1855,14 +1829,16 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
         is_subpaths = "subpath" in mode_clean or "sub-path" in mode_clean
         is_single_out = is_union
 
-        anchor_raw = "pieces"
-        split_mode_raw = "islands"
-        accel_raw = "1.0"
+        _SHAPE_ANCHORS = ("center", "origin", "relative", "absolute")
+        _PIECE_ANCHORS = ("pieces", "relative", "relative2", "parent_org", "pos", "absolute")
+        anchor_raw = "center" if is_union else "pieces"
+        anchor_clean = anchor_raw
+        shp_b_raw = ""
         if is_union:
             is_conn_1 = self.is_port_connected(node, 1)
             shp_b_raw = self.get_input_value(node, 1, context)
             if not is_conn_1 and shp_b_raw == "":
-                shp_b_raw = str(_get_prop_value(props, "shape_b", _get_prop_value(props, "shape_2", ""))).strip()
+                shp_b_raw = str(_get_prop_value(props, "shape_b", "")).strip()
             p2_val = self.get_input_value(node, 2, context)
             if p2_val != "":
                 fill_type_raw = str(p2_val).strip()
@@ -1873,15 +1849,15 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
             if p4_val != "":
                 anchor_raw = str(p4_val).strip()
             else:
-                anchor_raw = str(_get_prop_value(props, "anchor", "pieces")).strip()
+                anchor_raw = str(_get_prop_value(props, "anchor", "center")).strip()
+            anchor_clean = anchor_raw.lower() if anchor_raw.lower() in _SHAPE_ANCHORS else "center"
         elif is_subpaths:
-            shp_b_raw = ""
             p1_val = self.get_input_value(node, 1, context)
             anchor_raw = str(p1_val).strip() if p1_val != "" else str(_get_prop_value(props, "anchor", "pieces")).strip()
             p2_val = self.get_input_value(node, 2, context)
             order_raw = str(p2_val).strip() if p2_val != "" else str(_get_prop_value(props, "order", "79")).strip()
+            anchor_clean = anchor_raw.lower() if anchor_raw.lower() in _PIECE_ANCHORS else "pieces"
         else:
-            shp_b_raw = ""
             p1_val = self.get_input_value(node, 1, context)
             if p1_val != "":
                 fill_type_raw = str(p1_val).strip()
@@ -1892,6 +1868,7 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
             anchor_raw = str(p3_val).strip() if p3_val != "" else str(_get_prop_value(props, "anchor", "pieces")).strip()
             p4_val = self.get_input_value(node, 4, context)
             order_raw = str(p4_val).strip() if p4_val != "" else str(_get_prop_value(props, "order", "79")).strip()
+            anchor_clean = anchor_raw.lower() if anchor_raw.lower() in _PIECE_ANCHORS else "pieces"
 
         d_val = (
             int(float(context.get(f"_gen_idx_{node_id}", context.get("d_i", context.get("fx_i", 1)))))
@@ -1900,12 +1877,24 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
         )
 
         from domain.clipper_engine import ClipperEngine
-        from domain.nodes.shape_nodes import get_drawing_bbox, shape_union_divide_node
+        from domain.nodes.shape_nodes import (
+            get_drawing_bbox,
+            resolve_shape_value,
+            resolve_unit_origin,
+            shape_union_divide_node,
+            split_shape_and_tags,
+        )
 
+        parent_x, parent_y = resolve_unit_origin(
+            context,
+            upstream_overridden=upstream_overridden,
+            upstream_px=upstream_px,
+            upstream_py=upstream_py,
+        )
+        abs_pos_tag = (round(parent_x, 4), round(parent_y, 4)) if anchor_clean == "absolute" else None
         memo_key = (
             f"_sud_eval_{node_id}_{hash(str(shp_raw))}_{hash(str(shp_b_raw))}_"
-            f"{hash(str(tags_raw))}_{hash(str(tagmode_raw))}_{hash(str(order_raw))}_"
-            f"{mode_raw}_{anchor_raw}_{fill_type_raw}_{clean_raw}_{split_mode_raw}_{hash(str(accel_raw))}"
+            f"{hash(str(order_raw))}_{mode_clean}_{anchor_clean}_{fill_type_raw}_{clean_raw}_{abs_pos_tag}"
         )
         cached_res = context.get(memo_key) if isinstance(context, dict) else None
 
@@ -1915,31 +1904,39 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
                 drawing=shp_raw,
                 shape_b=shp_b_raw,
                 mode=mode_raw,
-                anchor=anchor_raw,
+                anchor=anchor_clean,
                 fill_type=fill_type_raw,
                 clean_self_intersect=clean_raw,
-                index_j=d_val,
-                tags=tags_raw,
-                tagmode=tagmode_raw,
+                index_d=d_val,
                 order=order_raw,
-                split_mode=split_mode_raw,
-                accel=accel_raw,
                 return_all_pieces=True,
             )
             all_pieces = pieces if isinstance(pieces, list) else ([pieces] if pieces else [])
 
+            geom_shp = resolve_shape_value(shp_raw, context)
+            if isinstance(geom_shp, list):
+                geom_shp = [split_shape_and_tags(s)[1] for s in geom_shp]
+            elif geom_shp:
+                geom_shp = split_shape_and_tags(geom_shp)[1]
+
+            geom_shp_b = resolve_shape_value(shp_b_raw, context) if shp_b_raw else ""
+            if isinstance(geom_shp_b, list):
+                geom_shp_b = [split_shape_and_tags(s)[1] for s in geom_shp_b]
+            elif geom_shp_b:
+                geom_shp_b = split_shape_and_tags(geom_shp_b)[1]
+
             bbox_str = ""
             shapes_for_bbox = []
-            if isinstance(shp_raw, list):
-                shapes_for_bbox.extend(shp_raw)
-            elif shp_raw:
-                shapes_for_bbox.append(shp_raw)
+            if isinstance(geom_shp, list):
+                shapes_for_bbox.extend(geom_shp)
+            elif geom_shp:
+                shapes_for_bbox.append(geom_shp)
 
             if is_union:
-                if isinstance(shp_b_raw, list):
-                    shapes_for_bbox.extend(shp_b_raw)
-                elif shp_b_raw:
-                    shapes_for_bbox.append(shp_b_raw)
+                if isinstance(geom_shp_b, list):
+                    shapes_for_bbox.extend(geom_shp_b)
+                elif geom_shp_b:
+                    shapes_for_bbox.append(geom_shp_b)
 
             if shapes_for_bbox:
                 g_bbox = get_drawing_bbox(shapes_for_bbox)
@@ -1951,26 +1948,27 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
                     bbox_str = f"{g_bbox[0]},{g_bbox[1]},{g_bbox[2]},{g_bbox[3]},{cx},{cy},{w},{h}"
 
             piece_offsets = []
-            if not is_single_out and shapes_for_bbox:
+            if not is_union and shapes_for_bbox:
+                clean_bool = clean_raw.lower() not in ("0", "false", "no", "")
                 raw_islands = (
-                    ClipperEngine.decompose_shape_islands(
-                        shp_raw, fill_rule=fill_type_raw, bbox_mode="marco", clean_self_intersect=bool(clean_raw)
+                    ClipperEngine.decompose_shape_subpaths(geom_shp, bbox_mode="marco", order=order_raw)
+                    if is_subpaths
+                    else ClipperEngine.decompose_shape_islands(
+                        geom_shp,
+                        fill_rule=fill_type_raw,
+                        bbox_mode="marco",
+                        clean_self_intersect=clean_bool,
+                        order=order_raw,
                     )
-                    if not is_subpaths
-                    else ClipperEngine.decompose_shape_subpaths(shp_raw, bbox_mode="marco")
                 )
-                g_bx = get_drawing_bbox(shapes_for_bbox)
-                if g_bx:
-                    g_mid_x = (g_bx[0] + g_bx[2]) * 0.5
-                    g_mid_y = (g_bx[1] + g_bx[3]) * 0.5
-                    for p_raw in raw_islands:
-                        p_bx = get_drawing_bbox(p_raw)
-                        if p_bx:
-                            p_mid_x = (p_bx[0] + p_bx[2]) * 0.5
-                            p_mid_y = (p_bx[1] + p_bx[3]) * 0.5
-                            piece_offsets.append((p_mid_x - g_mid_x, p_mid_y - g_mid_y))
-                        else:
-                            piece_offsets.append((0.0, 0.0))
+                for p_raw in raw_islands:
+                    p_bx = get_drawing_bbox(p_raw)
+                    if p_bx:
+                        p_mid_x = (p_bx[0] + p_bx[2]) * 0.5
+                        p_mid_y = (p_bx[1] + p_bx[3]) * 0.5
+                        piece_offsets.append((p_mid_x, p_mid_y))
+                    else:
+                        piece_offsets.append((0.0, 0.0))
 
             cached_res = (all_pieces, bbox_str, piece_offsets)
             if isinstance(context, dict):
@@ -1995,25 +1993,24 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
 
         if not all_pieces:
             return ""
-        if is_single_out:
+        if is_union:
+            if isinstance(context, dict):
+                context["d_x"] = float(round(parent_x, 3))
+                context["d_y"] = float(round(parent_y, 3))
+                context["pos_overridden"] = False
+                if anchor_clean == "relative":
+                    context["has_org"] = True
+                    if not context.get("org_overridden"):
+                        context["org_x"] = round(parent_x, 3)
+                        context["org_y"] = round(parent_y, 3)
+                        context["fx_org_x"] = round(parent_x, 3)
+                        context["fx_org_y"] = round(parent_y, 3)
+                else:
+                    context["has_org"] = False
             return all_pieces[0]
         target_idx = max(1, min(total_count, d_val)) - 1
 
-        if isinstance(context, dict) and not is_single_out:
-            anchor_clean = str(anchor_raw).strip().lower()
-            unit_u = context.get("active_unit") or context.get("syl") or context.get("line")
-            base_ux = (
-                float(getattr(unit_u, "center", getattr(unit_u, "x", context.get("fx_pos_x", 640.0))))
-                if unit_u
-                else float(context.get("fx_pos_x", 640.0))
-            )
-            base_uy = (
-                float(getattr(unit_u, "middle", getattr(unit_u, "y", context.get("fx_pos_y", 360.0))))
-                if unit_u
-                else float(context.get("fx_pos_y", 360.0))
-            )
-            parent_x = upstream_px if upstream_overridden else base_ux
-            parent_y = upstream_py if upstream_overridden else base_uy
+        if isinstance(context, dict):
             if target_idx < len(piece_offsets):
                 off_x, off_y = piece_offsets[target_idx]
                 abs_x = parent_x + off_x
@@ -2021,38 +2018,65 @@ def eval_union_divide(self, node_id, node, props, context, output_slot_index=0):
             else:
                 abs_x, abs_y = parent_x, parent_y
 
+            context["d_x"] = float(round(abs_x, 3))
+            context["d_y"] = float(round(abs_y, 3))
+
             if anchor_clean == "pieces":
-                context["x"] = round(abs_x, 3)
-                context["y"] = round(abs_y, 3)
-                context["fx_pos_x"] = round(abs_x, 3)
-                context["fx_pos_y"] = round(abs_y, 3)
-                context["pos_x"] = round(abs_x, 3)
-                context["pos_y"] = round(abs_y, 3)
+                r_x, r_y = round(abs_x, 3), round(abs_y, 3)
+                context["x"] = r_x
+                context["y"] = r_y
+                context["fx_pos_x"] = r_x
+                context["fx_pos_y"] = r_y
+                context["pos_x"] = r_x
+                context["pos_y"] = r_y
                 context["pos_overridden"] = True
                 context["has_org"] = True
-                context["org_x"] = round(abs_x, 3)
-                context["org_y"] = round(abs_y, 3)
+                if not context.get("org_overridden"):
+                    context["org_x"] = r_x
+                    context["org_y"] = r_y
+                    context["fx_org_x"] = r_x
+                    context["fx_org_y"] = r_y
             elif anchor_clean == "parent_org":
-                context["x"] = round(abs_x, 3)
-                context["y"] = round(abs_y, 3)
-                context["fx_pos_x"] = round(abs_x, 3)
-                context["fx_pos_y"] = round(abs_y, 3)
-                context["pos_x"] = round(abs_x, 3)
-                context["pos_y"] = round(abs_y, 3)
+                r_x, r_y = round(abs_x, 3), round(abs_y, 3)
+                rp_x, rp_y = round(parent_x, 3), round(parent_y, 3)
+                context["x"] = r_x
+                context["y"] = r_y
+                context["fx_pos_x"] = r_x
+                context["fx_pos_y"] = r_y
+                context["pos_x"] = r_x
+                context["pos_y"] = r_y
                 context["pos_overridden"] = True
                 context["has_org"] = True
-                context["org_x"] = round(parent_x, 3)
-                context["org_y"] = round(parent_y, 3)
+                if not context.get("org_overridden"):
+                    context["org_x"] = rp_x
+                    context["org_y"] = rp_y
+                    context["fx_org_x"] = rp_x
+                    context["fx_org_y"] = rp_y
             elif anchor_clean == "pos":
-                context["x"] = round(abs_x, 3)
-                context["y"] = round(abs_y, 3)
-                context["fx_pos_x"] = round(abs_x, 3)
-                context["fx_pos_y"] = round(abs_y, 3)
-                context["pos_x"] = round(abs_x, 3)
-                context["pos_y"] = round(abs_y, 3)
+                r_x, r_y = round(abs_x, 3), round(abs_y, 3)
+                context["x"] = r_x
+                context["y"] = r_y
+                context["fx_pos_x"] = r_x
+                context["fx_pos_y"] = r_y
+                context["pos_x"] = r_x
+                context["pos_y"] = r_y
                 context["pos_overridden"] = True
                 context["has_org"] = False
-            elif anchor_clean == "relative2":
+            elif anchor_clean == "relative":
+                rp_x, rp_y = round(parent_x, 3), round(parent_y, 3)
+                context["pos_x"] = rp_x
+                context["pos_y"] = rp_y
+                context["pos_overridden"] = False
+                context["has_org"] = True
+                if not context.get("org_overridden"):
+                    context["org_x"] = rp_x
+                    context["org_y"] = rp_y
+                    context["fx_org_x"] = rp_x
+                    context["fx_org_y"] = rp_y
+            else:
+                rp_x, rp_y = round(parent_x, 3), round(parent_y, 3)
+                context["pos_x"] = rp_x
+                context["pos_y"] = rp_y
                 context["pos_overridden"] = False
                 context["has_org"] = False
 
@@ -2429,8 +2453,110 @@ def eval_array(self, node_id, node, props, context, output_slot_index=0):
         return f"[Err Array: {e}]"
 
 
+def eval_reveal(self, node_id, node, props, context, output_slot_index=0):
+    """Evaluate ``Shape/Reveal`` stateless progressive reveal masks and active edges."""
+    try:
+        raw_shape = self.get_named_input_or_prop(node, "shape", default_slot_idx=0, default_val="", context=context)
+        raw_progress = self.get_named_input_or_prop(node, "progress", default_val="1.0", context=context)
+        raw_mode = self.get_named_input_or_prop(node, "mode", default_val="wipe", context=context)
+        raw_angle = self.get_named_input_or_prop(node, "angle", default_val="0", context=context)
+        raw_edge_style = self.get_named_input_or_prop(node, "edge_style", default_val="clean", context=context)
+        raw_amplitude = self.get_named_input_or_prop(node, "amplitude", default_val="12", context=context)
+        raw_frequency = self.get_named_input_or_prop(node, "frequency", default_val="0.08", context=context)
+        raw_subdivs = self.get_named_input_or_prop(node, "subdivs", default_val="0", context=context)
+        raw_seed = self.get_named_input_or_prop(node, "seed", default_val="1", context=context)
+        raw_order = self.get_named_input_or_prop(node, "order", default_val="normal", context=context)
+        raw_anchor = self.get_named_input_or_prop(node, "anchor", default_val="center", context=context)
+        raw_out_mode = self.get_named_input_or_prop(node, "out_mode", default_val="clip", context=context)
+        raw_action = self.get_named_input_or_prop(node, "action", default_val="draw", context=context)
+        raw_path_mode = self.get_named_input_or_prop(node, "path_mode", default_val="onepath", context=context)
+        raw_subpath_offset = self.get_named_input_or_prop(node, "subpath_offset", default_val="0", context=context)
+        raw_guide_path = self.get_named_input_or_prop(node, "guide_path", default_val="", context=context)
+        raw_iris_shape = self.get_named_input_or_prop(node, "iris_shape", default_val="", context=context)
+        raw_slats = self.get_named_input_or_prop(node, "slats", default_val="6", context=context)
+        raw_stagger = self.get_named_input_or_prop(node, "stagger", default_val="0.35", context=context)
+        raw_drops = self.get_named_input_or_prop(node, "drops", default_val="8", context=context)
+        raw_cols = self.get_named_input_or_prop(node, "cols", default_val="12", context=context)
+        raw_rows = self.get_named_input_or_prop(node, "rows", default_val="8", context=context)
+        raw_bias = self.get_named_input_or_prop(node, "bias", default_val="0.4", context=context)
+        raw_dot_shape = self.get_named_input_or_prop(node, "dot_shape", default_val="circle", context=context)
+        raw_cells = self.get_named_input_or_prop(node, "cells", default_val="24", context=context)
+        raw_brush_width = self.get_named_input_or_prop(node, "brush_width", default_val="24", context=context)
+        raw_island_mode = self.get_named_input_or_prop(node, "island_mode", default_val="step", context=context)
+
+        outputs_meta = node.get("outputs") if isinstance(node, dict) else None
+        need_mask = bool(
+            output_slot_index == 1
+            or (outputs_meta and len(outputs_meta) > 1 and outputs_meta[1].get("links"))
+        )
+        need_edge = bool(
+            output_slot_index == 2
+            or (outputs_meta and len(outputs_meta) > 2 and outputs_meta[2].get("links"))
+        )
+
+        # Per-node last-frame cache so multi-slot outputs (e.g. Output + Edge Path) evaluate once
+        from domain.nodes.shape_nodes import resolve_unit_origin, shape_reveal_node
+
+        pos_x, pos_y = resolve_unit_origin(context)
+        eval_key = (
+            node_id, str(raw_shape), str(raw_progress), str(raw_mode), str(raw_angle),
+            str(raw_edge_style), str(raw_amplitude), str(raw_frequency), str(raw_subdivs),
+            str(raw_seed), str(raw_order), str(raw_anchor), str(raw_out_mode), str(raw_action),
+            str(raw_path_mode), str(raw_subpath_offset),
+            str(raw_guide_path), str(raw_iris_shape), str(raw_slats), str(raw_stagger),
+            str(raw_drops), str(raw_cols), str(raw_rows), str(raw_bias), str(raw_dot_shape),
+            str(raw_cells), str(raw_brush_width), str(raw_island_mode),
+            round(pos_x, 3), round(pos_y, 3), need_mask, need_edge,
+        )
+        last_cache = getattr(self, "_reveal_last_cache", None)
+        if last_cache is not None and last_cache[0] == eval_key:
+            res_out, res_mask, res_edge = last_cache[1]
+        else:
+            res_out, res_mask, res_edge = shape_reveal_node(
+                context=context,
+                shape=raw_shape,
+                progress=raw_progress,
+                mode=raw_mode,
+                angle=raw_angle,
+                edge_style=raw_edge_style,
+                amplitude=raw_amplitude,
+                frequency=raw_frequency,
+                subdivs=raw_subdivs,
+                seed=raw_seed,
+                order=raw_order,
+                anchor=raw_anchor,
+                out_mode=raw_out_mode,
+                action=raw_action,
+                path_mode=raw_path_mode,
+                subpath_offset=raw_subpath_offset,
+                guide_path=raw_guide_path,
+                iris_shape=raw_iris_shape,
+                slats=raw_slats,
+                stagger=raw_stagger,
+                drops=raw_drops,
+                cols=raw_cols,
+                rows=raw_rows,
+                bias=raw_bias,
+                dot_shape=raw_dot_shape,
+                cells=raw_cells,
+                brush_width=raw_brush_width,
+                island_mode=raw_island_mode,
+                need_mask=need_mask,
+                need_edge=need_edge,
+            )
+            self._reveal_last_cache = (eval_key, (res_out, res_mask, res_edge))
+
+        if output_slot_index == 1:
+            return res_mask
+        if output_slot_index == 2:
+            return res_edge
+        return res_out
+    except Exception as e:
+        return f"[Err Reveal: {e}]"
+
+
 def register_handlers(registry: NodeHandlerRegistry) -> None:
-    """Register all 13 canonical ``Shape/*`` evaluation handlers."""
+    """Register all 14 canonical ``Shape/*`` evaluation handlers."""
     registry.register("Shape/Library", eval_shape_library)
     registry.register("Shape/IMG to Shape", eval_img_to_shape)
     registry.register("Shape/Array", eval_array)
@@ -2444,3 +2570,4 @@ def register_handlers(registry: NodeHandlerRegistry) -> None:
     registry.register("Shape/Union & Divide", eval_union_divide)
     registry.register("Shape/Multi", eval_multi)
     registry.register("Shape/Concentric Borders", eval_concentric_borders)
+    registry.register("Shape/Reveal", eval_reveal)

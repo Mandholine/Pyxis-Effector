@@ -70,18 +70,14 @@
 
                 this._unit_badge_bounds = { x: unitBadgeX, y: badgeY, w: unitBadgeW, h: badgeH };
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = "#0ea5e9";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(unitBadgeX, badgeY, unitBadgeW, badgeH, 10);
-                else ctx.rect(unitBadgeX, badgeY, unitBadgeW, badgeH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = "#38bdf8";
-                ctx.textAlign = "center";
-                ctx.fillText(unitText, unitBadgeX + unitBadgeW / 2, badgeY + 14);
+                const T = window.PyxisUITokens;
+                const CK = window.PyxisUICanvasKit;
+                CK.drawHeaderBadge(ctx, { x: unitBadgeX, y: badgeY, w: unitBadgeW, h: badgeH }, unitText, {
+                    bg: T.COLORS.headerPillBg,
+                    border: T.COLORS.accents.cyan.border,
+                    textColor: T.COLORS.accents.cyan.text,
+                    font: T.FONTS.headerPill
+                });
 
                 const isNoBlank = !String(this.properties.noblank || "").includes("Con") && !String(this.properties.noblank || "").includes("With");
                 const blankText = window.PyxisI18n ? window.PyxisI18n.getBlankBadgeText(isNoBlank) : (isNoBlank ? "NO BLANK" : "WITH BLANK");
@@ -91,18 +87,12 @@
 
                 this._blank_badge_bounds = { x: blankBadgeX, y: badgeY, w: blankBadgeW, h: badgeH };
 
-                ctx.fillStyle = "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = isNoBlank ? "#10b981" : "#64748b";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(blankBadgeX, badgeY, blankBadgeW, badgeH, 10);
-                else ctx.rect(blankBadgeX, badgeY, blankBadgeW, badgeH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isNoBlank ? "#a7f3d0" : "#94a3b8";
-                ctx.textAlign = "center";
-                ctx.fillText(blankText, blankBadgeX + blankBadgeW / 2, badgeY + 14);
+                CK.drawHeaderBadge(ctx, { x: blankBadgeX, y: badgeY, w: blankBadgeW, h: badgeH }, blankText, {
+                    bg: T.COLORS.headerPillBg,
+                    border: isNoBlank ? T.COLORS.accents.emerald.border : T.COLORS.placeholder,
+                    textColor: isNoBlank ? T.COLORS.accents.emerald.text : T.COLORS.labelMuted,
+                    font: T.FONTS.headerPill
+                });
 
                 // Interactive checkbox-pill for Preserve Tags
                 const isPreserve = this.properties.preserve_tags !== false;
@@ -112,29 +102,25 @@
                 const pillH = 24;
                 this._preserve_pill_bounds = { x: pillX, y: pillY, w: pillW, h: pillH };
 
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(pillX, pillY, pillW, pillH, 6);
-                else ctx.rect(pillX, pillY, pillW, pillH);
-                ctx.fillStyle = isPreserve ? "rgba(16, 185, 129, 0.16)" : "rgba(30, 41, 59, 0.65)";
+                CK.traceRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
+                ctx.fillStyle = isPreserve ? T.COLORS.accents.emerald.bg : T.COLORS.accents.inactive.bg;
                 ctx.fill();
-                ctx.strokeStyle = isPreserve ? "#10b981" : "#475569";
+                ctx.strokeStyle = isPreserve ? T.COLORS.accents.emerald.border : T.COLORS.accents.inactive.border;
                 ctx.lineWidth = 1.2;
                 ctx.stroke();
 
                 const checkX = pillX + 6;
                 const checkY = pillY + 4;
                 const checkSize = 16;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(checkX, checkY, checkSize, checkSize, 4);
-                else ctx.rect(checkX, checkY, checkSize, checkSize);
-                ctx.fillStyle = isPreserve ? "#10b981" : "rgba(15, 23, 42, 0.7)";
+                CK.traceRoundedRect(ctx, checkX, checkY, checkSize, checkSize, 4);
+                ctx.fillStyle = isPreserve ? T.COLORS.accents.emerald.solid : T.COLORS.accents.inactive.checkboxBg;
                 ctx.fill();
-                ctx.strokeStyle = isPreserve ? "#34d399" : "#64748b";
+                ctx.strokeStyle = isPreserve ? T.COLORS.accents.emerald.brightBorder : T.COLORS.placeholder;
                 ctx.lineWidth = 1.2;
                 ctx.stroke();
 
                 if (isPreserve) {
-                    ctx.strokeStyle = "#ffffff";
+                    ctx.strokeStyle = T.COLORS.white;
                     ctx.lineWidth = 2.0;
                     ctx.beginPath();
                     ctx.moveTo(checkX + 3.5, checkY + 8);
@@ -144,17 +130,13 @@
                 }
 
                 ctx.font = "bold 9.5px sans-serif";
-                ctx.fillStyle = isPreserve ? "#ecfdf5" : "#94a3b8";
+                ctx.fillStyle = isPreserve ? T.COLORS.accents.emerald.brightText : T.COLORS.labelMuted;
                 ctx.textAlign = "left";
                 const pillText = window.PyxisI18n ? window.PyxisI18n.t("nodes.badges.keep_tags") : "KEEP TAGS";
                 ctx.fillText(pillText, checkX + checkSize + 7, pillY + 16);
 
-                ctx.font = "italic 11px monospace";
-                ctx.fillStyle = "#94a3b8";
-                ctx.textAlign = "center";
                 const iterStr = String(this.properties.iterator || "syl").toLowerCase();
-                const mainLoopCounterText = `${iterStr}.i, ${iterStr}.n`;
-                ctx.fillText(mainLoopCounterText, this.size[0] / 2, this.size[1] - 6);
+                CK.drawFooterCounter(ctx, this, `${iterStr}.i, ${iterStr}.n`);
 
                 ctx.restore();
             };
@@ -176,8 +158,7 @@
                         this.properties.iterator = nextUnit;
                         if (this.properties.iterador !== undefined) delete this.properties.iterador;
 
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false });
                         return true;
                     }
                 }
@@ -192,8 +173,7 @@
                         this.properties.blank_mode = nextBlank;
                         this.properties.noblank = nextBlank;
 
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false });
                         return true;
                     }
                 }
@@ -204,8 +184,7 @@
                         pos[1] >= b.y && pos[1] <= b.y + b.h) {
 
                         this.properties.preserve_tags = !(this.properties.preserve_tags !== false);
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false });
                         return true;
                     }
                 }
@@ -294,7 +273,17 @@
                         if (item.prop === "var_name") {
                             updateMaxLoopInputs();
                         }
-                        if (node.computeSize) node.size = node.computeSize();
+                        if (node.computeSize) {
+                            const req = node.computeSize();
+                            const isVec2 = (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                                ? window.PyxisUICanvasKit.isVec2
+                                : (v => Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2));
+                            if (isVec2(req)) {
+                                node.size = isVec2(node.size)
+                                    ? [Math.max(node.size[0], req[0]), Math.max(node.size[1], req[1])]
+                                    : req;
+                            }
+                        }
                         if (node.setDirtyCanvas) node.setDirtyCanvas(true, true);
                         if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
                     });
@@ -305,7 +294,15 @@
                 });
 
                 if (node.computeSize) {
-                    node.size = node.computeSize();
+                    const req = node.computeSize();
+                    const isVec2 = (window.PyxisUICanvasKit && typeof window.PyxisUICanvasKit.isVec2 === "function")
+                        ? window.PyxisUICanvasKit.isVec2
+                        : (v => Boolean((Array.isArray(v) || ArrayBuffer.isView(v)) && v.length >= 2));
+                    if (isVec2(req)) {
+                        node.size = isVec2(node.size)
+                            ? [Math.max(node.size[0], req[0]), Math.max(node.size[1], req[1])]
+                            : req;
+                    }
                 }
                 if (node.setDirtyCanvas && node.graph) node.setDirtyCanvas(true, true);
             }
@@ -352,9 +349,7 @@
                         this.properties.mode = nextMode;
                         if (this.properties.modo !== undefined) delete this.properties.modo;
                         updateMaxLoopInputs();
-                        if (this.setDirtyCanvas) this.setDirtyCanvas(true, true);
-                        if (window.PyxisUndoManager) window.PyxisUndoManager.recordState("maxloop-mode-change");
-                        if (window.__pyxis_schedule_save) window.__pyxis_schedule_save(50);
+                        window.PyxisUINodeLifecycle.commitNodeState(this, { resize: false, undoTag: "maxloop-mode-change" });
                         return true;
                     }
                 }
@@ -377,18 +372,14 @@
                 const btnX = this.size[0] - btnW - 8;
                 const btnY = -25;
 
-                ctx.fillStyle = isFBF ? "rgba(6, 78, 59, 0.85)" : "rgba(18, 22, 31, 0.85)";
-                ctx.strokeStyle = isFBF ? "#10b981" : "#8b5cf6";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(btnX, btnY, btnW, btnH, 10);
-                else ctx.rect(btnX, btnY, btnW, btnH);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.fillStyle = isFBF ? "#6ee7b7" : "#a7f3d0";
-                ctx.textAlign = "center";
-                ctx.fillText(mObj.short, btnX + btnW / 2, btnY + 14);
+                const T = window.PyxisUITokens;
+                const CK = window.PyxisUICanvasKit;
+                CK.drawHeaderBadge(ctx, { x: btnX, y: btnY, w: btnW, h: btnH }, mObj.short, {
+                    bg: isFBF ? T.COLORS.accents.emerald.darkBg : T.COLORS.headerPillBg,
+                    border: isFBF ? T.COLORS.accents.emerald.border : T.COLORS.controlBorder,
+                    textColor: isFBF ? "#6ee7b7" : T.COLORS.controlText,
+                    font: T.FONTS.headerPill
+                });
                 ctx.restore();
 
                 if (isFBF) {
@@ -417,14 +408,8 @@
                     }
                 }
 
-                ctx.save();
-                ctx.font = "italic 11px monospace";
-                ctx.fillStyle = "#94a3b8";
-                ctx.textAlign = "center";
-                const varName = String(this.properties.var_name || "j").trim() || "j";
-                const maxLoopCounterText = `${varName}, max${varName}`;
-                ctx.fillText(maxLoopCounterText, this.size[0] / 2, this.size[1] - 6);
-                ctx.restore();
+                const maxLoopCounterText = window.PyxisUINodeLifecycle.resolveNodeFooter(this);
+                window.PyxisUICanvasKit.drawFooterCounter(ctx, this, maxLoopCounterText);
             };
 
             const oldConfigure = node.onConfigure;
