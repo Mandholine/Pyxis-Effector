@@ -188,6 +188,7 @@ jobs:
       group: publish-${{ needs.prepare.outputs.tag }}
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
 

@@ -140,6 +140,24 @@ def test_tag_push_of_a_released_version_publishes_nothing():
     assert not decide(fake_api(released=True), ref=TAG_REF)["publish"]
 
 
+def test_notes_are_added_to_the_pr_and_refreshed_until_edited():
+    body = release_meta.sync_body("Probar antes de aprobar.", "notas 1")
+    assert body.startswith("Probar antes de aprobar.")
+    assert release_meta.pr_notes(body) == "notas 1\n"
+
+    refreshed = release_meta.sync_body(body, "notas 2")
+    assert release_meta.pr_notes(refreshed) == "notas 2\n"
+    assert refreshed.count("Notas de la release") == 1
+
+    edited = refreshed.replace("notas 2", "texto mío").replace("\n", "\r\n")  # the web editor sends CRLF
+    assert release_meta.pr_notes(release_meta.sync_body(edited, "notas 3")) == "texto mío\n"
+
+
+@pytest.mark.parametrize("body", [None, "sin sección", release_meta.sync_body("", release_meta.PLACEHOLDER)])
+def test_pr_without_notes_falls_back(body):
+    assert release_meta.pr_notes(body) is None
+
+
 def test_workflow_never_replaces_published_assets():
     workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "--clobber" not in workflow and "gh release upload" not in workflow

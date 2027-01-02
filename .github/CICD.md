@@ -22,8 +22,19 @@ cumple, falla. Una release publicada nunca se modifica: para corregirla hay que 
 
 - Subir `PYXIS_VERSION` (`PyxisNodes/src/version.py`), `Pyxis_engine.lua` y `ui/version.js`.
   Si la versión ya está publicada, el merge a `main` no publica nada.
-- Añadir `CHANGELOG_v<versión>.es.md` y `.en.md`. Las notas de la release salen de ahí.
-  Para redactarlas a mano, crear `release_notes/v<versión>.md`.
+- Añadir `CHANGELOG_v<versión>.es.md` y `.en.md`, o `release_notes/v<versión>.md`.
+
+## Notas de la release
+
+La descripción del PR `dev` → `main` trae una sección **Notas de la release (editables)**, rellenada
+con esos archivos. Quien aprueba o lanza la versión la cambia con *Edit* en la descripción: no hace
+falta ningún commit ni volver a aprobar. Se publica el texto que haya entre las marcas
+`<!-- notas-release -->` y `<!-- /notas-release -->` cuando corre el job *Publish release* (se puede
+editar mientras espera la autorización del environment).
+
+- Mientras nadie la edite, cada merge a `dev` la actualiza. Una vez editada, no se vuelve a tocar.
+- Si la sección está vacía o no existe, se usan los archivos de arriba.
+- Puede editarla cualquiera con permiso de escritura, también después de aprobar.
 
 ## Configuración en GitHub (requiere admin, una sola vez)
 

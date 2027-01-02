@@ -37,15 +37,24 @@ jobs:
           # --head matches the branch name only, so skip forks that also call theirs "dev".
           open="$(gh pr list --base main --head dev --state open --json number,isCrossRepository \
             --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-          if [ -n "$open" ]; then echo "PR #$open is already open"; exit 0; fi
-
           version="$(sed -n 's/^PYXIS_VERSION = "\(.*\)"/\1/p' PyxisNodes/src/version.py)"
+          title="Release: Pyxis Effector v$version"
+          if [ -n "$open" ]; then
+            # Refresh title and notes; notes edited by hand are left alone.
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$open" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+            python3 tools/release_meta.py pr-body --tag "v$version" --file "$RUNNER_TEMP/body.md"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" \
+              -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --silent
+            echo "PR #$open updated"
+            exit 0
+          fi
+
           {
             echo "Los tests pasaron en \`dev\`. Probar la aplicación antes de aprobar."
             echo
             if gh release view "v$version" >/dev/null 2>&1; then
               echo "> [!WARNING]"
-              echo "> v$version ya está publicada: al mergear no saldrá ninguna release. Hay que subir la versión."
+              echo "> v$version ya estaba publicada al abrir este PR: sin subir la versión, al mergear no saldrá ninguna release."
               echo
             fi
             echo "Paquetes para probar: [Build release packages](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml) → *Run workflow* sobre \`dev\`."
@@ -56,6 +65,6 @@ jobs:
             echo
             echo "La aprobación debe hacerse sobre el último commit; si llegan cambios nuevos hay que volver a aprobar."
           } > "$RUNNER_TEMP/body.md"
+          python3 tools/release_meta.py pr-body --tag "v$version" --file "$RUNNER_TEMP/body.md"
 
-          gh pr create --base main --head dev \
-            --title "Release: Pyxis Effector v$version" --body-file "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head dev --title "$title" --body-file "$RUNNER_TEMP/body.md"
