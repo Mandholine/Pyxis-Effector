@@ -141,9 +141,11 @@ Pyxis Effector integrates and builds upon the following open-source libraries an
 * [**Lupa**](https://github.com/scoder/lupa): High-performance C bridge connecting Python to LuaJIT / Lua 5.1 (MIT Licence).
 * [**PyWebView**](https://pywebview.flowrl.com/): Native desktop webview window wrapper for Windows (WebView2), Linux (WebKitGTK / Qt WebEngine), and macOS (WebKit Cocoa) (BSD-3 Licence).
 * [**FreeType**](https://freetype.org/) / [**freetype-py**](https://github.com/rougier/freetype-py): Cross-platform font rendering engine, Bézier contour decomposition, and 26.6 sub-pixel metrics (FTL / GPLv2 Licences).
+* [**HarfBuzz**](https://harfbuzz.github.io/) / [**uharfbuzz**](https://github.com/harfbuzz/uharfbuzz): OpenType text shaping engine (`GSUB`/`GPOS`) for cross-platform ligatures and kerning aligned with `libass` (Old MIT / Apache-2.0 Licences).
 * [**NumPy**](https://numpy.org/): Fundamental package for array computing and audio FFT analysis (BSD-3 Licence).
 * [**Pillow**](https://python-pillow.org/): Image processing and raster sampling library (HPND Licence).
 * [**Flask**](https://flask.palletsprojects.com/): Lightweight WSGI web framework powering the local HTTP/SSE API of Pyxis Effector's new architecture (BSD-3 Licence).
+* [**Swagger UI**](https://github.com/swagger-api/swagger-ui) 5.36.0: Interactive API documentation panel at `/docs`, bundled in `PyxisNodes/ui/vendor/swagger-ui/` with its LICENSE and NOTICE files (Apache-2.0 Licence).
 * [**Requests**](https://requests.readthedocs.io/): HTTP client library for auxiliary downloads and network communication (Apache-2.0 Licence).
 * [**Bottle**](https://bottlepy.org/): Lightweight WSGI micro web framework for local IPC daemon services (MIT Licence).
 * [**psutil**](https://github.com/giampaolo/psutil): Cross-platform process and system monitoring library (BSD-3 Licence).

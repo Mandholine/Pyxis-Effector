@@ -8238,3 +8238,39 @@ body:has(.is-telemetry-cockpit-open) #pyxis-toast-container,
 
 
 
+
+/* Update notice: own colours so contrast holds in every theme (below modals). */
+.pyxis-update-banner {
+    position: fixed;
+    left: 20px;
+    bottom: 20px;
+    z-index: 1999000;
+    width: 380px;
+    max-width: calc(100vw - 40px);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 14px 16px;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #64748b;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    font: 13px/1.45 system-ui, sans-serif;
+}
+.pyxis-update-banner p { margin: 0 0 10px; }
+.pyxis-update-banner progress { width: 100%; margin-bottom: 4px; }
+.pyxis-update-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pyxis-update-banner button {
+    padding: 6px 12px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    background: #1e293b;
+    color: #f8fafc;
+    font: inherit;
+    cursor: pointer;
+}
+.pyxis-update-banner button:hover { background: #334155; }
+.pyxis-update-banner button.is-primary { background: #047857; border-color: #6ee7b7; }
+.pyxis-update-banner button.is-primary:hover { background: #065f46; }
+.pyxis-update-banner button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }

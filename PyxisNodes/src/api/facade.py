@@ -6,7 +6,8 @@ import threading
 import time
 from typing import Any, Optional
 
-from infrastructure.paths import TEMPLATES_DIR, get_user_data_dir
+from infrastructure.paths import PYXIS_ROOT_DIR, TEMPLATES_DIR, get_user_data_dir
+from infrastructure.updater import Updater
 from services.asset_preview_service import AssetPreviewService
 from services.code_template_service import CodeTemplateService
 from services.config_service import (
@@ -106,6 +107,7 @@ class PyxisAPI:
         self._media_pipeline_service = None
         self._preview_ass_service = None
         self._telemetry_service = None
+        self._updater = None
 
         self._dialog_provider: Optional[IDialogProvider] = dialog_provider
         self._webview_dialog_provider: Optional[PyWebViewDialogProvider] = None
@@ -487,6 +489,33 @@ class PyxisAPI:
             "full_version": PYXIS_FULL_VERSION,
             "app_id": PYXIS_APP_ID,
         }
+
+    def _get_updater(self):
+        if getattr(self, "_updater", None) is None:
+            self._updater = Updater(
+                PYXIS_ROOT_DIR, PYXIS_ENGINE_VERSION, os.path.join(get_user_data_dir(), "update_result.json")
+            )
+        return self._updater
+
+    def check_update(self):
+        """Compare the running version with the latest GitHub release."""
+        return self._get_updater().check()
+
+    def download_update(self):
+        """Download, verify and stage the latest release in the background."""
+        return self._get_updater().start_download()
+
+    def get_update_status(self):
+        return self._get_updater().status()
+
+    def install_update(self):
+        """Hand the staged release to the helper process and close the application."""
+        try:
+            self._get_updater().install(os.getpid())
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        threading.Timer(0.8, self.shutdown_daemon).start()  # let the HTTP response leave first
+        return {"ok": True, "error": None}
 
     def get_console_logs(self):
         """Returns the accumulated in-memory log buffer for the integrated debug console."""

@@ -14,6 +14,26 @@ def get_version_info():
     return jsonify(get_api().get_version_info()), 200
 
 
+@system_bp.route("/api/v1/update/check", methods=["GET"])
+def check_update():
+    return jsonify(get_api().check_update()), 200
+
+
+@system_bp.route("/api/v1/update/download", methods=["POST"])
+def download_update():
+    return jsonify(get_api().download_update()), 200
+
+
+@system_bp.route("/api/v1/update/status", methods=["GET"])
+def get_update_status():
+    return jsonify(get_api().get_update_status()), 200
+
+
+@system_bp.route("/api/v1/update/install", methods=["POST"])
+def install_update():
+    return jsonify(get_api().install_update()), 200
+
+
 @system_bp.route("/api/v1/system/cleanup-temp", methods=["POST"])
 def cleanup_temp_files():
     body = get_json_body(required=False)

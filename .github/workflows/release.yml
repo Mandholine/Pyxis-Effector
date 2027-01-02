@@ -4,13 +4,16 @@ name: Build release packages
 # operating systems and architectures (downloaded automatically by Pyxis_engine.lua).
 # See tools/build_release.py for details.
 #
-# - Pushing a v* tag builds all 5 platform archives and attaches them + Pyxis_engine.lua
-#   to the corresponding GitHub Release.
+# - Merging an approved PR into main builds all 5 platform archives and publishes release
+#   v<PYXIS_VERSION> (tag, notes, archives, Pyxis_engine.lua; GitHub adds the source archives).
+#   Nothing is published if that version is already released; assets are never replaced.
+# - Pushing the tag v<PYXIS_VERSION> by hand onto that merge commit passes the same approval check.
 # - Triggering via workflow_dispatch builds the selected platform (or all) as downloadable
 #   CI artifacts without creating a Release.
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -28,15 +31,36 @@ on:
           - macos-x64
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+
   prepare:
     name: Select build platforms
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide whether to build and publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_meta.py plan
+
       - name: Compute platform matrix
         id: set-matrix
         shell: python
@@ -66,7 +90,8 @@ jobs:
 
   build:
     name: ${{ matrix.platform }}
-    needs: prepare
+    needs: [tests, prepare]
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -120,7 +145,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python tools/build_release.py --platform ${{ matrix.platform }}
 
-      - name: Verify native binaries in archive
+      - name: Verify native binaries and font shaping modules in archive
         shell: python
         run: |
           import sys, zipfile
@@ -128,6 +153,10 @@ jobs:
           plat = "${{ matrix.platform }}"
           ext = ".exe" if plat == "win64" else ""
           required = {f"PyxisNodes/bin/{name}{ext}" for name in ("ffmpeg", "potrace", "img2ass", "libass_profiler")}
+          required |= {
+              "PyxisNodes/src/infrastructure/font_shaper.py",
+              "PyxisNodes/src/infrastructure/_coretext_resolver.py",
+          }
           zips = list(Path("dist").glob(f"PyxisEffector-v*-{plat}.zip"))
           if not zips:
               sys.exit(f"No release archive found in dist/ for {plat}")
@@ -135,8 +164,11 @@ jobs:
               names = set(zf.namelist())
           missing = required - names
           if missing:
-              sys.exit(f"Archive {zips[0].name} is missing required native binaries: {sorted(missing)}")
-          print(f"Verified all 4 native binaries in {zips[0].name}: {sorted(required)}")
+              sys.exit(f"Archive {zips[0].name} is missing required artifacts: {sorted(missing)}")
+          has_uharfbuzz = any("/uharfbuzz/" in n for n in names)
+          if not has_uharfbuzz:
+              sys.exit(f"Archive {zips[0].name} is missing bundled uharfbuzz package")
+          print(f"Verified native binaries, font shaping modules, and uharfbuzz in {zips[0].name}")
 
       - uses: actions/upload-artifact@v4
         with:
@@ -147,9 +179,16 @@ jobs:
 
   publish:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: needs.prepare.outputs.publish == 'true'
+    needs: [prepare, build]
     runs-on: ubuntu-latest
+    # Required reviewers are configured on this environment; see .github/CICD.md.
+    environment: release
+    concurrency:
+      group: publish-${{ needs.prepare.outputs.tag }}
+    permissions:
+      contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
 
@@ -158,11 +197,15 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Attach archives and Lua bridge to GitHub Release
+      - name: Publish GitHub Release with archives and Lua bridge
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/* Pyxis_engine.lua --repo "$GITHUB_REPOSITORY" --clobber
-
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::warning::A release for $TAG already exists; nothing was uploaded"
+          else
+            title="$(python3 tools/release_meta.py notes --tag "$TAG" --out "$RUNNER_TEMP/notes.md")"
+            gh release create "$TAG" dist/* Pyxis_engine.lua --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

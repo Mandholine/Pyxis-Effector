@@ -217,6 +217,12 @@ class FontEngine:
         cls._collision_override_cache.clear()
         with cls._ft_lock:
             cls._ft_face_cache.clear()
+        try:
+            from infrastructure.font_shaper import clear_cache as clear_shaper_cache
+
+            clear_shaper_cache()
+        except Exception:
+            pass
 
     @classmethod
     def invalidate_font_cache(cls) -> None:
@@ -253,12 +259,11 @@ class FontEngine:
         return fid
 
     @classmethod
-    def _get_gdi_collision_override_path(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
+    def _get_gdi_collision_override_face(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[Tuple[str, int]]:
         """On Windows, detects when GDI maps a colliding family name to a different binary file than libass/DirectWrite.
 
-        Returns the exact physical path of the libass-aligned winner (for FreeType direct loading) only when
-        multiple distinct physical fonts collide under (font_name, bold, italic) and GDI's loaded SHA-256 differs.
-        Returns None for all non-colliding fonts (preserving the native Win32 GDI/Uniscribe fast path).
+        Returns (file_path, face_index) of the libass-aligned winner only when multiple distinct physical fonts
+        collide under (font_name, bold, italic) and GDI's loaded SHA-256 differs. Returns None otherwise.
         """
         if platform.system() != "Windows" or not font_name:
             return None
@@ -266,7 +271,7 @@ class FontEngine:
         if key in cls._collision_override_cache:
             return cls._collision_override_cache[key]
 
-        override_path: Optional[str] = None
+        override_target: Optional[Tuple[str, int]] = None
         try:
             from infrastructure.font_resolver import resolve_family_collision
 
@@ -286,11 +291,12 @@ class FontEngine:
                         if read_b > 0:
                             gdi_sha = hashlib.sha256(bytes(buf[:read_b])).hexdigest()
                             if gdi_sha != winner.sha256:
-                                override_path = winner.file_path
+                                override_target = (winner.file_path, int(winner.face_index))
                                 print(
                                     f"[Pyxis Font Collision Resolved] GDI mapped '{font_name}' "
                                     f"(bold={bool(bold)}, italic={bool(italic)}) to sha256={gdi_sha[:16]}, "
-                                    f"overriding with FreeType winner font_id={winner.font_id} path='{winner.file_path}'",
+                                    f"overriding with HarfBuzz/FreeType winner font_id={winner.font_id} "
+                                    f"face_index={winner.face_index} path='{winner.file_path}'",
                                     flush=True,
                                 )
                             else:
@@ -302,12 +308,18 @@ class FontEngine:
                 finally:
                     gdi32.SelectObject(hdc, old_font)
         except Exception:
-            override_path = None
+            override_target = None
 
         if len(cls._collision_override_cache) >= 512:
             cls._collision_override_cache.clear()
-        cls._collision_override_cache[key] = override_path
-        return override_path
+        cls._collision_override_cache[key] = override_target
+        return override_target
+
+    @classmethod
+    def _get_gdi_collision_override_path(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
+        """Returns the overriding font file path on Windows GDI collisions, or None."""
+        target = cls._get_gdi_collision_override_face(font_name, bold, italic)
+        return target[0] if target is not None else None
 
     @classmethod
     def _get_usp10(cls):
@@ -526,10 +538,11 @@ class FontEngine:
             return res_empty
 
         if platform.system() == "Windows":
-            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
-            if override_path:
+            override_target = cls._get_gdi_collision_override_face(font_name, bold, italic)
+            if override_target is not None:
                 ft_ov = cls._get_text_extents_freetype(
-                    text, font_name, font_size, bold, italic, scale_x, spacing, kerning=kerning, font_path_override=override_path
+                    text, font_name, font_size, bold, italic, scale_x, spacing,
+                    kerning=kerning, font_path_override=override_target[0], face_index_override=override_target[1]
                 )
                 if ft_ov is not None:
                     cls._extent_cache[cache_key] = ft_ov
@@ -566,9 +579,12 @@ class FontEngine:
         strikeout = _to_bool(style.get("strikeout") if "strikeout" in style else style.get("StrikeOut"))
 
         if platform.system() == "Windows":
-            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
-            if override_path:
-                ft_ov_m = cls._get_font_metrics_freetype(font_name, font_size, bold, italic, font_path_override=override_path)
+            override_target = cls._get_gdi_collision_override_face(font_name, bold, italic)
+            if override_target is not None:
+                ft_ov_m = cls._get_font_metrics_freetype(
+                    font_name, font_size, bold, italic,
+                    font_path_override=override_target[0], face_index_override=override_target[1]
+                )
                 if ft_ov_m is not None:
                     return ft_ov_m
             try:
@@ -609,9 +625,11 @@ class FontEngine:
             font_name = str(style.get("fontname") or style.get("Fontname") or "Arial")
             bold = _to_bool(style.get("bold") if "bold" in style else style.get("Bold"))
             italic = _to_bool(style.get("italic") if "italic" in style else style.get("Italic"))
-            override_path = cls._get_gdi_collision_override_path(font_name, bold, italic)
-            if override_path:
-                ft_ov_w = cls._get_char_widths_freetype(style, text, font_path_override=override_path)
+            override_target = cls._get_gdi_collision_override_face(font_name, bold, italic)
+            if override_target is not None:
+                ft_ov_w = cls._get_char_widths_freetype(
+                    style, text, font_path_override=override_target[0], face_index_override=override_target[1]
+                )
                 if ft_ov_w is not None:
                     return ft_ov_w
 
@@ -681,8 +699,21 @@ class FontEngine:
             return cls._char_layout_cache[cache_key]
 
         cInChars = len(text)
-        override_path = cls._get_gdi_collision_override_path(font_name, bold, italic) if platform.system() == "Windows" else None
-        if override_path is None and abs(spacing) < 1e-4 and platform.system() == "Windows" and cInChars > 1:
+        override_target = cls._get_gdi_collision_override_face(font_name, bold, italic) if platform.system() == "Windows" else None
+        if override_target is not None or platform.system() != "Windows":
+            ft_layout = cls._get_char_layout_metrics_freetype(
+                style,
+                text,
+                font_path_override=override_target[0] if override_target is not None else None,
+                face_index_override=override_target[1] if override_target is not None else None,
+            )
+            if ft_layout is not None:
+                if len(cls._char_layout_cache) >= 1024:
+                    cls._char_layout_cache.clear()
+                cls._char_layout_cache[cache_key] = ft_layout
+                return ft_layout
+
+        if override_target is None and abs(spacing) < 1e-4 and platform.system() == "Windows" and cInChars > 1:
             try:
                 gdi32 = ctypes.windll.gdi32
                 hdc = cls._get_dc()
@@ -899,41 +930,59 @@ class FontEngine:
         return final_w, height, descent, extlead
 
     @classmethod
-    def _resolve_font_path(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
-        """Resolves local font file path across platforms via font_resolver."""
+    def _resolve_font_target(cls, font_name: str, bold: bool = False, italic: bool = False) -> Tuple[Optional[str], int]:
+        """Resolves (file_path, face_index) across platforms via font_resolver."""
         try:
-            from infrastructure.font_resolver import resolve_font_file
-            return resolve_font_file(font_name, bold=bold, italic=italic)
+            from infrastructure.font_resolver import resolve_font_identity
+
+            ident = resolve_font_identity(font_name, bold=bold, italic=italic)
+            if ident is not None and ident.file_path:
+                return ident.file_path, int(ident.face_index)
         except Exception:
-            return None
+            pass
+        return None, 0
 
     @classmethod
-    def _get_freetype_face(cls, font_path: str, font_size: float):
+    def _resolve_font_path(cls, font_name: str, bold: bool = False, italic: bool = False) -> Optional[str]:
+        """Resolves local font file path across platforms via font_resolver."""
+        path, _face_index = cls._resolve_font_target(font_name, bold=bold, italic=italic)
+        return path
+
+    @classmethod
+    def _get_freetype_face(cls, font_path: str, font_size: float, face_index: int = 0):
         """Retrieves or opens a cached FreeType Face configured for ASS cell-height 26.6 size."""
         import freetype
 
-        entry = cls._ft_face_cache.get(font_path)
+        idx = max(0, int(face_index))
+        cache_key = (font_path, idx)
+        entry = cls._ft_face_cache.get(cache_key)
         if entry is not None:
             face, ass_scale, last_sz = entry
             target_sz = int(round(float(font_size) * ass_scale * 64.0))
-            cls._ft_face_cache.move_to_end(font_path)
+            cls._ft_face_cache.move_to_end(cache_key)
             if last_sz != target_sz:
                 face.set_char_size(target_sz)
-                cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
+                cls._ft_face_cache[cache_key] = (face, ass_scale, target_sz)
             return face
 
-        face = freetype.Face(font_path)
-        ass_scale = read_sfnt_ass_scale(font_path)
+        face = freetype.Face(font_path, index=idx)
+        ass_scale = read_sfnt_ass_scale(font_path, face_index=idx)
         target_sz = int(round(float(font_size) * ass_scale * 64.0))
         face.set_char_size(target_sz)
         while len(cls._ft_face_cache) >= cls.MAX_FT_FACE_CACHE:
             cls._ft_face_cache.popitem(last=False)
-        cls._ft_face_cache[font_path] = (face, ass_scale, target_sz)
+        cls._ft_face_cache[cache_key] = (face, ass_scale, target_sz)
         return face
 
     @classmethod
-    def _get_char_widths_freetype(cls, style: Dict[str, Any], text: str, font_path_override: Optional[str] = None) -> Optional[List[float]]:
-        """Measures individual character widths in a single FreeType pass at 26.6 sub-pixel precision."""
+    def _get_char_layout_metrics_freetype(
+        cls,
+        style: Dict[str, Any],
+        text: str,
+        font_path_override: Optional[str] = None,
+        face_index_override: Optional[int] = None,
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Calculates per-character layout metrics using HarfBuzz shaping and FreeType isolated widths."""
         try:
             import freetype
         except ImportError:
@@ -944,41 +993,123 @@ class FontEngine:
         bold = _to_bool(style.get("bold") if "bold" in style else style.get("Bold"))
         italic = _to_bool(style.get("italic") if "italic" in style else style.get("Italic"))
         scale_x = float(style.get("scale_x") or style.get("ScaleX") or 100.0)
+        spacing = float(style.get("spacing") or style.get("Spacing") or 0.0)
+        kerning = _to_bool(style.get("kerning") if "kerning" in style else style.get("Kerning"))
         sc_factor = scale_x / 100.0
 
-        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
+        if font_path_override:
+            path = font_path_override
+            face_index = max(0, int(face_index_override or 0))
+        else:
+            path, face_index = cls._resolve_font_target(font_name, bold, italic)
         if not path:
             return None
 
         try:
             with cls._ft_lock:
-                face = cls._get_freetype_face(path, font_size)
+                face = cls._get_freetype_face(path, font_size, face_index=face_index)
                 load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
-                widths: List[float] = []
+                iso_widths_64: List[float] = []
                 for char in text:
                     face.load_char(char, load_flags)
-                    adv = (float(face.glyph.metrics.horiAdvance) / 64.0) * sc_factor
-                    widths.append(cls.snap_26_6(adv))
-                return widths
+                    iso_widths_64.append(float(face.glyph.metrics.horiAdvance))
+
+            if abs(spacing) < 1e-4 and len(text) > 1:
+                shaped = None
+                try:
+                    from infrastructure.font_shaper import project_shaped_char_metrics, shape_text_harfbuzz
+
+                    shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
+                except Exception:
+                    shaped = None
+                if shaped:
+                    advs_64, iso_64, is_liga_list, _has_liga = project_shaped_char_metrics(
+                        shaped, text, isolated_widths_64=iso_widths_64
+                    )
+                    return [
+                        {
+                            "advance": cls.snap_26_6((advs_64[i] / 64.0) * sc_factor),
+                            "isolated_width": cls.snap_26_6((iso_64[i] / 64.0) * sc_factor),
+                            "is_ligature": is_liga_list[i],
+                        }
+                        for i in range(len(text))
+                    ]
+
+            adv_widths_64 = list(iso_widths_64)
+            if kerning and abs(spacing) < 1e-4 and len(text) > 1:
+                try:
+                    with cls._ft_lock:
+                        face = cls._get_freetype_face(path, font_size, face_index=face_index)
+                        if bool(getattr(face, "has_kerning", False)):
+                            kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
+                            prev_gidx = 0
+                            for i, char in enumerate(text):
+                                gidx = face.get_char_index(char)
+                                if prev_gidx and gidx:
+                                    try:
+                                        kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                                        adv_widths_64[i - 1] += float(kern.x)
+                                    except Exception:
+                                        pass
+                                prev_gidx = gidx
+                except Exception:
+                    pass
+
+            return [
+                {
+                    "advance": cls.snap_26_6((adv_widths_64[i] / 64.0) * sc_factor),
+                    "isolated_width": cls.snap_26_6((iso_widths_64[i] / 64.0) * sc_factor),
+                    "is_ligature": False,
+                }
+                for i in range(len(text))
+            ]
         except Exception:
             return None
 
     @classmethod
-    def _get_font_metrics_freetype(cls, font_name: str, font_size: float, bold: bool = False, italic: bool = False, font_path_override: Optional[str] = None) -> Optional[Tuple[float, float, float]]:
+    def _get_char_widths_freetype(
+        cls,
+        style: Dict[str, Any],
+        text: str,
+        font_path_override: Optional[str] = None,
+        face_index_override: Optional[int] = None,
+    ) -> Optional[List[float]]:
+        """Measures individual character widths using HarfBuzz shaping (when spacing==0) and FreeType."""
+        layout = cls._get_char_layout_metrics_freetype(
+            style, text, font_path_override=font_path_override, face_index_override=face_index_override
+        )
+        if layout is None:
+            return None
+        return [item["advance"] for item in layout]
+
+    @classmethod
+    def _get_font_metrics_freetype(
+        cls,
+        font_name: str,
+        font_size: float,
+        bold: bool = False,
+        italic: bool = False,
+        font_path_override: Optional[str] = None,
+        face_index_override: Optional[int] = None,
+    ) -> Optional[Tuple[float, float, float]]:
         """Calculates (height, descent, extlead) using FreeType at 26.6 sub-pixel precision."""
         try:
             import freetype  # noqa: F401
         except ImportError:
             return None
 
-        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
+        if font_path_override:
+            path = font_path_override
+            face_index = max(0, int(face_index_override or 0))
+        else:
+            path, face_index = cls._resolve_font_target(font_name, bold, italic)
         if not path:
             return None
 
         try:
             with cls._ft_lock:
-                _ = cls._get_freetype_face(path, font_size)
-                _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path)
+                _ = cls._get_freetype_face(path, font_size, face_index=face_index)
+                _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path, face_index=face_index)
                 h = cls.snap_26_6(font_size)
                 d = cls.snap_26_6(float(font_size) * desc_ratio)
                 return h, d, 0.0
@@ -986,47 +1117,74 @@ class FontEngine:
             return None
 
     @classmethod
-    def _get_text_extents_freetype(cls, text: str, font_name: str, font_size: float, bold: bool = False, italic: bool = False,
-                                   scale_x: float = 100.0, spacing: float = 0.0, kerning: bool = False,
-                                   font_path_override: Optional[str] = None) -> Optional[Tuple[float, float, float, float]]:
-        """Measures text extents using FreeType at 26.6 sub-pixel precision."""
+    def _get_text_extents_freetype(
+        cls,
+        text: str,
+        font_name: str,
+        font_size: float,
+        bold: bool = False,
+        italic: bool = False,
+        scale_x: float = 100.0,
+        spacing: float = 0.0,
+        kerning: bool = False,
+        font_path_override: Optional[str] = None,
+        face_index_override: Optional[int] = None,
+    ) -> Optional[Tuple[float, float, float, float]]:
+        """Measures text extents using HarfBuzz OpenType shaping (when spacing==0) and FreeType metrics."""
         try:
             import freetype
         except ImportError:
             return None
 
-        path = font_path_override or cls._resolve_font_path(font_name, bold, italic)
+        if font_path_override:
+            path = font_path_override
+            face_index = max(0, int(face_index_override or 0))
+        else:
+            path, face_index = cls._resolve_font_target(font_name, bold, italic)
         if not path:
             return None
 
         try:
-            with cls._ft_lock:
-                face = cls._get_freetype_face(path, font_size)
-                load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
-                use_kern = bool(kerning) and abs(spacing) < 1e-4 and bool(getattr(face, "has_kerning", False))
-                kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
-                total_advance = 0.0
-                prev_gidx = 0
-                for char in text:
-                    gidx = face.get_char_index(char)
-                    if use_kern and prev_gidx and gidx:
-                        try:
-                            kern = face.get_kerning(prev_gidx, gidx, kern_mode)
-                            total_advance += float(kern.x) / 64.0
-                        except Exception:
-                            pass
-                    face.load_glyph(gidx, load_flags)
-                    total_advance += float(face.glyph.metrics.horiAdvance) / 64.0
-                    prev_gidx = gidx
+            total_advance: Optional[float] = None
+            if abs(spacing) < 1e-4 and len(text) > 1:
+                try:
+                    from infrastructure.font_shaper import shape_text_harfbuzz
 
-                base_w = total_advance * (scale_x / 100.0)
-                extra_spacing = float(spacing) * max(0, len(text) - 1) * (scale_x / 100.0)
-                final_w = base_w + extra_spacing
+                    shaped = shape_text_harfbuzz(path, face_index, font_size, text, kerning=kerning)
+                    if shaped:
+                        total_advance = sum(float(g["x_advance_64"]) for g in shaped) / 64.0
+                except Exception:
+                    total_advance = None
 
-                _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path)
-                h = cls.snap_26_6(font_size)
-                d = cls.snap_26_6(float(font_size) * desc_ratio)
-                return cls.snap_26_6(final_w), h, d, 0.0
+            if total_advance is None:
+                with cls._ft_lock:
+                    face = cls._get_freetype_face(path, font_size, face_index=face_index)
+                    load_flags = freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP
+                    use_kern = bool(kerning) and abs(spacing) < 1e-4 and bool(getattr(face, "has_kerning", False))
+                    kern_mode = getattr(freetype, "FT_KERNING_UNFITTED", 1)
+                    acc = 0.0
+                    prev_gidx = 0
+                    for char in text:
+                        gidx = face.get_char_index(char)
+                        if use_kern and prev_gidx and gidx:
+                            try:
+                                kern = face.get_kerning(prev_gidx, gidx, kern_mode)
+                                acc += float(kern.x) / 64.0
+                            except Exception:
+                                pass
+                        face.load_glyph(gidx, load_flags)
+                        acc += float(face.glyph.metrics.horiAdvance) / 64.0
+                        prev_gidx = gidx
+                    total_advance = acc
+
+            base_w = total_advance * (scale_x / 100.0)
+            extra_spacing = float(spacing) * max(0, len(text) - 1) * (scale_x / 100.0)
+            final_w = base_w + extra_spacing
+
+            _, _asc_ratio, desc_ratio = read_sfnt_ass_metrics(path, face_index=face_index)
+            h = cls.snap_26_6(font_size)
+            d = cls.snap_26_6(float(font_size) * desc_ratio)
+            return cls.snap_26_6(final_w), h, d, 0.0
         except Exception:
             return None
 

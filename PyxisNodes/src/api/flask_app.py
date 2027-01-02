@@ -14,6 +14,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from api.contracts import TRANSPORT_POLICY
+from api.openapi import DOCS_PATHS, openapi_bp
 from api.routes import ALL_V1_BLUEPRINTS
 from api.routes.helpers import json_error
 from api.sse_event_sink import SSEEventSink
@@ -22,11 +23,20 @@ from version import PYXIS_CLIENT_AUTH, PYXIS_FULL_VERSION, PYXIS_VERSION
 DEFAULT_FLASK_HOST = TRANSPORT_POLICY.bind_host
 DEFAULT_FLASK_PORT = 5000
 
-_LOOPBACK_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$", re.IGNORECASE)
+_LOOPBACK_HOST = r"(127\.0\.0\.1|localhost|\[::1\])"
+_LOOPBACK_ORIGIN_RE = re.compile(rf"^https?://{_LOOPBACK_HOST}(:\d+)?$", re.IGNORECASE)
+_UPDATE_PREFIX = f"{TRANSPORT_POLICY.api_prefix}/update/"
 
 
 def _is_loopback_origin(origin: Optional[str]) -> bool:
     return bool(origin and _LOOPBACK_ORIGIN_RE.match(origin.strip()))
+
+
+def _is_allowed_host(host: str, bind_host: str) -> bool:
+    """Loopback or the configured bind host, so a foreign name resolving here is refused."""
+    if ":" in bind_host and not bind_host.startswith("["):
+        bind_host = f"[{bind_host}]"
+    return bool(re.fullmatch(rf"({_LOOPBACK_HOST}|{re.escape(bind_host)})(:\d+)?", host, re.IGNORECASE))
 
 
 def _resolve_ui_dir() -> str:
@@ -87,6 +97,9 @@ def create_flask_app(
     - Every ``/api/v1/*`` endpoint validates ``X-Pyxis-Client-Auth`` (or ``?auth=``
       on GET/SSE streams) using constant-time comparison, returning HTTP 401
       ``{"error": "unauthorized"}`` on mismatch.
+    - ``/api/v1/update/*`` accepts the header only and sends no CORS headers.
+    - Any request whose ``Host`` is neither loopback nor ``PYXIS_BIND_HOST``
+      gets HTTP 403.
     - CORS headers reflect ONLY exact loopback origins (``127.0.0.1``,
       ``localhost``, ``[::1]``) with ``Vary: Origin``; wildcard ``*`` is never sent.
     """
@@ -112,19 +125,24 @@ def create_flask_app(
     app.config["PYXIS_API"] = bound_api
     app.config["PYXIS_SSE_SINK"] = sse_sink
     app.config["PYXIS_AUTH_TOKEN"] = expected_token
+    app.config["PYXIS_BIND_HOST"] = DEFAULT_FLASK_HOST  # whoever binds elsewhere sets it
 
     for bp in ALL_V1_BLUEPRINTS:
         app.register_blueprint(bp)
+    app.register_blueprint(openapi_bp)
+    app.config["PYXIS_UI_DIR"] = _resolve_ui_dir()
 
     @app.before_request
     def _enforce_client_auth():
+        if not _is_allowed_host(request.environ.get("HTTP_HOST", ""), app.config["PYXIS_BIND_HOST"]):
+            return jsonify({"error": "forbidden host"}), 403
         if request.method == "OPTIONS":
             return Response("", status=204)
         if not request.path.startswith(f"{TRANSPORT_POLICY.api_prefix}/"):
             return None
 
         provided = request.headers.get(TRANSPORT_POLICY.auth_header)
-        if not provided and request.method == "GET":
+        if not provided and request.method == "GET" and not request.path.startswith(_UPDATE_PREFIX):
             provided = request.args.get(TRANSPORT_POLICY.auth_query_param)
 
         if not provided or not hmac.compare_digest(str(provided), str(expected_token)):
@@ -134,7 +152,9 @@ def create_flask_app(
     @app.after_request
     def _apply_loopback_cors(response: Response) -> Response:
         origin = request.headers.get("Origin")
-        if _is_loopback_origin(origin):
+        # The docs are same-origin only, even for other loopback ports.
+        is_docs = request.path.startswith(DOCS_PATHS)
+        if _is_loopback_origin(origin) and not is_docs and not request.path.startswith(_UPDATE_PREFIX):
             response.headers["Access-Control-Allow-Origin"] = origin.strip()
             response.headers["Vary"] = "Origin"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
@@ -195,7 +215,7 @@ def create_flask_app(
         return json_error(str(exc), 500)
 
     if serve_ui:
-        ui_dir = _resolve_ui_dir()
+        ui_dir = app.config["PYXIS_UI_DIR"]
 
         @app.route("/", methods=["GET"])
         def _serve_index():
@@ -245,6 +265,7 @@ class FlaskAPIServer:
         port: int = DEFAULT_FLASK_PORT,
     ) -> None:
         self.app = app
+        app.config["PYXIS_BIND_HOST"] = host
         self.host = host
         self.requested_port = port
         self.actual_port = port
