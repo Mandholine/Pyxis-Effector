@@ -306,6 +306,7 @@ def setup_windows_job_object() -> Optional[int]:
             ]
 
         job_object_limit_kill_on_job_close = 0x2000
+        job_object_limit_breakaway_ok = 0x0800  # lets the update helper outlive the app
         job_object_extended_limit_information = 9
 
         job = kernel32.CreateJobObjectW(None, None)
@@ -313,7 +314,7 @@ def setup_windows_job_object() -> Optional[int]:
             return None
 
         info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-        info.BasicLimitInformation.LimitFlags = job_object_limit_kill_on_job_close
+        info.BasicLimitInformation.LimitFlags = job_object_limit_kill_on_job_close | job_object_limit_breakaway_ok
 
         ok = kernel32.SetInformationJobObject(
             job,

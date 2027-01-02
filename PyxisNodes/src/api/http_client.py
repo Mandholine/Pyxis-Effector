@@ -127,6 +127,18 @@ class PyxisHTTPClient:
     def complete_and_hide(self):
         return self._request("POST", "/api/v1/session/complete")
 
+    def check_update(self):
+        return self._request("GET", "/api/v1/update/check")
+
+    def download_update(self):
+        return self._request("POST", "/api/v1/update/download")
+
+    def get_update_status(self):
+        return self._request("GET", "/api/v1/update/status")
+
+    def install_update(self):
+        return self._request("POST", "/api/v1/update/install")
+
     def shutdown_daemon(self):
         return self._request("POST", "/api/v1/session/shutdown")
 

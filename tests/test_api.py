@@ -5,7 +5,8 @@ import shutil
 
 import pytest
 
-from api.flask_app import create_flask_app
+from api.flask_app import create_flask_app, start_flask_api_server
+from api.http_client import PyxisHTTPClient
 from conftest import NODES_DIR
 
 TOKEN = "test-token"
@@ -42,6 +43,32 @@ def test_health(client):
 
 def test_ui_is_served(client):
     assert client.get("/").status_code == 200
+
+
+@pytest.mark.parametrize("host, allowed", [
+    ("127.0.0.1", True), ("127.0.0.1:5000", True), ("localhost:5000", True), ("LOCALHOST", True),
+    ("[::1]", True), ("[::1]:5000", True), ("evil.example", False), ("evil.example:5000", False),
+    ("localhost.evil.example", False), ("127.0.0.1@evil.example", False), ("", False),
+])
+def test_only_local_host_names_are_served(client, host, allowed):
+    for path in ("/", "/api/v1/health"):
+        status = client.get(path, headers=AUTH, environ_overrides={"HTTP_HOST": host}).status_code
+        assert status == (200 if allowed else 403), path
+
+
+def test_configured_bind_host_is_served(client):
+    client.application.config["PYXIS_BIND_HOST"] = "192.168.0.5"
+    assert client.get("/", environ_overrides={"HTTP_HOST": "192.168.0.5:5000"}).status_code == 200
+
+
+def test_real_server_serves_the_ui_and_the_client():
+    server = start_flask_api_server(api=object(), port=0, auth_token=TOKEN)
+    try:
+        client = PyxisHTTPClient(base_url=server.base_url, auth_token=TOKEN)
+        assert client.health()["status"] == "ok"
+        assert "<html" in client._request("GET", "/index.html").lower()
+    finally:
+        server.stop()
 
 
 def test_manifest_covers_sample_graph(client):
