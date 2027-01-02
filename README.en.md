@@ -144,6 +144,7 @@ Pyxis Effector integrates and builds upon the following open-source libraries an
 * [**NumPy**](https://numpy.org/): Fundamental package for array computing and audio FFT analysis (BSD-3 Licence).
 * [**Pillow**](https://python-pillow.org/): Image processing and raster sampling library (HPND Licence).
 * [**Flask**](https://flask.palletsprojects.com/): Lightweight WSGI web framework powering the local HTTP/SSE API of Pyxis Effector's new architecture (BSD-3 Licence).
+* [**Swagger UI**](https://github.com/swagger-api/swagger-ui) 5.36.0: Interactive API documentation panel at `/docs`, bundled in `PyxisNodes/ui/vendor/swagger-ui/` with its LICENSE and NOTICE files (Apache-2.0 Licence).
 * [**Requests**](https://requests.readthedocs.io/): HTTP client library for auxiliary downloads and network communication (Apache-2.0 Licence).
 * [**Bottle**](https://bottlepy.org/): Lightweight WSGI micro web framework for local IPC daemon services (MIT Licence).
 * [**psutil**](https://github.com/giampaolo/psutil): Cross-platform process and system monitoring library (BSD-3 Licence).

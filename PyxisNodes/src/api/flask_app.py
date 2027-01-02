@@ -14,6 +14,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from api.contracts import TRANSPORT_POLICY
+from api.openapi import DOCS_PATHS, openapi_bp
 from api.routes import ALL_V1_BLUEPRINTS
 from api.routes.helpers import json_error
 from api.sse_event_sink import SSEEventSink
@@ -128,6 +129,8 @@ def create_flask_app(
 
     for bp in ALL_V1_BLUEPRINTS:
         app.register_blueprint(bp)
+    app.register_blueprint(openapi_bp)
+    app.config["PYXIS_UI_DIR"] = _resolve_ui_dir()
 
     @app.before_request
     def _enforce_client_auth():
@@ -149,7 +152,9 @@ def create_flask_app(
     @app.after_request
     def _apply_loopback_cors(response: Response) -> Response:
         origin = request.headers.get("Origin")
-        if _is_loopback_origin(origin) and not request.path.startswith(_UPDATE_PREFIX):
+        # The docs are same-origin only, even for other loopback ports.
+        is_docs = request.path.startswith(DOCS_PATHS)
+        if _is_loopback_origin(origin) and not is_docs and not request.path.startswith(_UPDATE_PREFIX):
             response.headers["Access-Control-Allow-Origin"] = origin.strip()
             response.headers["Vary"] = "Origin"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
@@ -210,7 +215,7 @@ def create_flask_app(
         return json_error(str(exc), 500)
 
     if serve_ui:
-        ui_dir = _resolve_ui_dir()
+        ui_dir = app.config["PYXIS_UI_DIR"]
 
         @app.route("/", methods=["GET"])
         def _serve_index():
