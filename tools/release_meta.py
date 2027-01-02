@@ -4,11 +4,13 @@
 
 ``plan``  writes ``build``/``publish``/``tag`` to $GITHUB_OUTPUT (needs ``gh``).
 ``notes`` writes the release title to stdout and the body to ``--out``.
+``pr-body`` puts the editable release notes into the dev -> main PR description.
 
 Uses only the Python standard library.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -57,6 +59,14 @@ def gh_json(path: str):
     return json.loads(result.stdout)
 
 
+def merged_pull(api, repo: str, sha: str):
+    """The pull request into main whose merge commit is ``sha``, or None."""
+    return next((
+        p for p in api(f"repos/{repo}/commits/{sha}/pulls") or []
+        if p["base"]["ref"] == "main" and p.get("merged_at") and p.get("merge_commit_sha") == sha
+    ), None)
+
+
 def decide(event: str, ref: str, sha: str, repo: str, version: str, api=gh_json) -> dict:
     """Return ``{build, publish, tag, reason}`` for the current workflow run."""
     plan = {"build": True, "publish": False, "tag": f"v{version}", "reason": "build only"}
@@ -76,16 +86,12 @@ def decide(event: str, ref: str, sha: str, repo: str, version: str, api=gh_json)
     if tag and tag["object"]["sha"] != sha:
         raise SystemExit(f"Tag v{version} already exists on another commit; bump PYXIS_VERSION or remove the tag")
 
-    pulls = [
-        p for p in api(f"repos/{repo}/commits/{sha}/pulls") or []
-        if p["base"]["ref"] == "main" and p.get("merged_at") and p.get("merge_commit_sha") == sha
-    ]
-    if not pulls:
+    pull = merged_pull(api, repo, sha)
+    if not pull:
         plan["reason"] = "commit is not the merge commit of a pull request into main"
         if tag_push:
             raise SystemExit(f"v{version}: {plan['reason']}; not releasing")
         return plan
-    pull = pulls[0]
     head = pull["head"]["sha"]
     if api(f"repos/{repo}/git/commits/{sha}")["tree"]["sha"] != api(f"repos/{repo}/git/commits/{head}")["tree"]["sha"]:
         raise SystemExit(
@@ -143,6 +149,34 @@ def build_notes(tag: str, stage: str, repo: str, root: Path = REPO_ROOT) -> str:
     return "\n\n---\n\n".join(sections) + "\n"
 
 
+# The section of the dev -> main PR description that becomes the release body.
+NOTES_BLOCK = re.compile(r"<!-- notas-release(?: auto=(\w+))? -->(.*?)<!-- /notas-release -->", re.S)
+PLACEHOLDER = "<!-- Escribir aquí las notas de la release. -->"
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()[:12]
+
+
+def pr_notes(body):
+    """Release notes written in a PR description, or None if there are none."""
+    match = NOTES_BLOCK.search((body or "").replace("\r\n", "\n"))
+    text = match.group(2).strip() if match else ""
+    return None if text in ("", PLACEHOLDER) else text + "\n"
+
+
+def sync_body(body: str, generated: str) -> str:
+    """Add the notes section, or refresh it as long as nobody has edited it."""
+    body = (body or "").replace("\r\n", "\n")
+    block = f"<!-- notas-release auto={_digest(generated)} -->\n{generated.strip()}\n<!-- /notas-release -->"
+    match = NOTES_BLOCK.search(body)
+    if not match:
+        return f"{body.rstrip()}\n\n## Notas de la release (editables)\n\n{block}\n"
+    if match.group(1) != _digest(match.group(2)):
+        return body  # edited by hand
+    return body[:match.start()] + block + body[match.end():]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -150,6 +184,9 @@ def main() -> int:
     notes = sub.add_parser("notes")
     notes.add_argument("--tag", required=True)
     notes.add_argument("--out", required=True)
+    pr_body = sub.add_parser("pr-body")
+    pr_body.add_argument("--tag", required=True)
+    pr_body.add_argument("--file", required=True, help="PR description, updated in place")
     args = parser.parse_args()
 
     if args.command == "plan":
@@ -167,7 +204,21 @@ def main() -> int:
 
     stage = read_version_field("PYXIS_STAGE")
     repo = os.environ.get("GITHUB_REPOSITORY", "Mandholine/Pyxis-Effector")
-    Path(args.out).write_text(build_notes(args.tag, stage, repo), encoding="utf-8")
+    if args.command == "pr-body":
+        try:
+            generated = build_notes(args.tag, stage, repo)
+        except SystemExit:
+            generated = PLACEHOLDER
+        if len(generated) > 60000:  # GitHub caps a PR description at 65536 characters
+            generated = PLACEHOLDER
+        path = Path(args.file)
+        path.write_text(sync_body(path.read_text(encoding="utf-8"), generated), encoding="utf-8")
+        return 0
+
+    sha = os.environ.get("GITHUB_SHA")
+    pull = merged_pull(gh_json, repo, sha) if sha else None
+    body = pr_notes(pull.get("body")) if pull else None
+    Path(args.out).write_text(body or build_notes(args.tag, stage, repo), encoding="utf-8")
     print(f"Pyxis Effector {args.tag} ({stage})")
     return 0
 
