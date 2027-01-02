@@ -137,6 +137,10 @@
                 body: { max_age_hours: maxAgeHours === undefined ? 72 : maxAgeHours, force_all: Boolean(forceAll) }
             });
         },
+        check_update: function () { return _httpRequest("GET", "/api/v1/update/check"); },
+        download_update: function () { return _httpRequest("POST", "/api/v1/update/download"); },
+        get_update_status: function () { return _httpRequest("GET", "/api/v1/update/status"); },
+        install_update: function () { return _httpRequest("POST", "/api/v1/update/install"); },
         get_console_logs: function () { return _httpRequest("GET", "/api/v1/diagnostics/logs"); },
         clear_console_logs: function () { return _httpRequest("DELETE", "/api/v1/diagnostics/logs"); },
         log_js_error: function (msg) {
@@ -515,6 +519,13 @@
         shutdownDaemon: function () { return call("shutdown_daemon"); }
     };
 
+    var update = {
+        check: function () { return call("check_update"); },
+        download: function () { return call("download_update"); },
+        status: function () { return call("get_update_status"); },
+        install: function () { return call("install_update"); }
+    };
+
     var graph = {
         getManifest: function () { return call("get_manifest"); },
         validate: function (payload) { return call("validate_graph", payload); },
@@ -620,6 +631,7 @@
         system: system,
         config: config,
         session: session,
+        update: update,
         graph: graph,
         templates: templates,
         themes: themes,

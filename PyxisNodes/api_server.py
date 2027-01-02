@@ -47,6 +47,7 @@ def main() -> None:
     args = parser.parse_args()
 
     app = create_flask_app(serve_ui=not args.no_ui)
+    app.config["PYXIS_BIND_HOST"] = args.host
     print(
         f"[Pyxis Flask API] Starting /api/v1 server at http://{args.host}:{args.port}",
         flush=True,
