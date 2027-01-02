@@ -214,8 +214,46 @@ def wait_for_exit(pid, timeout=120.0):
     return False
 
 
+def dies_with_its_job():
+    """True if Windows would kill this process when some job handle closes, maybe mid-swap.
+
+    shortcut: only the innermost job can be queried, so a kill-on-close job further out goes
+    unseen; Windows offers no call for it.
+    """
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):  # JOBOBJECT_BASIC_LIMIT_INFORMATION
+        _fields_ = [("times", ctypes.c_int64 * 2), ("LimitFlags", wintypes.DWORD),
+                    ("working_set", ctypes.c_size_t * 2), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2)]
+
+    class Extended(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+    kernel32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                                   wintypes.DWORD, ctypes.c_void_p]
+    in_job = wintypes.BOOL()
+    if not kernel32.IsProcessInJob(kernel32.GetCurrentProcess(), None, ctypes.byref(in_job)):
+        return True
+    if not in_job:
+        return False
+    info = Extended()
+    if not kernel32.QueryInformationJobObject(None, 9, ctypes.byref(info), ctypes.sizeof(info), None):
+        return True
+    return bool(info.basic.LimitFlags & 0x2000)  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+
+
 def helper_main(argv):
     install_dir, pid, result_file, version = argv
+    if dies_with_its_job():
+        return 2
+    os.write(1, b"ready\n")  # the application waits for this before it closes
     error = None
     try:
         if not wait_for_exit(int(pid)):
@@ -463,16 +501,24 @@ class Updater:
                 self.install_dir, str(app_pid), self.result_file, self._staged_version()
             ]
             options = {"cwd": self.install_dir, "stdin": subprocess.DEVNULL,
-                       "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+                       "stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL}
             if os.name == "nt":
                 # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB:
                 # without breaking away, the app's kill-on-close job would take the helper with it.
-                options["creationflags"] = 0x00000008 | 0x00000200 | 0x01000000
+                flags = 0x00000008 | 0x00000200
+                try:
+                    process = subprocess.Popen(command, creationflags=flags | 0x01000000, **options)
+                except PermissionError:
+                    # A job that is not ours forbids breaking away; the helper checks if that is safe.
+                    process = subprocess.Popen(command, creationflags=flags, **options)
             else:
-                options["start_new_session"] = True
-            process = subprocess.Popen(command, **options)
-            time.sleep(0.5)
-            if process.poll() is not None:
+                process = subprocess.Popen(command, start_new_session=True, **options)
+            with process.stdout:
+                ready = process.stdout.readline().strip() == b"ready"
+            if not ready:
+                if process.wait(timeout=30) == 2:
+                    raise RuntimeError("Windows would close the updater along with another program, so "
+                                       "nothing was changed. Please install the new version manually.")
                 raise RuntimeError("The update helper could not start; nothing was changed.")
             return process
         except Exception as exc:
