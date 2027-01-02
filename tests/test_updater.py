@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import zipfile
 
 import pytest
@@ -337,6 +338,66 @@ def test_helper_process_applies_after_the_app_exits(tmp_path):
     assert not info["available"]
     assert not (install / "PyxisNodes.old").exists() and not (install / ".pyxis_update").exists()
     assert updated.check()["last_result"] is None
+
+
+# Runs as the application: optionally inside a foreign job, then inside the app's real one.
+APP_IN_A_JOB = """
+import ctypes, os, sys
+from pathlib import Path
+sys.path[:0] = sys.argv[1:3]
+from ctypes import wintypes
+import test_updater as t
+from shell.win32_hooks import setup_windows_job_object
+
+tmp_path, outer, own = Path(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+if outer >= 0:  # a job without breakaway; `outer` holds its limit flags
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = k.GetCurrentProcess.restype = wintypes.HANDLE
+    k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = k.CreateJobObjectW(None, None)
+    info = (ctypes.c_uint32 * (36 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28))()
+    info[4] = outer  # LimitFlags
+    assert k.SetInformationJobObject(job, 9, info, ctypes.sizeof(info)), ctypes.get_last_error()
+    assert k.AssignProcessToJobObject(job, k.GetCurrentProcess()), ctypes.get_last_error()
+if own:
+    assert setup_windows_job_object()
+upd = t.make_updater(tmp_path, tmp_path / "autoload")
+assert t.download(upd)["phase"] == "ready"
+try:
+    upd.install(os.getpid())
+except RuntimeError as exc:
+    print(exc)
+    sys.exit(3)
+"""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job objects")
+@pytest.mark.parametrize("outer, own, installs", [
+    (-1, 1, True),  # only the app's kill-on-close job
+    (0, 0, True),  # a foreign job forbids breakaway
+    (0, 1, True),
+    (0x2000, 0, False),  # ... and it kills its processes when closed
+    (0x2000, 1, False),
+])
+def test_helper_and_windows_jobs(tmp_path, outer, own, installs):
+    install = make_install(tmp_path)
+    result = tmp_path / "result.json"
+    app = subprocess.run(
+        [sys.executable, "-c", APP_IN_A_JOB, os.path.dirname(__file__),
+         os.path.dirname(os.path.dirname(updater.__file__)), str(tmp_path), str(outer), str(own)],
+        capture_output=True, text=True, timeout=120)
+    # The process is gone and its job handles with it: only a helper that survived can finish.
+    if not installs:
+        assert app.returncode == 3 and "nothing was changed" in app.stdout, app.stderr
+        assert_untouched(install)
+        return
+    assert app.returncode == 0, app.stdout + app.stderr
+    deadline = time.monotonic() + 60
+    while not (result.is_file() and result.stat().st_size) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert json.loads(result.read_text())["ok"] is True
+    assert (install / "PyxisNodes" / "main.py").read_text() == "new\n"
 
 
 @POSIX
