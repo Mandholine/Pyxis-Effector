@@ -240,6 +240,8 @@ REQUIRED_STAGE_ARTIFACTS = (
     Path("src") / "domain" / "engine" / "registry.py",
     Path("src") / "infrastructure" / "__init__.py",
     Path("src") / "infrastructure" / "paths.py",
+    Path("src") / "infrastructure" / "font_shaper.py",
+    Path("src") / "infrastructure" / "_coretext_resolver.py",
     Path("src") / "services" / "__init__.py",
     Path("src") / "shell" / "__init__.py",
     Path("src") / "api" / "__init__.py",
