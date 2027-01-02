@@ -99,7 +99,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("get_version_info",),
         api_client_methods=("system.getVersionInfo",),
         request_schema="None",
-        response_schema='{"version": str, "stage": str, "full_version": str, "client_auth": str, ...}',
+        response_schema='{"version": str, "stage": str, "version_string": str, "full_version": str, "app_id": str}',
     ),
     RestEndpointContract(
         method="POST",
@@ -576,7 +576,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("select_image_dialog",),
         api_client_methods=("assets.selectImageDialog",),
         request_schema="None",
-        response_schema='{"success": bool, "path"?: str, "data_url"?: str, "cancelled"?: bool}',
+        response_schema="str (file path or empty)",
         requires_shell_dialog=True,
         dialog_operation="open_file",
     ),
@@ -587,7 +587,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("get_image_file_data_url",),
         api_client_methods=("assets.getImageFileDataUrl",),
         request_schema="Query ?path=<file_path>",
-        response_schema="str (base64 data URL)",
+        response_schema='{"data_url": str}',
     ),
     RestEndpointContract(
         method="POST",
@@ -696,7 +696,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("get_preview_video_data_url",),
         api_client_methods=("preview.getVideoDataUrl",),
         request_schema='{"source"?: str, "target_output_id"?: Any, "payload"?: dict}',
-        response_schema="str (daemon /media_file URL)",
+        response_schema='{"video_url": str}',
         emitted_events=("preview.loading", "preview.progress"),
     ),
     RestEndpointContract(
@@ -706,7 +706,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("get_preview_audio_data_url",),
         api_client_methods=("preview.getAudioDataUrl",),
         request_schema='{"source"?: str, "target_output_id"?: Any, "payload"?: dict}',
-        response_schema="str (daemon /media_file URL or empty)",
+        response_schema='{"audio_url": str}',
         emitted_events=("preview.loading", "preview.progress"),
     ),
     RestEndpointContract(
@@ -735,7 +735,7 @@ REST_ENDPOINTS: Tuple[RestEndpointContract, ...] = (
         facade_methods=("get_initial_base_ass",),
         api_client_methods=("preview.getInitialBaseAss",),
         request_schema='{"source"?: str, "target_output_id"?: Any, "payload"?: dict}',
-        response_schema="str (ASS script content)",
+        response_schema='{"content": str}',
     ),
     RestEndpointContract(
         method="POST",

@@ -144,6 +144,7 @@ Pyxis Effector integra y utiliza las siguientes librerías y componentes de cód
 * [**NumPy**](https://numpy.org/): Computación matricial numérica y análisis FFT para reactividad de audio (Licencia BSD-3).
 * [**Pillow**](https://python-pillow.org/): Procesamiento y muestreo de imágenes ráster (Licencia HPND).
 * [**Flask**](https://flask.palletsprojects.com/): Framework web WSGI ligero para la API local HTTP/SSE de la nueva arquitectura de Pyxis Effector (Licencia BSD-3).
+* [**Swagger UI**](https://github.com/swagger-api/swagger-ui) 5.36.0: Panel de documentación interactiva de la API en `/docs`, incluido en `PyxisNodes/ui/vendor/swagger-ui/` con sus archivos LICENSE y NOTICE (Licencia Apache-2.0).
 * [**Requests**](https://requests.readthedocs.io/): Cliente HTTP para gestión de descargas y comunicación de red auxiliar (Licencia Apache-2.0).
 * [**Bottle**](https://bottlepy.org/): Micro-servidor HTTP/WSGI para el demonio local IPC (Licencia MIT).
 * [**psutil**](https://github.com/giampaolo/psutil): Monitorización y ciclo de vida de procesos del sistema (Licencia BSD-3).
